@@ -1947,6 +1947,9 @@ if [[ $DO_API -eq 1 ]]; then
   install_group "an arc press is asked before the menu gate, and the listener is not passive" \
     "baja/manchester/menu/layer-row-press.js:ASKED BEFORE ANYTHING ABOUT MENUS"
 
+  install_group "the arcs are read off whichever of the two graphs they were stamped on" \
+    "baja/manchester/menu/layer-row-press.js:WHICH OBJECT THE ARCS WERE STAMPED ON"
+
   install_group "one bad junction is not a bad track, and a design that will not open says so" \
     "baja/bio/track-layer.js:ONE BAD JUNCTION IS NOT A BAD TRACK" \
     "manchester/editor.js:THIS DESIGN DID NOT OPEN, AND WHY"

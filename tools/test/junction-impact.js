@@ -116,8 +116,9 @@ const clear = () => { try { const el = document.getElementById('baja-junction-im
     // ---- THE PRESS -----------------------------------------------------------------------------
     // The hit test, lifted from the editor so this is the arithmetic that ships.
     const src = fs.readFileSync('baja/manchester/menu/layer-row-press.js', 'utf8');
-    const aStart = src.indexOf('const arcAt = (g, p) => {');
-    const block = src.slice(aStart, src.indexOf('\n        };', aStart) + '\n        };'.length);
+    const aStart = src.indexOf('const arcHome = (g) => {');
+    const aEnd = src.indexOf('\n        };', src.indexOf('const arcAt = (g0, p) => {'));
+    const block = src.slice(aStart, aEnd + '\n        };'.length);
     const arcAt = new Function(block + '\nreturn arcAt;')();
 
     // WHERE THIS TEST LIVES IS THE WHOLE BUG, THREE TIMES OVER.
@@ -170,6 +171,16 @@ const clear = () => { try { const el = document.getElementById('baja-junction-im
     ok(/e\.stopImmediatePropagation\(\);[\s\S]{0,400}junction-impact/.test(src),
        'and a press it takes does not also pan the canvas');
 
+    // ---- WHICH OF THE TWO GRAPHS THE STAMPS ARE ON ------------------------------------------
+    // A layer is drawn by gene.js as plot.draw(this.graph), so drawSashimi stamps the INNER
+    // graph, while this handler is handed the object that WRAPS it. Reading the stamps off
+    // the outer one found undefined every time: a hit test that can only say no, however
+    // right the geometry is. The same mistake was made once already here with the
+    // track-link painters, and the fix was the same -- ask both.
+    ok(/const arcHome = \(g\) =>/.test(src), 'the stamps are looked for on both graphs');
+    ok(/\[g, g && g\.graph, g && g\.graph && g\.graph\.graph\]/.test(src),
+       'the wrapper, the one inside it, and one more in case');
+
     // An arc centred at (500, 400) with radius 200: its crest is at (500, 200).
     const j = { d: 1, a: 2 };
     const nowPx = (typeof performance !== 'undefined') ? performance.now() : Date.now();
@@ -178,6 +189,14 @@ const clear = () => { try { const el = document.getElementById('baja-junction-im
         a0: -Math.PI * 0.75, a1: -Math.PI * 0.25 };
     const G = { __arcHits_transient_: [arc], __arcHitsAt_transient_: nowPx };
     const at = (x, y) => arcAt(G, { x: x, y: y });
+    // The shape the editor actually has: an outer object with the drawn one inside it.
+    const WRAPPED = { name: 'gene', graph: G };
+    ok(arcAt(WRAPPED, { x: 500, y: 200 }) === arc,
+       'an arc stamped on the inner graph is found from the outer one, which is the object '
+       + 'this handler is given');
+    ok(arcAt({ graph: { graph: G } }, { x: 500, y: 200 }) === arc, 'and one further in');
+    ok(arcAt({ name: 'nothing' }, { x: 500, y: 200 }) === null,
+       'while a graph with no arcs anywhere is still a miss, not a crash');
     ok(at(500, 200) === arc, 'a press on the crest of the arc finds it');
     ok(at(500, 207) === arc, 'and a few pixels off it, since an arc is a thin line');
     ok(at(500, 240) === null, 'well away from it finds nothing');
@@ -227,7 +246,10 @@ const clear = () => { try { const el = document.getElementById('baja-junction-im
     // ---- AND WHEN IT MISSES, IT SAYS WHY ---------------------------------------------------------
     // Three states look identical from the chair, and guessing between them has cost three
     // deploys. Every press records which one it was where __bajaLayerRowInfo() reads.
-    ok(/const arcMiss = \(g, p\) =>/.test(src), 'a missed press records what it had to work with');
+    ok(/const arcMiss = \(g0, p\) =>/.test(src), 'a missed press records what it had to work with');
+    ok(/on: arcHome\(g0\) === g0 \? 'outer'/.test(src),
+       'including WHICH graph the stamps were found on, since no arcs and arcs on the other '
+       + 'object look identical from the chair and that is what cost five deploys');
     ok(['stamped:', 'fromLastDraw:', 'nearestPx:', 'onDrawnSpan:'].every((k) => src.indexOf(k) >= 0),
        'how many arcs were stamped, how many of them the latest draw pass stamped, how near '
        + 'the closest came, and whether the press was on its drawn span rather than on the '

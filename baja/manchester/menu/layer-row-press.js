@@ -85,7 +85,28 @@ function (graph, genegraph_panel_layout) {
         //
         // Everything painted on this canvas and pressed by where it was painted belongs
         // here, for the same reasons the layer rows and the "?" are here.
-        const arcAt = (g, p) => {
+        // WHICH OBJECT THE ARCS WERE STAMPED ON.
+        //
+        // There are two graphs here and this file is handed the outer one. A layer is
+        // drawn by gene.js as plot.draw(this.graph), so TrackLayer.drawSashimi stamps the
+        // INNER graph, while everything in this handler is given the object that WRAPS it
+        // -- the one whose canvas is reached as (graph.graph || graph) thirty lines up.
+        // Reading the stamps off the outer object found undefined every time, which is a
+        // hit test that can only ever say no, however right the geometry is.
+        //
+        // This exact mistake was made once already in this editor, with the track-link
+        // painters: redraw() put them on one object and the press looked for them on the
+        // other. The fix there was the fix here -- ask both, and take the one that has
+        // them.
+        const arcHome = (g) => {
+            for (const o of [g, g && g.graph, g && g.graph && g.graph.graph]) {
+                try { if (o && o.__arcHits_transient_ && o.__arcHits_transient_.length) return o; }
+                catch (e) { }
+            }
+            return null;
+        };
+        const arcAt = (g0, p) => {
+            const g = arcHome(g0);
             const arcs = g && g.__arcHits_transient_;
             if (!arcs || !arcs.length) return null;
             // A STAMP IS STALE AGAINST THE LAST DRAW, NEVER AGAINST THE CLOCK.
@@ -126,8 +147,9 @@ function (graph, genegraph_panel_layout) {
         // identical from the chair: nothing stamped (the layer never reached the sashimi
         // renderer), stamped but the press was elsewhere, and near one but outside the drawn
         // span. Recorded on every press into the same place __bajaLayerRowInfo() reads.
-        const arcMiss = (g, p) => {
+        const arcMiss = (g0, p) => {
             try {
+                const g = arcHome(g0) || g0;
                 const arcs = (g && g.__arcHits_transient_) || [];
                 let near = null, which = null;
                 for (const e2 of arcs) {
@@ -144,6 +166,7 @@ function (graph, genegraph_panel_layout) {
                     span = (ang >= Math.min(which.a0, which.a1) && ang <= Math.max(which.a0, which.a1));
                 }
                 return { stamped: arcs.length, fromLastDraw: fresh,
+                    on: arcHome(g0) === g0 ? 'outer' : (arcHome(g0) ? 'inner' : 'nowhere'),
                     nearestPx: near === null ? null : Math.round(near), onDrawnSpan: span };
             } catch (err) { return null; }
         };
