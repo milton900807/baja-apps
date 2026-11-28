@@ -4581,6 +4581,59 @@ function (graph, genegraph_panel_layout) {
                 }
             },
             {
+                // THE LAYERS ARE ALREADY A FEATURE MATRIX, and the step that was missing
+                // was out of the browser.
+                name: 'export_training_set',
+                summary: 'DOWNLOAD THE LAYERS ON A TRACK AS AN ML TRAINING SET AND A TRAINER, '
+                    + 'as one zip. This is the answer to '
+                    + '"download this as an ml training set", '
+                    + '"export the layers for training", '
+                    + '"give me a dataset I can run locally", '
+                    + '"make a training set from the RBP and splicing layers". The '
+                    + 'zip holds data/dataset.csv (one row per base or per bin, one column '
+                    + 'per visible layer), data/schema.json saying which layer each column '
+                    + 'came from, train.py, requirements.txt and run.sh, so it runs offline '
+                    + 'with pip and python3. Name a layer with label_layer to make it the '
+                    + 'column to predict. MOST COLUMNS ARE MODEL OUTPUT, not measurements, '
+                    + 'so a model fitted on them learns to predict other models; the README '
+                    + 'in the zip says so, and the rows carry a block column because '
+                    + 'adjacent bases are not independent and a random split means nothing.',
+                needs: 'track',
+                params: {
+                    track: { type: 'string', about: 'which track, by name' },
+                    bin: {
+                        type: 'number', default: 1,
+                        about: 'bases per row. 1 is a row per base; raise it for a long gene'
+                    },
+                    label_layer: {
+                        type: 'string',
+                        about: 'the layer to use as the thing being predicted. Omit for a '
+                            + 'dataset with no label column'
+                    },
+                    whole_track: {
+                        type: 'boolean', default: false,
+                        about: 'use the whole track even when a region is selected'
+                    }
+                },
+                run: async (a) => {
+                    const t = a.track ? matchTrack(a.track) : oneSelTrack();
+                    if (!t) { result('Which track? Name it, or click one first.'); return; }
+                    const r = (!a.whole_track) ? rangeOf(t) : null;
+                    return exec('baja/bio/export/ml-training-set.js', graph, t, {
+                        bin: a.bin, label_layer: a.label_layer,
+                        start: (r && isFinite(+r.start)) ? r.start : null,
+                        end: (r && isFinite(+r.end)) ? r.end : null
+                    });
+                },
+                preview: (a) => {
+                    const t = a.track ? matchTrack(a.track) : oneSelTrack();
+                    const n = ((t && t.track_layers) || []).filter((L) => L && !L.hidden && !L.hide).length;
+                    return 'Write the ' + n + ' visible layer' + (n === 1 ? '' : 's') + ' on '
+                        + ((t && t.name) || 'the selected track')
+                        + ' as a CSV with a training script, and download it as a zip';
+                }
+            },
+            {
                 // THE CANVAS ITSELF, AS A FILE. The editor could save a design to the
                 // server and open one back, and could export almost everything ON the
                 // canvas -- sequences, variants, layers, reports -- but not the canvas.

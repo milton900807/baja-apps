@@ -70,7 +70,7 @@ function (graph, track, junction, layer, where) {
                 // THE FIGURE ON THE ARC IS THE ONE THING NOBODY CAN CHECK. It sets the
                 // arc's width and opacity, and "24%" is read as a measurement unless
                 // something says which number it is and what went into it.
-                label: 'The numbers behind it',
+                label: 'Quantify probabilities',
                 click: async () => {
                     try { graph.showSideMenu(null); } catch (e) { }
                     await exec('baja/bio/splicing/junction-numbers.js', graph, track, j, layer, {});

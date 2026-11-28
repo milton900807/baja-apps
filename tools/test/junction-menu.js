@@ -62,7 +62,7 @@ const run = (graph, track, j, layer) =>
     const labels = floated.items.filter((i) => i.label).map((i) => i.label);
     ok(labels.length === 6, 'with six things on it: ' + labels.length);
     ok(/^Impact of this event/.test(labels[0]), labels[0]);
-    ok(/^The numbers behind it/.test(labels[1]), labels[1]);
+    ok(/^Quantify probabilities/.test(labels[1]), labels[1]);
     ok(/^Known isoforms with this event/.test(labels[2]), labels[2]);
     ok(/^Remove this splicing event/.test(labels[3]), labels[3]);
     ok(/^Go to the beginning/.test(labels[4]), labels[4]);
@@ -82,7 +82,7 @@ const run = (graph, track, j, layer) =>
     // can check; whether anyone has seen the isoform is the literature, not the sequence.
     // Two different questions, so two items, and neither one is the impact panel.
     numbered = null; isoformed = null;
-    await item('The numbers behind it').click();
+    await item('Quantify probabilities').click();
     ok(numbered === j, 'the numbers item asks about this junction');
     await item('Known isoforms').click();
     ok(isoformed === j, 'and so does the isoform lookup');

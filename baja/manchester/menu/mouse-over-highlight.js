@@ -5949,6 +5949,68 @@ function (graph, genegraph_panel_layout) {
                 const __ti = (m) => { const k = __trackItemLabels.indexOf(__key(m)); return k < 0 ? 999 : k; };
                 track_list = track_list.filter(__isTrackItem).sort((a, b) => __ti(a) - __ti(b))
                     .concat(track_list.filter((m) => !__isTrackItem(m)));
+
+                // ---- TWENTY ROWS IS A LIST, NOT A MENU ---------------------------------
+                //
+                // Everything a track can do had been added to one flat list, in the order
+                // it was written, and it had grown past the height of the screen: the last
+                // few items were below the fold and the only way to find anything was to
+                // read all of it. Sorting it (above) put related things next to each other,
+                // which helps and does not fix it.
+                //
+                // So the ones that are REACHED FOR are left at the top level -- the layers,
+                // the variants, the sequence, going somewhere -- and the rest fold into
+                // groups by what they are for. The test for the top level is how often a
+                // hand goes to it, not how important the action is: Delete track matters a
+                // great deal and is wanted about once a month, which is exactly the kind of
+                // thing that belongs one step in.
+                //
+                // A group that would hold fewer than two items is not made: a submenu with
+                // one row in it is a worse version of the row.
+                try {
+                    const __groups = [
+                        ['Edit track', ['Change track name', 'Move track', 'Modify\u2026',
+                            'Copy to new track', 'Edit track', 'Track display \u25b8',
+                            'Properties', 'Delete track']],
+                        ['Convert', ['Convert to mRNA', 'Convert to protein']],
+                        ['Analysis', ['Machine Learning Models \u25b8',
+                            'Protein domains (CDD) \u25b8', 'Linear motifs (ELM) \u25b8',
+                            'Fold protein', 'Protein', 'Synthesis cost']],
+                        ['Drawing', ['Draw', 'Chemistry', 'Design \u25b8']]
+                    ];
+                    const __taken = new Set();
+                    const __made = [];
+                    for (const [__title, __labels] of __groups) {
+                        const __in = track_list.filter((m) => !__taken.has(m)
+                            && __labels.indexOf(__key(m)) >= 0);
+                        if (__in.length < 2) continue;
+                        __in.sort((a, b) => __labels.indexOf(__key(a)) - __labels.indexOf(__key(b)));
+                        for (const m of __in) __taken.add(m);
+                        __made.push({
+                            label: __title + ' \u25b8',
+                            __group: __title,
+                            click: () => showSideMenuDelayed(__in, null, null, __title)
+                        });
+                    }
+                    if (__made.length) {
+                        // The groups sit after whatever stayed at the top level, in the
+                        // order they are declared above, so the menu reads: the things you
+                        // came for, then the drawers.
+                        track_list = track_list.filter((m) => !__taken.has(m)).concat(__made);
+                    }
+                } catch (e) { }
+
+                // ---- AND THE ONES THAT TAKE SOMETHING AWAY ARE RED ------------------------
+                // floating-menu.js and popup-menu.js both draw emphasis:'danger' red and
+                // both treat a label starting with "Delete" as one. The canvas menu drew
+                // every row the same colour, so the row that deletes a track looked exactly
+                // like the row that renames it.
+                try {
+                    for (const it of track_list) {
+                        const l = ('' + ((it && it.label) || '')).trim();
+                        if (/^(delete|remove)\b/i.test(l)) it.emphasis = 'danger';
+                    }
+                } catch (e) { }
                 const __trackMenu = mergePendingSnp(track_list);
                 // Render with narrow columns + the track name as a chip outside the menu.
                 try { __trackMenu.__compactCols = true; __trackMenu.__menuTitle = (selectedTrack && selectedTrack.name) || 'Track'; } catch (e) { }

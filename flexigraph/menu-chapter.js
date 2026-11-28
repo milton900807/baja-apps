@@ -404,6 +404,24 @@ function () {
                         ctx.fillStyle = menuItem.fg;
                     }
 
+                    // A ROW THAT TAKES SOMETHING AWAY IS RED, as it already is in the other
+                    // two menu renderers. floating-menu.js and popup-menu.js both draw
+                    // emphasis 'danger' red and both treat a label starting with "Delete"
+                    // as one; this menu drew every row the same colour, so Delete track
+                    // looked exactly like Change track name. The same rule in all three or
+                    // the colour means nothing.
+                    //
+                    // Not while the row is highlighted: the highlight is a solid fill and
+                    // red on it is unreadable, and a row under the pointer does not need a
+                    // second signal.
+                    try {
+                        const __l = '' + (menuItem.label || '');
+                        if (this.highlight !== i && !menuItem.fg
+                            && (menuItem.emphasis === 'danger' || /^delete\b/i.test(__l))) {
+                            ctx.fillStyle = '#d93a2b';
+                        }
+                    } catch (e) { }
+
                     if (!this.fg) {
                         this.fg = getContrastColor(this.bg);
                     }

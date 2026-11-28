@@ -78,6 +78,15 @@ function () {
                     ctx.textAlign = "center";
                     ctx.textBaseline = "middle";
                     ctx.fillStyle = "#000000";
+                    // A ROW THAT TAKES SOMETHING AWAY IS RED here too. This is the same
+                    // menu on a phone, and a rule that holds in three renderers and not the
+                    // fourth is a rule nobody can rely on.
+                    try {
+                        const __l = '' + (menuItem.label || '');
+                        if (menuItem.emphasis === 'danger' || /^delete\b/i.test(__l)) {
+                            ctx.fillStyle = '#b3261e';
+                        }
+                    } catch (e) { }
                     let rectHeight = this.mheight;
                     let rectWidth = this.menu_width;
                     let rectX = this.x + this.xoffset;
@@ -107,6 +116,15 @@ function () {
                     ctx.textAlign = "center";
                     ctx.textBaseline = "middle";
                     ctx.fillStyle = "#000000";
+                    // A ROW THAT TAKES SOMETHING AWAY IS RED here too. This is the same
+                    // menu on a phone, and a rule that holds in three renderers and not the
+                    // fourth is a rule nobody can rely on.
+                    try {
+                        const __l = '' + (menuItem.label || '');
+                        if (menuItem.emphasis === 'danger' || /^delete\b/i.test(__l)) {
+                            ctx.fillStyle = '#b3261e';
+                        }
+                    } catch (e) { }
                     let rectHeight = this.mheight;
                     let rectWidth = this.menu_width;
                     let rectX = this.x + this.xoffset;

@@ -160,11 +160,26 @@ function (graph, genegraph_panel_layout, track) {
         const showMenu = () => {
             const nOl = plainOligos().length;
             const nAmp = amplicons().length;
+            const nLayers = ((sel && sel.track_layers) || [])
+                .filter((L) => L && !L.hidden && !L.hide).length;
             const items = [
                 { label: 'Export BED (track exons)', move: () => { }, click: () => { exportBED(); } },
                 { label: 'Export oligos — sequences (FASTA)' + (nOl ? ' (' + nOl + ')' : ''), move: () => { }, click: () => { exportOligoFasta(); } },
                 { label: 'Export oligos — IDT code' + (nOl ? ' (' + nOl + ')' : ''), move: () => { }, click: () => { exportOligoIDT(); } },
                 { label: 'Export primers — Excel (CSV)' + (nAmp ? ' (' + nAmp + ')' : ''), move: () => { }, click: () => { exportPrimersCSV(); } },
+                // THE LAYERS ARE ALREADY A FEATURE MATRIX. A track carrying forty RBP
+                // lanes, a splicing model's sites and a set of domains is one row per
+                // base and one column per lane, and the person reading it is doing by eye
+                // what a model does by fitting. What was missing was the step out of the
+                // browser, so this writes the table, a schema saying where each column
+                // came from, and a training script that runs on it, into one zip.
+                { label: 'Training set + trainer (zip)'
+                    + (nLayers ? (' (' + nLayers + ' layer' + (nLayers === 1 ? '' : 's') + ')') : ''),
+                    move: () => { },
+                    click: async () => {
+                        restoreHover();
+                        await exec('baja/bio/export/ml-training-set.js', graph, sel, {});
+                    } },
                 { label: 'Close', move: () => { }, click: () => { restoreHover(); } },
             ];
             graph.setMessage(' Export from ' + (sel.name || 'track') + ' ');

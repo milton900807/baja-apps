@@ -1980,6 +1980,17 @@ if [[ $DO_API -eq 1 ]]; then
   # The options were right and zone.js was dropping them, so the whole set lands again
   # through raw-listener.js. One group: a press file calling RAW.add without the module
   # present registers nothing at all.
+  install_group "the track menu is grouped, and the rows that take something away are red" \
+    "baja/manchester/menu/mouse-over-highlight.js:TWENTY ROWS IS A LIST, NOT A MENU" \
+    "flexigraph/menu-chapter.js:A ROW THAT TAKES SOMETHING AWAY IS RED" \
+    "flexigraph/menu-chapter-m.js:A ROW THAT TAKES SOMETHING AWAY IS RED here too"
+
+  install_group "the layers on a track, downloaded as a training set and a trainer" \
+    "baja/lib/zip-store.js:A ZIP FILE, WRITTEN HERE, WITH NOTHING INSTALLED" \
+    "baja/bio/export/ml-training-set.js:AS A TABLE SOMETHING CAN BE TRAINED ON" \
+    "baja/manchester/menu/track-export-menu.js:THE LAYERS ARE ALREADY A FEATURE MATRIX" \
+    "baja/manchester/menu/editor-capabilities.js:DOWNLOAD THE LAYERS ON A TRACK AS AN ML TRAINING SET"
+
   install_group "press listeners are registered past zone.js, so their options survive" \
     "baja/lib/raw-listener.js:addEventListener THAT KEEPS ITS OPTIONS" \
     "baja/manchester/menu/layer-row-press.js:REGISTERED PAST ZONE.JS SO IT STAYS THAT WAY" \
