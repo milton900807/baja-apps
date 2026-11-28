@@ -1967,6 +1967,12 @@ if [[ $DO_API -eq 1 ]]; then
     "baja/bio/track-layer.js:THE BAR UNDER THE POINTER, LIT FROM BEHIND" \
     "baja/manchester/menu/layer-row-press.js:A CONSERVED DOMAIN OR A FUNCTIONAL SITE, by the rectangle"
 
+  install_group "the numbers behind an arc, and whether anyone has named the isoform" \
+    "baja/bio/splicing/junction-numbers.js:THE NUMBERS BEHIND ONE ARC" \
+    "baja/bio/splicing/junction-isoforms.js:ASKED OF A MODEL, AND MARKED AS RECALL" \
+    "py/bio/editor/isoforms-with-junction.py:KNOWN ISOFORMS THAT CARRY ONE SPLICE JUNCTION" \
+    "baja/bio/splicing/junction-menu.js:THE FIGURE ON THE ARC IS THE ONE THING NOBODY CAN CHECK"
+
   install_group "every press handler that calls preventDefault says it is not passive" \
     "baja/chem/ui/chem-part-press.js:NOT PASSIVE. The third argument is useCapture" \
     "baja/research.js:Non-passive for the same reason as layer-row-press.js" \

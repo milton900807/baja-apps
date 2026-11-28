@@ -22,12 +22,14 @@ global.document = { createElement: () => ({ style: {}, setAttribute() { }, appen
 const core = fs.readFileSync('lib/core.js', 'utf8');
 const AF = Object.getPrototypeOf(async function () { }).constructor;
 
-let framed = null, impacted = null;
+let framed = null, impacted = null, numbered = null, isoformed = null;
 const load = async (p, ...a) => {
     if (/editor-capabilities\.js$/.test(p)) {
         return { frameRange: async (t, lo, hi) => { framed = { track: t, lo: lo, hi: hi }; } };
     }
     if (/junction-impact\.js$/.test(p)) { impacted = a[2]; return { ok: true }; }
+    if (/junction-numbers\.js$/.test(p)) { numbered = a[2]; return { ok: true }; }
+    if (/junction-isoforms\.js$/.test(p)) { isoformed = a[2]; return { ok: true }; }
     const f = await new AF('exec', 'args', core + '\nreturn (' + fs.readFileSync(p, 'utf8') + ')')(load, {});
     return (typeof f === 'function') ? f(...a) : f;
 };
@@ -58,12 +60,14 @@ const run = (graph, track, j, layer) =>
     ok(opened === true && !!floated, 'the press opens a menu at the arc, not a panel');
     ok(floated.x === 400 && floated.y === 120, 'where the arc was pressed');
     const labels = floated.items.filter((i) => i.label).map((i) => i.label);
-    ok(labels.length === 4, 'with four things on it: ' + labels.length);
+    ok(labels.length === 6, 'with six things on it: ' + labels.length);
     ok(/^Impact of this event/.test(labels[0]), labels[0]);
-    ok(/^Remove this splicing event/.test(labels[1]), labels[1]);
-    ok(/^Go to the beginning/.test(labels[2]), labels[2]);
-    ok(/^Go to the end/.test(labels[3]), labels[3]);
-    ok(/128,229,311/.test(labels[2]) && /128,233,298/.test(labels[3]),
+    ok(/^The numbers behind it/.test(labels[1]), labels[1]);
+    ok(/^Known isoforms with this event/.test(labels[2]), labels[2]);
+    ok(/^Remove this splicing event/.test(labels[3]), labels[3]);
+    ok(/^Go to the beginning/.test(labels[4]), labels[4]);
+    ok(/^Go to the end/.test(labels[5]), labels[5]);
+    ok(/128,229,311/.test(labels[4]) && /128,233,298/.test(labels[5]),
        'each end carrying the coordinate it will go to, so which way it went is visible');
     ok(/24%/.test(floated.title) && /128,229,311/.test(floated.title),
        'and the title saying which event this is: ' + floated.title);
@@ -72,6 +76,16 @@ const run = (graph, track, j, layer) =>
     impacted = null;
     await item('Impact').click();
     ok(impacted === j, 'the first item asks the same question the press used to ask');
+
+    // ---- THE NUMBERS, AND WHAT IS KNOWN ------------------------------------------------------
+    // The figure on an arc sets its width and opacity and is the one thing about it nobody
+    // can check; whether anyone has seen the isoform is the literature, not the sequence.
+    // Two different questions, so two items, and neither one is the impact panel.
+    numbered = null; isoformed = null;
+    await item('The numbers behind it').click();
+    ok(numbered === j, 'the numbers item asks about this junction');
+    await item('Known isoforms').click();
+    ok(isoformed === j, 'and so does the isoform lookup');
 
     // ---- GO TO EITHER END --------------------------------------------------------------------
     framed = null; said.length = 0;
@@ -143,7 +157,7 @@ const run = (graph, track, j, layer) =>
     sided = null;
     const plain = mkGraph({ openFloatingMenu: null });
     await run(plain, track, { d: 10, a: 20 }, layer);
-    ok(sided && sided.items.length === 5,
+    ok(sided && sided.items.length === 7,
        'with no floating menu the side menu still gets the items, rather than the press '
        + 'doing nothing');
 
