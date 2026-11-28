@@ -746,6 +746,35 @@ return new Promise(async (resolve, reject) => {
             }
         }
 
+        // ---- THE BAR UNDER THE POINTER, LIT FROM BEHIND ------------------------------
+        // Same answer as the arcs: a domain or a site is one bar among dozens and nothing
+        // said it could be pressed. Drawn UNDER the bar and wider, so the bar keeps its own
+        // size -- these are drawn to scale against the sequence, and a hover that fattened
+        // one would be saying it covered more residues than it does.
+        //
+        // Called from both interval loops, because there are two of them in this file and a
+        // glow in only one is a hover that works on half the layers.
+        drawHoverGlow(ctx, graph, int) {
+            try {
+                const px = int && int.__px;
+                if (!px) return;
+                let hv = null;
+                for (const o of [graph, graph && graph.graph]) {
+                    try { if (o && o.__cddHover_transient_) { hv = o.__cddHover_transient_; break; } }
+                    catch (e) { }
+                }
+                if (!hv || hv !== int) return;
+                ctx.save();
+                ctx.globalAlpha = 0.30;
+                ctx.shadowBlur = 12;
+                ctx.shadowColor = int.color || '#3aa6c8';
+                ctx.fillStyle = int.color || '#3aa6c8';
+                const pad = 4;
+                ctx.fillRect(px.x - pad, px.y - pad, px.w + pad * 2, px.h + pad * 2);
+                ctx.restore();
+            } catch (e) { }
+        }
+
         drawSashimi(tgraph, graph, track) {
             if (!this.visible || !Array.isArray(this.junctions) || !this.junctions.length) return;
             let ctx = graph.canvas.getCTX();
@@ -1823,6 +1852,7 @@ return new Promise(async (resolve, reject) => {
                             x: Math.min(x, x + width), y: Math.min(y, y + height),
                             w: Math.abs(width), h: Math.abs(height)
                         };
+                        this.drawHoverGlow(ctx, graph, int);
                     } catch (e) { }
                     if (this.highlight) {
                         ctx.fillStyle = "magenta";
@@ -2333,6 +2363,7 @@ return new Promise(async (resolve, reject) => {
                             x: Math.min(x, x + width), y: Math.min(y, y + height),
                             w: Math.abs(width), h: Math.abs(height)
                         };
+                        this.drawHoverGlow(ctx, graph, int);
                     } catch (e) { }
                     if (this.highlight) {
                         ctx.fillStyle = "magenta";

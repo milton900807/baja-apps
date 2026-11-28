@@ -5479,6 +5479,12 @@ function (graph, genegraph_panel_layout) {
             clarify: clarify, decide: decide,
             vhits: vhits, vrows: vrows, crows: crows, selectVariants: selectVariants,
             selTracks: selTracks, oneSelTrack: oneSelTrack, tracks: tracks, rangeOf: rangeOf,
+            // Framing a stretch of a track is what "go to" means here, and it is not
+            // obvious: wait out any running animation, frame at least a readable number of
+            // bases however short the target is, and keep the y range the track already
+            // has. Anything else that navigates should use this one rather than work it
+            // out again and land somewhere subtly different.
+            frameRange: frameRange,
             VS: VS, F: F
         };
     })();

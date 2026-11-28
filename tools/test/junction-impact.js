@@ -173,8 +173,14 @@ const clear = () => { try { const el = document.getElementById('baja-junction-im
        'the press listener is registered non-passive, so preventDefault is real');
     ok(/mousedown', onPress, \{ capture: true, passive: false \}/.test(src),
        'both of them, since either may be the one the browser sends');
-    ok(/e\.stopImmediatePropagation\(\);[\s\S]{0,400}junction-impact/.test(src),
+    // The press is consumed before the menu is opened, so the canvas neither pans nor
+    // deselects from it. Both halves, in that order, within the same branch.
+    const arcBranch = src.slice(src.indexOf('const arc = arcAt(g, p);'),
+        src.indexOf('// The \"?\" after a layer'));
+    ok(/e\.stopImmediatePropagation\(\);/.test(arcBranch) && /e\.preventDefault\(\);/.test(arcBranch),
        'and a press it takes does not also pan the canvas');
+    ok(arcBranch.indexOf('e.stopImmediatePropagation();') < arcBranch.indexOf('junction-menu'),
+       'consumed before the menu opens, not after');
 
     // ---- WHICH OF THE TWO GRAPHS THE STAMPS ARE ON ------------------------------------------
     // A layer is drawn by gene.js as plot.draw(this.graph), so drawSashimi stamps the INNER
@@ -326,10 +332,12 @@ const clear = () => { try { const el = document.getElementById('baja-junction-im
     const move = press.slice(press.indexOf('const onMove = (e) =>'));
     ok(/AN ARC UNDER THE POINTER LIGHTS UP/.test(move), 'the hover is tracked on pointer move');
     ok(/if \(was !== now\)/.test(move), 'and repaints only when it changes, not on every move');
-    ok(/style\.cursor = now \? 'pointer'/.test(move), 'with the cursor saying it too');
+    ok(/el\.style\.cursor = \(h1 \|\| h2\) \? 'pointer' : '';/.test(move),
+       'with the cursor saying it too, set once from the arcs and the domain bars together');
     ok(/arcHome\(g\)/.test(move),
        'on whichever of the two graphs the arcs were stamped, like the press');
-    ok(/junction-impact\.js/.test(src), 'and the press opens the impact of that junction');
+    ok(/junction-menu\.js/.test(src),
+       'and the press opens that junction\u2019s menu, whose first item is the impact');
 
     console.log(fails ? ('\n' + fails + ' FAILED') : '\nall passed');
     process.exit(fails ? 1 : 0);

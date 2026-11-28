@@ -187,6 +187,41 @@ function (graph, genegraph_panel_layout) {
             } catch (e) { }
             return true;
         };
+        // A CONSERVED DOMAIN OR A FUNCTIONAL SITE, by the rectangle it was painted as.
+        // cdd-domain-layer.js records every bar it draws on graph.__cddIntervals, and
+        // TrackLayer records each bar's painted rectangle on the interval itself, because
+        // a layer draws through its OWN tgraph whose y range is not the track's: mapping
+        // the interval's y through the track's put the band where the bar is not.
+        //
+        // A SITE WINS A TIE WITH THE DOMAIN IT SITS INSIDE. Sites are drawn in their own
+        // row and are three bases wide; a domain is reachable anywhere along its hundred
+        // residues and the site only here, so a press within range of both was aimed at
+        // the small one.
+        const cddHome = (g) => {
+            for (const o of [g, g && g.graph, g && g.graph && g.graph.graph]) {
+                try { if (o && o.__cddIntervals && o.__cddIntervals.length) return o; } catch (e) { }
+            }
+            return null;
+        };
+        const cddAt = (g0, p) => {
+            const g = cddHome(g0);
+            const reg = g && g.__cddIntervals;
+            if (!reg || !reg.length) return null;
+            let hit = null, best = Infinity, bestKind = '';
+            for (const e of reg) {
+                const px = e && e.iv && e.iv.__px;
+                if (!px || !(px.h >= 0)) continue;
+                if (p.x < px.x || p.x > px.x + px.w) continue;
+                const d = (p.y < px.y) ? (px.y - p.y)
+                    : ((p.y > px.y + px.h) ? (p.y - px.y - px.h) : 0);
+                if (d > 3) continue;
+                const beatsIt = (d < best)
+                    || (e.kind === 'site' && bestKind !== 'site' && d <= best + 6);
+                if (beatsIt) { best = d; bestKind = e.kind; hit = e; }
+            }
+            return hit;
+        };
+
         // WHERE a canvas-painted menu is, as opposed to WHETHER one is open anywhere.
         // overCanvasMenu below starts with "is any menu visible", which is the right
         // question for a press that might be ON one and the wrong question for a press
@@ -264,8 +299,14 @@ function (graph, genegraph_panel_layout) {
                         lastHandledAt = rec.at;
                         g.__downMenuHandled = true;
                         try {
-                            await exec('baja/bio/splicing/junction-impact.js', g, arc.track, arc.j);
-                            rec.opened = 'junction';
+                            // The consequence for the protein is the first question about a
+                            // splicing event and not the only one: the others are taking it
+                            // off the plot and getting to either of its ends, which on a
+                            // junction spanning tens of kilobases are never on screen
+                            // together. So the press opens the menu, at the arc.
+                            await exec('baja/bio/splicing/junction-menu.js', g, arc.track,
+                                arc.j, arc.layer, { x: p.x, y: p.y });
+                            rec.opened = 'junction-menu';
                         } catch (err) {
                             rec.error = '' + ((err && err.message) || err);
                             console.warn('[arc press] failed', err);
@@ -312,6 +353,29 @@ function (graph, genegraph_panel_layout) {
                         return;
                     }
                 }
+                // A domain or a site: the same four questions an arc gets.
+                if (!insideCanvasMenu(g, p)) {
+                    const dom = cddAt(g, p);
+                    if (dom) {
+                        rec.hit = true; rec.domain = (dom.rec && (dom.rec.name || dom.rec.title)) || dom.kind;
+                        const dupD = (rec.at - lastHandledAt) < 250;
+                        e.stopImmediatePropagation();
+                        e.preventDefault();
+                        if (dupD) return;
+                        lastHandledAt = rec.at;
+                        g.__downMenuHandled = true;
+                        try {
+                            await exec('baja/bio/protein/domain-menu.js', g, dom.track, dom,
+                                { x: p.x, y: p.y });
+                            rec.opened = 'domain-menu';
+                        } catch (err) {
+                            rec.error = '' + ((err && err.message) || err);
+                            console.warn('[domain press] failed', err);
+                        }
+                        return;
+                    }
+                }
+
                 // The "?" after a layer's label: its explanation (baja/bio/decor-help.js).
                 const helpLayer = helpAt(g, p);
                 if (helpLayer) {
@@ -384,6 +448,20 @@ function (graph, genegraph_panel_layout) {
                 // follows the pointer the press will land, and if it never appears the
                 // press was never going to, which is a question answered by moving the
                 // mouse instead of by a deploy.
+                // A domain or a site lights up the same way, and for the same reason.
+                const dhome = cddHome(g);
+                if (dhome) {
+                    const overD = insideCanvasMenu(g, p) ? null : cddAt(g, p);
+                    const wasD = dhome.__cddHover_transient_;
+                    const nowD = overD ? overD.iv : null;
+                    if (wasD !== nowD) {
+                        dhome.__cddHover_transient_ = nowD;
+                        try { if (g.wake) g.wake(); else if (dhome.wake) dhome.wake(); } catch (e2) { }
+                        // The cursor is set once, below, from BOTH: two blocks each
+                        // writing it meant whichever ran second cleared the other's.
+                    }
+                }
+
                 const home = arcHome(g);
                 if (home) {
                     const over = insideCanvasMenu(g, p) ? null : arcAt(g, p);
@@ -394,9 +472,13 @@ function (graph, genegraph_panel_layout) {
                         // Only the hovered arc is drawn differently, so a repaint is the
                         // whole of the update.
                         try { if (g.wake) g.wake(); else if (home.wake) home.wake(); } catch (e2) { }
-                        try { el.style.cursor = now ? 'pointer' : ''; } catch (e2) { }
                     }
                 }
+                try {
+                    const h1 = home && home.__arcHover_transient_;
+                    const h2 = dhome && dhome.__cddHover_transient_;
+                    el.style.cursor = (h1 || h2) ? 'pointer' : '';
+                } catch (e2) { }
             } catch (err) { }
         };
         window.addEventListener('pointermove', onMove, true);

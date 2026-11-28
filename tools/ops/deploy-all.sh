@@ -1957,6 +1957,16 @@ if [[ $DO_API -eq 1 ]]; then
   install_group "the annotated junction answers in four words" \
     "baja/bio/splicing/junction-impact.js:THE CANONICAL JUNCTION IS AN ANSWER, AND A SHORT ONE"
 
+  install_group "a splicing event gets a menu, not just a panel" \
+    "baja/bio/splicing/junction-menu.js:WHAT YOU CAN DO WITH A SPLICING EVENT" \
+    "baja/manchester/menu/layer-row-press.js:the press opens the menu, at the arc" \
+    "baja/manchester/menu/editor-capabilities.js:Anything else that navigates should use this one"
+
+  install_group "a domain or a site gets the same four questions, and the same glow" \
+    "baja/bio/protein/domain-menu.js:WHAT YOU CAN DO WITH A DOMAIN OR A SITE" \
+    "baja/bio/track-layer.js:THE BAR UNDER THE POINTER, LIT FROM BEHIND" \
+    "baja/manchester/menu/layer-row-press.js:A CONSERVED DOMAIN OR A FUNCTIONAL SITE, by the rectangle"
+
   install_group "one bad junction is not a bad track, and a design that will not open says so" \
     "baja/bio/track-layer.js:ONE BAD JUNCTION IS NOT A BAD TRACK" \
     "manchester/editor.js:THIS DESIGN DID NOT OPEN, AND WHY"
