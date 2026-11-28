@@ -47,7 +47,9 @@ const run = (t) => load('baja/bio/orfs/recalculate-orf.js', graph, t, {});
     let r = await run(t);
     ok(r.ok && r.changed === false, 'an unchanged frame reports no change');
     ok(/100 aa from 300 nt/.test(last()), 'with the shape of it: ' + last().slice(0, 50));
-    ok(/1,000–1,299/.test(last()), 'and where the coding sequence runs');
+    ok(/1,000–1,299/.test(last()),
+       'and where the coding sequence runs, read out of the codon records rather than '
+       + 'printed as 0–0: ' + (/of coding sequence[^.]*/.exec(last()) || [''])[0]);
     ok(/Identical to the protein that was already there/.test(last()),
        'said as a finding, which is usually the thing being checked for');
     ok(graph.history === 1, 'history is taken first, so undo puts the previous frame back');

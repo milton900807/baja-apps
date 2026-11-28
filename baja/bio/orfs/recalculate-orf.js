@@ -40,11 +40,18 @@ function (graph, track, options) {
                 const orf = t.orf || null;
                 const protein = '' + ((orf && orf.sequence) || '');
                 const cdsi = (orf && Array.isArray(orf.cdsi)) ? orf.cdsi : null;
+                // EACH cdsi ENTRY IS A CODON RECORD, NOT A COORDINATE. Reading one as a
+                // number printed the coding sequence as "0-0" on every run, which reads as
+                // a failed calculation rather than as a mis-read field.
+                const at = (e) => {
+                    const v = (e && typeof e === 'object') ? e.index : e;
+                    return isFinite(+v) ? Math.floor(+v) : null;
+                };
                 return {
                     protein: protein, aa: protein.length,
                     nt: cdsi ? cdsi.length : 0,
-                    first: cdsi && cdsi.length ? cdsi[0] : null,
-                    last: cdsi && cdsi.length ? cdsi[cdsi.length - 1] : null,
+                    first: cdsi && cdsi.length ? at(cdsi[0]) : null,
+                    last: cdsi && cdsi.length ? at(cdsi[cdsi.length - 1]) : null,
                     stop: /\*$/.test(protein) || /X$/i.test(protein)
                 };
             } catch (e) { return { protein: '', aa: 0, nt: 0, first: null, last: null, stop: false }; }
@@ -85,7 +92,7 @@ function (graph, track, options) {
         const dNt = after.nt - before.nt;
         const bits = [];
         bits.push(name + ': ' + fmt(after.aa) + ' aa from ' + fmt(after.nt) + ' nt of coding '
-            + 'sequence' + (after.first != null
+            + 'sequence' + ((after.first != null && after.last != null)
                 ? (', ' + fmt(after.first) + '–' + fmt(after.last)) : '') + '.');
         if (!before.aa) {
             bits.push('There was no frame before this, so everything about the protein is new.');

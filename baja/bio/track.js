@@ -2085,6 +2085,30 @@ return new Promise(async (resolve, reject) => {
       // and an exon elsewhere does not move it.
       if (this.__exonsChanged_transient_) {
         this.__exonsChanged_transient_ = false;
+        // A TRANSCRIPT USUALLY HAS A TRANSLATION ANNOTATION AND NO TSS. The first version
+        // of this required a TSS, which an Ensembl transcript loaded into the editor does
+        // not carry: it has one Translation annotation holding both ends. So the branch
+        // never ran, generateORF read the same pinned pair it had before, and the answer
+        // came back "identical to the protein that was already there" -- which was true,
+        // and was the bug.
+        //
+        // generateORF re-reads the sequence for a stop when it has a start and NO end, so
+        // the end is cleared on the annotation rather than the annotation removed: that
+        // keeps the start, which is the half an exon elsewhere does not move.
+        let tx = null;
+        try {
+          for (const a of (this.annotations || [])) {
+            if (('' + (a && a.type)).toLowerCase() === 'translation') tx = a;
+          }
+        } catch (e) { tx = null; }
+        if (tx && +tx.xi > 0) {
+          try { this.removeAnnotationByType('stop'); } catch (e) { }
+          try { tx.xf = -1; } catch (e) { }
+          this._cdsUpdating = true;
+          try { this.generateORF(); } catch (e) { }
+          this._cdsUpdating = false;
+          return true;
+        }
         if (hasStart) {
           try { this.removeAnnotationByType('stop'); } catch (e) { }
           try { this.removeAnnotationByType('translation'); } catch (e) { }

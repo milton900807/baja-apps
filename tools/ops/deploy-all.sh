@@ -1986,7 +1986,8 @@ if [[ $DO_API -eq 1 ]]; then
     "flexigraph/menu-chapter-m.js:A ROW THAT TAKES SOMETHING AWAY IS RED here too"
 
   install_group "an exon added to a track recomputes the protein, and the stop moves with it" \
-    "baja/bio/track.js:AN EXON CHANGE RE-DERIVES THE END, IT DOES NOT KEEP IT" \
+    "baja/bio/track.js:A TRANSCRIPT USUALLY HAS A TRANSLATION ANNOTATION AND NO TSS" \
+    "baja/bio/orfs/recalculate-orf.js:EACH cdsi ENTRY IS A CODON RECORD" \
     "baja/bio/splicing/acceptor-to-exon.js:THE STORED STOP IS NOW WRONG" \
     "baja/bio/orfs/recalculate-orf.js:ASKING FOR THIS MEANS THE STORED END IS SUSPECT"
 

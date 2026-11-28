@@ -78,6 +78,19 @@ const upd = src.slice(src.indexOf('    updateCDS() {'), src.indexOf('    schedul
 ok(/__exonsChanged_transient_/.test(upd), 'updateCDS asks whether the exons changed');
 ok(/removeAnnotationByType\('stop'\)/.test(upd) && /removeAnnotationByType\('translation'\)/.test(upd),
    'and throws the derived end away so it is read again from the start codon');
+// AND IT HAS TO FIND THE START WHERE A REAL TRANSCRIPT KEEPS IT. An Ensembl transcript
+// loaded into the editor carries one Translation annotation holding both ends and no TSS,
+// so a branch that required a TSS never ran: generateORF read the same pinned pair it had
+// before and reported "identical to the protein that was already there", which was true
+// and was the bug. Clearing the END on that annotation keeps the start, which is the half
+// an exon elsewhere does not move.
+ok(/toLowerCase\(\) === 'translation'/.test(upd),
+   'the Translation annotation is the first place the start is looked for');
+ok(/tx\.xf = -1/.test(upd),
+   'and its END is cleared rather than the annotation removed, since generateORF re-reads '
+   + 'the sequence for a stop exactly when it has a start and no end');
+ok(upd.indexOf('tx.xf = -1') < upd.indexOf('if (hasStart)'),
+   'before falling back to a TSS, which is the shape a hand-built track has');
 ok(!/removeAnnotationByType\('tss'\)/.test(upd),
    'while leaving the START alone: that is where translation begins and an exon elsewhere '
    + 'does not move it');
