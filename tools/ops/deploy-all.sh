@@ -1985,6 +1985,11 @@ if [[ $DO_API -eq 1 ]]; then
     "flexigraph/menu-chapter.js:A ROW THAT TAKES SOMETHING AWAY IS RED" \
     "flexigraph/menu-chapter-m.js:A ROW THAT TAKES SOMETHING AWAY IS RED here too"
 
+  install_group "the reading frame can be worked out again, and says what changed" \
+    "baja/bio/orfs/recalculate-orf.js:THE READING FRAME, WORKED OUT AGAIN" \
+    "baja/manchester/menu/mouse-over-highlight.js:THE FRAME IS DERIVED AND THE TRACK COMPUTES IT ONCE" \
+    "baja/manchester/menu/editor-capabilities.js:THE ONES THAT NEVER NEED A MODEL TO PLAN"
+
   install_group "an acceptor the transcript does not use, made into one it does" \
     "baja/bio/splicing/acceptor-to-exon.js:AN ACCEPTOR THE TRANSCRIPT DOES NOT USE" \
     "baja/bio/splicing/junction-menu.js:A 3' SITE IS A PROPOSED CHANGE TO THE TRANSCRIPT"

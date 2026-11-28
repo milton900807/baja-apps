@@ -3819,6 +3819,12 @@ function (graph, genegraph_panel_layout) {
                                 go('Selected-sequence tools...', async () => exec('baja/manchester/menu/selected-sequence-tools.js', graph, genegraph_panel_layout, selectedTrack)),
                                 go('Find motif...', async () => exec('baja/manchester/menu/motif-tools.js', graph)),
                                 go('Translate / ORF...', async () => exec('baja/manchester/menu/translate-track.js', graph)),
+                                // THE FRAME IS DERIVED AND THE TRACK COMPUTES IT ONCE.
+                                // Everything that edits an exon or the sequence leaves a
+                                // protein on screen that was worked out before the edit,
+                                // and nothing marks it stale because nothing knows it is.
+                                go('Recalculate ORF / peptide', async () =>
+                                    exec('baja/bio/orfs/recalculate-orf.js', graph, selectedTrack, {})),
                                 go('Edit sequence...', async () => exec('baja/manchester/menu/edit-track-sequence.js', graph, genegraph_panel_layout)),
                                 go('Mutate from sequence...', async () => exec('baja/manchester/menu/mutation-from-track-sequence.js', graph, genegraph_panel_layout, true)),
                                 go('Match exons', async () => exec('baja/manchester/menu/sequence-exons-match.js', graph)),

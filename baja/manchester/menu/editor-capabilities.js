@@ -4581,6 +4581,40 @@ function (graph, genegraph_panel_layout) {
                 }
             },
             {
+                // THE FRAME IS DERIVED AND IS COMPUTED ONCE. Everything that edits an exon
+                // or the sequence leaves a protein on screen that was worked out before
+                // the edit, and nothing marks it stale because nothing knows it is.
+                name: 'recalculate_orf',
+                summary: 'RECALCULATE THE READING FRAME AND THE PEPTIDE SEQUENCE OF A TRACK '
+                    + 'from the exons and the sequence it now holds, and say what changed. '
+                    + 'This is the answer to '
+                    + '"update ORF peptide sequence", '
+                    + '"recalculate the ORF", '
+                    + '"recompute the reading frame", '
+                    + '"refresh the peptide sequence", '
+                    + '"update the protein after editing the exons", '
+                    + '"the protein looks out of date". It reports the new length in amino '
+                    + 'acids and bases, whether the protein changed, whether the coding '
+                    + 'sequence moved by a multiple of three (so whether the frame shifted), '
+                    + 'and a shorter protein as what a premature stop looks like. It reads '
+                    + 'the exon annotations and the Translation annotation; it does not '
+                    + 'change either. Undo puts the previous frame back.',
+                needs: 'track',
+                params: {
+                    track: { type: 'string', about: 'which track, by name' }
+                },
+                run: async (a) => {
+                    const t = a.track ? matchTrack(a.track) : oneSelTrack();
+                    if (!t) { result('Which track? Name it, or click one first.'); return; }
+                    return exec('baja/bio/orfs/recalculate-orf.js', graph, t, {});
+                },
+                preview: (a) => {
+                    const t = a.track ? matchTrack(a.track) : oneSelTrack();
+                    return 'Work out the reading frame of ' + ((t && t.name) || 'the selected track')
+                        + ' again from its exons and sequence, and report what changed';
+                }
+            },
+            {
                 // THE LAYERS ARE ALREADY A FEATURE MATRIX, and the step that was missing
                 // was out of the browser.
                 name: 'export_training_set',
@@ -5417,6 +5451,27 @@ function (graph, genegraph_panel_layout) {
         const localPlan = (text) => {
             const raw = ('' + (text || '')).toLowerCase();
             if (!raw) return null;
+
+            // ---- THE ONES THAT NEVER NEED A MODEL TO PLAN -----------------------------
+            // "update ORF peptide sequence on DNM1" came back as "the model declined this
+            // request", which is a sentence about a safety classifier and not about the
+            // editor: the operation is local, reads two annotations and changes nothing.
+            // A request this unambiguous should not be making a round trip at all, so it
+            // is matched here, where the answer is deterministic and nothing can decline
+            // it. Kept narrow on purpose: a verb of recalculation AND a noun for the
+            // reading frame, both required, so a sentence merely mentioning a protein
+            // still goes to the planner.
+            if (/\b(recalculat|recomput|re-?calculat|re-?comput|update|refresh|redo|regenerat)[a-z]*\b/.test(raw)
+                && /\b(orf|reading frame|peptide|protein sequence|translation|cds)\b/.test(raw)) {
+                const args = {};
+                try {
+                    for (const tr of tracks()) {
+                        const n = ('' + ((tr && tr.name) || '')).toLowerCase();
+                        if (n && n.length > 1 && raw.indexOf(n) >= 0) { args.track = tr.name; break; }
+                    }
+                } catch (e) { }
+                return { capability: 'recalculate_orf', args: args };
+            }
 
             const spec = (LIST.find((c) => c.name === 'load_variants') || {}).params || {};
             const has = (w) => new RegExp('(^|[^a-z])' + w + '[a-z]*([^a-z]|$)').test(raw);
