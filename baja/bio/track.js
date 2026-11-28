@@ -2067,6 +2067,33 @@ return new Promise(async (resolve, reject) => {
         if (ty === 'tss') hasStart = true;
         else if (ty === 'stop') hasStop = true;
       }
+      // ---- AN EXON CHANGE RE-DERIVES THE END, IT DOES NOT KEEP IT ----------------
+      //
+      // The stop codon is stored as an annotation, and generateORF trusts it: with a
+      // Translation annotation carrying both ends, the coding sequence runs between them
+      // and nothing re-reads the sequence for a stop. That is right when the exons are
+      // what they were, and wrong the moment one is added, because a new exon in the
+      // middle shifts every codon after it and the real stop moves -- usually to a
+      // different place, sometimes into a different exon.
+      //
+      // The symptom is an exon with no peptide on it: the exon is drawn, the CDS ends at
+      // the coordinate the old stop had, and everything past it is outside the reading
+      // frame it is actually in. Nothing is wrong on screen except the answer.
+      //
+      // So an exon change throws the derived end away and lets generateORF find it again
+      // from the start codon. The START is not touched: that is where translation begins
+      // and an exon elsewhere does not move it.
+      if (this.__exonsChanged_transient_) {
+        this.__exonsChanged_transient_ = false;
+        if (hasStart) {
+          try { this.removeAnnotationByType('stop'); } catch (e) { }
+          try { this.removeAnnotationByType('translation'); } catch (e) { }
+          this._cdsUpdating = true;
+          try { this.generateORF(); } catch (e) { }
+          this._cdsUpdating = false;
+          return true;
+        }
+      }
       if (!(hasStart && hasStop) || typeof this.generateORF !== 'function') return false;
       this._cdsUpdating = true;
       try { this.generateORF(); } catch (e) { }
@@ -5806,6 +5833,8 @@ return new Promise(async (resolve, reject) => {
       // is current. scheduleCDSUpdate already debounces to one run per tick, so a
       // track loading two hundred exons still recomputes once.
       const ty = ('' + (annotation && annotation.type)).toLowerCase();
+      // An exon also marks the derived END as no longer trustworthy: see updateCDS.
+      if (ty === 'exon') { try { this.__exonsChanged_transient_ = true; } catch (e) { } }
       if (ty === 'tss' || ty === 'stop' || ty === 'exon') { try { this.scheduleCDSUpdate(); } catch (e) { } }
     }
 

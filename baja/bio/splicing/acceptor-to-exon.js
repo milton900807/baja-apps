@@ -172,8 +172,17 @@ function (graph, track, junction, layer, options) {
         }
 
         // ---- AND RECOMPUTING THE FRAME ------------------------------------------------------
+        // THE STORED STOP IS NOW WRONG. generateORF trusts the Translation annotation
+        // when it carries both ends, so the coding sequence would run to the coordinate
+        // the old stop had -- which is why an exon added past it came out with no peptide
+        // on it at all. Marking the exons as changed makes updateCDS throw the derived end
+        // away and read it again from the start codon.
         let orfOk = false;
-        try { if (typeof t.generateORF === 'function') { t.generateORF(); orfOk = true; } } catch (e) { orfOk = false; }
+        try { t.__exonsChanged_transient_ = true; } catch (e) { }
+        try {
+            if (typeof t.updateCDS === 'function' && t.updateCDS()) { orfOk = true; }
+            else if (typeof t.generateORF === 'function') { t.generateORF(); orfOk = true; }
+        } catch (e) { orfOk = false; }
         try { if (graph.rescale) graph.rescale(); } catch (e) { }
         try { if (graph.wake) graph.wake(); } catch (e) { }
 

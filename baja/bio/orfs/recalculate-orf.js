@@ -52,7 +52,16 @@ function (graph, track, options) {
 
         const before = snap();
         try { if (graph.pushOntoHistory) graph.pushOntoHistory(); } catch (e) { }
-        try { t.generateORF(); }
+        // ASKING FOR THIS MEANS THE STORED END IS SUSPECT. generateORF trusts the
+        // Translation annotation when it carries both ends, so on its own it would
+        // recompute the same answer from the same pinned stop: the one result that would
+        // make this command look like it does nothing. Anybody asking has changed
+        // something, so the derived end goes and is read again from the start codon.
+        try { t.__exonsChanged_transient_ = true; } catch (e) { }
+        try {
+            if (typeof t.updateCDS === 'function') { if (!t.updateCDS()) t.generateORF(); }
+            else t.generateORF();
+        }
         catch (e) {
             return refuse(name + ': the reading frame could not be worked out — '
                 + ((e && e.message) || e) + '. The protein on screen is the one from before '

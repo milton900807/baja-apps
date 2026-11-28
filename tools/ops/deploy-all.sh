@@ -1985,8 +1985,10 @@ if [[ $DO_API -eq 1 ]]; then
     "flexigraph/menu-chapter.js:A ROW THAT TAKES SOMETHING AWAY IS RED" \
     "flexigraph/menu-chapter-m.js:A ROW THAT TAKES SOMETHING AWAY IS RED here too"
 
-  install_group "an exon added to a track recomputes the protein" \
-    "baja/bio/track.js:AND WHEN IT GAINS AN EXON, for the same reason and more often"
+  install_group "an exon added to a track recomputes the protein, and the stop moves with it" \
+    "baja/bio/track.js:AN EXON CHANGE RE-DERIVES THE END, IT DOES NOT KEEP IT" \
+    "baja/bio/splicing/acceptor-to-exon.js:THE STORED STOP IS NOW WRONG" \
+    "baja/bio/orfs/recalculate-orf.js:ASKING FOR THIS MEANS THE STORED END IS SUSPECT"
 
   install_group "a control over the canvas owns its own press" \
     "baja/manchester/menu/layer-row-press.js:A BUTTON OVER THE CANVAS OWNS ITS OWN PRESS"
