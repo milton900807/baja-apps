@@ -1954,6 +1954,9 @@ if [[ $DO_API -eq 1 ]]; then
     "baja/bio/track-layer.js:THE ARC UNDER THE POINTER, LIT FROM BEHIND" \
     "baja/manchester/menu/layer-row-press.js:AN ARC UNDER THE POINTER LIGHTS UP"
 
+  install_group "the annotated junction answers in four words" \
+    "baja/bio/splicing/junction-impact.js:THE CANONICAL JUNCTION IS AN ANSWER, AND A SHORT ONE"
+
   install_group "one bad junction is not a bad track, and a design that will not open says so" \
     "baja/bio/track-layer.js:ONE BAD JUNCTION IS NOT A BAD TRACK" \
     "manchester/editor.js:THIS DESIGN DID NOT OPEN, AND WHY"

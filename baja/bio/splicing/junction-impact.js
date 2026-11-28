@@ -77,15 +77,16 @@ function (graph, track, junction, options) {
         });
 
         if (!dropped.length && !trimmed.length) {
-            // THE CANONICAL JUNCTION IS AN ANSWER. An arc over an intron the transcript
-            // already splices out changes nothing, and saying "no impact" without saying
-            // why reads as a calculation that failed.
-            say(name + ': this arc is the transcript as it is already annotated — the '
-                + 'stretch it spans is an intron, so splicing it makes the protein this track '
-                + 'already carries. Nothing changes.');
+            // THE CANONICAL JUNCTION IS AN ANSWER, AND A SHORT ONE. An arc over an intron
+            // the transcript already splices out changes nothing. The first version of
+            // this explained at length why nothing had happened, which is the right
+            // instinct for a refusal and the wrong one here: this is not a calculation
+            // that failed, it is the commonest arc on the plot answering in full. Most
+            // arcs on a sashimi track are this one, so the sentence is read dozens of
+            // times in a sitting and has to be as long as it needs to be and no longer.
+            say('Annotated splicing, no change.');
             return { ok: true, outcome: 'unchanged', nmd: null, dropped: [], trimmed: [],
-                headline: 'This is the transcript as annotated: the arc spans an intron, so '
-                    + 'the protein is unchanged.', lines: [] };
+                headline: 'Annotated splicing, no change.', lines: [] };
         }
 
         const before = M.before;

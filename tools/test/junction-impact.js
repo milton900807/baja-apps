@@ -98,7 +98,12 @@ const clear = () => { try { const el = document.getElementById('baja-junction-im
     said.length = 0;
     r = await run({ d: 1099, a: 2000, kind: 'junction' });
     ok(r.ok && r.outcome === 'unchanged', 'the annotated junction is reported as unchanged');
-    ok(/already annotated/.test(last()), 'with the reason: ' + last());
+    // SHORT, BECAUSE IT IS THE COMMONEST ARC ON THE PLOT. Most arcs on a sashimi track
+    // are the annotated junction, so this sentence is read dozens of times in a sitting.
+    // The first version explained at length why nothing had happened, which is the right
+    // instinct for a refusal and the wrong one for a complete answer.
+    ok(last().trim() === 'Annotated splicing, no change.', 'in four words: ' + last().trim());
+    ok(last().length < 40, 'and not a paragraph about why nothing happened');
     ok(!document.getElementById('baja-junction-impact'),
        'and no window of consequences for a splice that has none');
 
