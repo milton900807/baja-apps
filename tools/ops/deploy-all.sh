@@ -1967,6 +1967,10 @@ if [[ $DO_API -eq 1 ]]; then
     "baja/bio/track-layer.js:THE BAR UNDER THE POINTER, LIT FROM BEHIND" \
     "baja/manchester/menu/layer-row-press.js:A CONSERVED DOMAIN OR A FUNCTIONAL SITE, by the rectangle"
 
+  install_group "anything drawn on a layer can be pressed, coloured, greyed or removed" \
+    "baja/bio/layers/interval-menu.js:A THING DRAWN ON A LAYER, PRESSED" \
+    "baja/manchester/menu/layer-row-press.js:ANYTHING ELSE DRAWN AS AN INTERVAL, by the rectangle"
+
   install_group "the numbers behind an arc, and whether anyone has named the isoform" \
     "baja/bio/splicing/junction-numbers.js:THE NUMBERS BEHIND ONE ARC" \
     "baja/bio/splicing/junction-isoforms.js:ASKED OF A MODEL, AND MARKED AS RECALL" \

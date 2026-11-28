@@ -222,6 +222,43 @@ function (graph, genegraph_panel_layout) {
             return hit;
         };
 
+        // ANYTHING ELSE DRAWN AS AN INTERVAL, by the rectangle it was painted as.
+        //
+        // The arcs and the CDD bars each have a registry behind them saying what a press
+        // landed on. An RBP binding site, a motif lane, an element somebody drew has none,
+        // and a press on one did nothing at all.
+        //
+        // No registry is needed. TrackLayer records the rectangle it painted on every
+        // interval it draws, so the thing under the pointer is found by looking at what is
+        // ON THE SCREEN rather than at whatever bookkeeping the layer that drew it happened
+        // to keep. That covers layers written since this, and layers nobody had thought of
+        // when it was written.
+        //
+        // THE SMALLEST ONE WINS. Lanes nest: a site sits inside a domain, a motif inside a
+        // region. The big one is reachable along its whole length and the small one only
+        // here, so a press inside both was aimed at the small one.
+        const ivAt = (g0, p) => {
+            const g = (g0 && Array.isArray(g0.track) && g0.track.length) ? g0
+                : ((g0 && g0.graph && Array.isArray(g0.graph.track)) ? g0.graph : g0);
+            let hit = null, bestArea = Infinity;
+            try {
+                for (const t of ((g && g.track) || [])) {
+                    for (const L of ((t && t.track_layers) || [])) {
+                        if (!L || L.hidden || L.hide) continue;
+                        for (const iv of ((L && L.intervals) || [])) {
+                            const px = iv && iv.__px;
+                            if (!px || !(px.w >= 0) || !(px.h >= 0)) continue;
+                            if (p.x < px.x - 1 || p.x > px.x + px.w + 1) continue;
+                            if (p.y < px.y - 2 || p.y > px.y + px.h + 2) continue;
+                            const area = Math.max(1, px.w) * Math.max(1, px.h);
+                            if (area < bestArea) { bestArea = area; hit = { track: t, layer: L, iv: iv }; }
+                        }
+                    }
+                }
+            } catch (e) { hit = null; }
+            return hit;
+        };
+
         // WHERE a canvas-painted menu is, as opposed to WHETHER one is open anywhere.
         // overCanvasMenu below starts with "is any menu visible", which is the right
         // question for a press that might be ON one and the wrong question for a press
@@ -376,6 +413,30 @@ function (graph, genegraph_panel_layout) {
                     }
                 }
 
+                // Anything else drawn as an interval: the item, and the layer it is on.
+                if (!insideCanvasMenu(g, p)) {
+                    const iv = ivAt(g, p);
+                    if (iv) {
+                        rec.hit = true;
+                        rec.interval = (iv.layer && (iv.layer.name || iv.layer.data_type)) || 'layer';
+                        const dupI = (rec.at - lastHandledAt) < 250;
+                        e.stopImmediatePropagation();
+                        e.preventDefault();
+                        if (dupI) return;
+                        lastHandledAt = rec.at;
+                        g.__downMenuHandled = true;
+                        try {
+                            await exec('baja/bio/layers/interval-menu.js', g, iv.track, iv.layer,
+                                iv.iv, { x: p.x, y: p.y });
+                            rec.opened = 'interval-menu';
+                        } catch (err) {
+                            rec.error = '' + ((err && err.message) || err);
+                            console.warn('[interval press] failed', err);
+                        }
+                        return;
+                    }
+                }
+
                 // The "?" after a layer's label: its explanation (baja/bio/decor-help.js).
                 const helpLayer = helpAt(g, p);
                 if (helpLayer) {
@@ -448,12 +509,16 @@ function (graph, genegraph_panel_layout) {
                 // follows the pointer the press will land, and if it never appears the
                 // press was never going to, which is a question answered by moving the
                 // mouse instead of by a deploy.
-                // A domain or a site lights up the same way, and for the same reason.
-                const dhome = cddHome(g);
+                // A domain, a site, or anything else drawn as an interval lights up the
+                // same way and for the same reason. One hover key for all of them, because
+                // one of them is under the pointer at a time and the renderer asks a single
+                // question: is this the interval that is hovered.
+                const dhome = cddHome(g) || g;
                 if (dhome) {
                     const overD = insideCanvasMenu(g, p) ? null : cddAt(g, p);
+                    const overI = (!overD && !insideCanvasMenu(g, p)) ? ivAt(g, p) : null;
                     const wasD = dhome.__cddHover_transient_;
-                    const nowD = overD ? overD.iv : null;
+                    const nowD = overD ? overD.iv : (overI ? overI.iv : null);
                     if (wasD !== nowD) {
                         dhome.__cddHover_transient_ = nowD;
                         try { if (g.wake) g.wake(); else if (dhome.wake) dhome.wake(); } catch (e2) { }
