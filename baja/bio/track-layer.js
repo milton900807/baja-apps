@@ -921,6 +921,35 @@ return new Promise(async (resolve, reject) => {
                 // A slightly longer dash than [1,3]: at 1px on 3px the line reads as a smear
                 // rather than as a dotted line once it is bright enough to see properly.
                 if (isGhost) ctx.setLineDash([2, 3]); else if (isSkip) ctx.setLineDash([5, 4]); else ctx.setLineDash([]);
+                // ---- THE ARC UNDER THE POINTER, LIT FROM BEHIND ------------------------
+                // An arc is one line among forty and nothing said it could be pressed. A
+                // back-glow under the hovered one answers that before anyone clicks, and
+                // it is drawn FIRST, wider and softer and under the line itself, so the
+                // arc stays exactly the weight it was: a hover that thickens the line
+                // moves it, and on a plot where width means magnitude it would be saying
+                // something false.
+                let __lit = false;
+                try {
+                    const __hv = (graph && graph.__arcHover_transient_);
+                    __lit = !!__hv && __hv === j;
+                } catch (e) { __lit = false; }
+                if (__lit) {
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.setLineDash([]);
+                    ctx.globalAlpha = 0.28;
+                    ctx.lineWidth = (isGhost ? arcGhostWidth : __width) + 9;
+                    ctx.lineCap = 'round';
+                    // The stroke stays the arc's own gradient; the SHADOW has to be a
+                    // colour string, and assigning the gradient to it is simply ignored --
+                    // a glow that silently never appears.
+                    ctx.shadowBlur = 14;
+                    ctx.shadowColor = donorColor || acceptorColor || 'rgba(40,120,160,1)';
+                    ctx.arc(centerX, centerY, radius, aL, aR, false);
+                    ctx.stroke();
+                    ctx.restore();
+                    ctx.beginPath();
+                }
                 ctx.arc(centerX, centerY, radius, aL, aR, false);
                 ctx.stroke();
                 ctx.setLineDash([]);

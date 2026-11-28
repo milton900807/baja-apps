@@ -293,6 +293,37 @@ const clear = () => { try { const el = document.getElementById('baja-junction-im
 
     const layer = fs.readFileSync('baja/bio/track-layer.js', 'utf8');
     ok(/WHERE THIS ARC WAS JUST DRAWN/.test(layer), 'the renderer stamps what it drew');
+
+    // ---- AND THE ONE UNDER THE POINTER IS LIT -------------------------------------------------
+    // Nothing on screen said an arc could be pressed: it is one line among forty. The glow
+    // answers that before anyone clicks, and it is also the honest readout of this hit
+    // test -- a highlight that follows the pointer means the press will land, and one that
+    // never appears means it was never going to, which is a question answered by moving
+    // the mouse rather than by a deploy.
+    const glow = layer.slice(layer.indexOf('THE ARC UNDER THE POINTER, LIT FROM BEHIND'),
+        layer.indexOf('ctx.setLineDash([]);\n                ctx.restore();'));
+    ok(/__arcHover_transient_/.test(glow), 'the renderer asks which arc is hovered');
+    ok(/_transient_/.test('__arcHover_transient_'),
+       'on a key the saver leaves out, since it is a pointer position and not a design');
+    const seq = [...glow.matchAll(/ctx\.(arc|stroke)\(/g)].map((m) => m[1]).join(',');
+    ok(seq.indexOf('arc,stroke') === 0,
+       'the glow is stroked BEFORE the arc, so it sits under it: ' + seq);
+    ok(/\+ 9;/.test(glow) && /globalAlpha = 0\.28/.test(glow),
+       'wider and softer than the line, not instead of it');
+    ok(!/__width = /.test(glow) && !/lineWidth = \(isGhost \? arcGhostWidth : __width\) \+ 9;[\s\S]*__width =/.test(glow),
+       'and the arc keeps its own width: thickening the hovered line would be saying its '
+       + 'magnitude had changed, on a plot where width IS magnitude');
+    ok(/shadowColor = donorColor/.test(glow),
+       'the shadow takes a colour string: assigning the arc gradient to it is ignored, '
+       + 'which is a glow that silently never appears');
+
+    const press = fs.readFileSync('baja/manchester/menu/layer-row-press.js', 'utf8');
+    const move = press.slice(press.indexOf('const onMove = (e) =>'));
+    ok(/AN ARC UNDER THE POINTER LIGHTS UP/.test(move), 'the hover is tracked on pointer move');
+    ok(/if \(was !== now\)/.test(move), 'and repaints only when it changes, not on every move');
+    ok(/style\.cursor = now \? 'pointer'/.test(move), 'with the cursor saying it too');
+    ok(/arcHome\(g\)/.test(move),
+       'on whichever of the two graphs the arcs were stamped, like the press');
     ok(/junction-impact\.js/.test(src), 'and the press opens the impact of that junction');
 
     console.log(fails ? ('\n' + fails + ' FAILED') : '\nall passed');

@@ -376,6 +376,27 @@ function (graph, genegraph_panel_layout) {
                 if (!(e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom)) return;
                 const p = toCanvas(e, el);
                 g.__pointerXY = { x: p.x, y: p.y, at: Date.now() };
+
+                // AN ARC UNDER THE POINTER LIGHTS UP. Until now nothing on screen said an
+                // arc could be pressed at all: it is a line among forty other lines, and
+                // the only way to find out was to click one and watch nothing happen. The
+                // glow is also the honest readout of this hit test -- if the highlight
+                // follows the pointer the press will land, and if it never appears the
+                // press was never going to, which is a question answered by moving the
+                // mouse instead of by a deploy.
+                const home = arcHome(g);
+                if (home) {
+                    const over = insideCanvasMenu(g, p) ? null : arcAt(g, p);
+                    const was = home.__arcHover_transient_;
+                    const now = over ? over.j : null;
+                    if (was !== now) {
+                        home.__arcHover_transient_ = now;
+                        // Only the hovered arc is drawn differently, so a repaint is the
+                        // whole of the update.
+                        try { if (g.wake) g.wake(); else if (home.wake) home.wake(); } catch (e2) { }
+                        try { el.style.cursor = now ? 'pointer' : ''; } catch (e2) { }
+                    }
+                }
             } catch (err) { }
         };
         window.addEventListener('pointermove', onMove, true);

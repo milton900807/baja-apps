@@ -1950,6 +1950,10 @@ if [[ $DO_API -eq 1 ]]; then
   install_group "the arcs are read off whichever of the two graphs they were stamped on" \
     "baja/manchester/menu/layer-row-press.js:WHICH OBJECT THE ARCS WERE STAMPED ON"
 
+  install_group "the arc under the pointer is lit from behind" \
+    "baja/bio/track-layer.js:THE ARC UNDER THE POINTER, LIT FROM BEHIND" \
+    "baja/manchester/menu/layer-row-press.js:AN ARC UNDER THE POINTER LIGHTS UP"
+
   install_group "one bad junction is not a bad track, and a design that will not open says so" \
     "baja/bio/track-layer.js:ONE BAD JUNCTION IS NOT A BAD TRACK" \
     "manchester/editor.js:THIS DESIGN DID NOT OPEN, AND WHY"
