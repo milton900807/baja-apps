@@ -136,6 +136,15 @@ const run = (t) => load('baja/bio/orfs/recalculate-orf.js', graph, t, {});
     ok(mo.indexOf("go('Translate / ORF...'") < mo.indexOf("go('Recalculate ORF / peptide'"),
        'next to Translate / ORF, which is what it is the other half of');
 
+    // AND ON THE EXON MENU, which is the menu open at the moment the question arises:
+    // adding an exon, extending one to a new acceptor and deleting one all move the stop,
+    // and the protein on screen was worked out before that.
+    const mf = fs.readFileSync('baja/manchester/menu/menu-factory.js', 'utf8');
+    ok(/label: 'Recalculate ORF \/ peptide'/.test(mf), 'the exon menu offers it too');
+    ok(/recalculate-orf\.js/.test(mf), 'through the same module, so both say the same thing');
+    ok(mf.indexOf("label: 'Exon details'") < mf.indexOf("label: 'Recalculate ORF / peptide'"),
+       'under Exon details, where what the exon IS is answered before what it did');
+
     console.log(fails ? ('\n' + fails + ' FAILED') : '\nall passed');
     process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -707,6 +707,21 @@ function () {
                             },
 
                             {
+                                // THE EXON MENU IS WHERE AN EXON WAS JUST CHANGED. Adding
+                                // one, extending one to a new acceptor, or deleting one all
+                                // move the stop codon, and the protein on screen was worked
+                                // out before that. This is the same operation the Sequence
+                                // menu carries; it is here because this is the menu open at
+                                // the moment the question arises.
+                                label: 'Recalculate ORF / peptide',
+                                click: async () => {
+                                    if (!selectedTrack) { graph.setMessage(' No track selected '); return; }
+                                    await exec('baja/bio/orfs/recalculate-orf.js', graph, selectedTrack, {});
+                                },
+                                move: () => { }
+                            },
+
+                            {
                                 // SELECT THE EXON'S SEQUENCE, which is what half the other
                                 // operations want next: a selection is how the editor says
                                 // "over this stretch" to loading variants, running a model,

@@ -2067,56 +2067,67 @@ return new Promise(async (resolve, reject) => {
         if (ty === 'tss') hasStart = true;
         else if (ty === 'stop') hasStop = true;
       }
-      // ---- AN EXON CHANGE RE-DERIVES THE END, IT DOES NOT KEEP IT ----------------
+      // ---- AN EXON CHANGE REBUILDS THE CDS, WHICH IS WHAT THE PEPTIDE IS MADE OF ----
       //
-      // The stop codon is stored as an annotation, and generateORF trusts it: with a
-      // Translation annotation carrying both ends, the coding sequence runs between them
-      // and nothing re-reads the sequence for a stop. That is right when the exons are
-      // what they were, and wrong the moment one is added, because a new exon in the
-      // middle shifts every codon after it and the real stop moves -- usually to a
-      // different place, sometimes into a different exon.
+      // This took three goes because the obvious story was wrong twice. The peptide is
+      // NOT spliced from the Exon annotations: generateORF takes the translated span from
+      // the Translation annotation and then splices the annotations of type CDS. Adding an
+      // Exon therefore changed nothing at all, which is why an added exon drew with no
+      // peptide on it and every recalculation honestly reported "identical to the protein
+      // that was already there".
       //
-      // The symptom is an exon with no peptide on it: the exon is drawn, the CDS ends at
-      // the coordinate the old stop had, and everything past it is outside the reading
-      // frame it is actually in. Nothing is wrong on screen except the answer.
+      // The CDS is the exons clipped to the translated span, so that is what is rebuilt
+      // here, and generateORF does the rest: it re-reads the spliced sequence and
+      // translates to the first in-frame stop, so the stop moves on its own once the bases
+      // underneath it change. Nothing needs to clear the stored end, and an earlier
+      // version of this that set the Translation annotation's end to -1 was worse than
+      // useless: that end is read as a coordinate here, so -1 made the translated span
+      // start below zero.
       //
-      // So an exon change throws the derived end away and lets generateORF find it again
-      // from the start codon. The START is not touched: that is where translation begins
-      // and an exon elsewhere does not move it.
+      // An exon outside the translated span adds nothing, which is correct: that is a UTR
+      // exon, and it has no peptide because it codes for none.
       if (this.__exonsChanged_transient_) {
         this.__exonsChanged_transient_ = false;
-        // A TRANSCRIPT USUALLY HAS A TRANSLATION ANNOTATION AND NO TSS. The first version
-        // of this required a TSS, which an Ensembl transcript loaded into the editor does
-        // not carry: it has one Translation annotation holding both ends. So the branch
-        // never ran, generateORF read the same pinned pair it had before, and the answer
-        // came back "identical to the protein that was already there" -- which was true,
-        // and was the bug.
-        //
-        // generateORF re-reads the sequence for a stop when it has a start and NO end, so
-        // the end is cleared on the annotation rather than the annotation removed: that
-        // keeps the start, which is the half an exon elsewhere does not move.
-        let tx = null;
+        let rebuilt = 0;
         try {
-          for (const a of (this.annotations || [])) {
-            if (('' + (a && a.type)).toLowerCase() === 'translation') tx = a;
+          let lo = null, hi = null;
+          const tr = (this.annotations || []).find(
+            (a) => ('' + (a && a.type)).toLowerCase() === 'translation');
+          if (tr && tr.xi != null && tr.xf != null) {
+            lo = Math.min(+tr.xi, +tr.xf); hi = Math.max(+tr.xi, +tr.xf);
+          } else {
+            // A hand-built track carries the pair instead.
+            let s0 = null, e0 = null;
+            for (const a of (this.annotations || [])) {
+              const ty = ('' + (a && a.type)).toLowerCase();
+              if (ty === 'tss') s0 = Math.min(+a.xi, +a.xf);
+              else if (ty === 'stop') e0 = Math.max(+a.xi, +a.xf);
+            }
+            if (s0 != null && e0 != null) { lo = Math.min(s0, e0); hi = Math.max(s0, e0); }
           }
-        } catch (e) { tx = null; }
-        if (tx && +tx.xi > 0) {
-          try { this.removeAnnotationByType('stop'); } catch (e) { }
-          try { tx.xf = -1; } catch (e) { }
-          this._cdsUpdating = true;
-          try { this.generateORF(); } catch (e) { }
-          this._cdsUpdating = false;
-          return true;
-        }
-        if (hasStart) {
-          try { this.removeAnnotationByType('stop'); } catch (e) { }
-          try { this.removeAnnotationByType('translation'); } catch (e) { }
-          this._cdsUpdating = true;
-          try { this.generateORF(); } catch (e) { }
-          this._cdsUpdating = false;
-          return true;
-        }
+          if (lo != null && hi != null && isFinite(lo) && isFinite(hi) && hi > lo) {
+            const pieces = [];
+            for (const a of (this.annotations || [])) {
+              if (('' + (a && a.type)).toLowerCase() !== 'exon') continue;
+              const a0 = Math.max(lo, Math.min(+a.xi, +a.xf));
+              const a1 = Math.min(hi, Math.max(+a.xi, +a.xf));
+              if (isFinite(a0) && isFinite(a1) && a1 >= a0) pieces.push([a0, a1]);
+            }
+            if (pieces.length) {
+              pieces.sort((p, q) => p[0] - q[0]);
+              const strand = (this.strand != null) ? this.strand : 1;
+              this.removeAnnotationByType('CDS');
+              for (const [a0, a1] of pieces) {
+                this.add(new Annotation('CDS', 'CDS', a0, a1, strand));
+              }
+              rebuilt = pieces.length;
+            }
+          }
+        } catch (e) { rebuilt = 0; }
+        this._cdsUpdating = true;
+        try { this.generateORF(); } catch (e) { }
+        this._cdsUpdating = false;
+        if (rebuilt) return true;
       }
       if (!(hasStart && hasStop) || typeof this.generateORF !== 'function') return false;
       this._cdsUpdating = true;

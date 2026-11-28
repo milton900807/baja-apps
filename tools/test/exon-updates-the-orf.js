@@ -67,45 +67,94 @@ t.add({ type: 'cdd-site', xi: 1, xf: 9 });
 t.add({ type: 'Repressive Element', xi: 1, xf: 9 });
 ok(queue.length === 0, 'an annotation that is not part of the transcript does not schedule one');
 
-// ---- AND THE DERIVED END IS THROWN AWAY, NOT KEPT ---------------------------------------
-// This is the half that was still wrong after the recompute was wired up: an exon added
-// past the stop came out with NO PEPTIDE ON IT AT ALL. The stop codon is an annotation and
-// generateORF trusts it, so with a Translation annotation carrying both ends the coding
-// sequence runs between them and nothing re-reads the sequence. A new exon shifts every
-// codon after it and the real stop moves, often into a different exon. The exon is drawn,
-// the CDS ends where the old stop was, and nothing on screen is wrong except the answer.
+// ---- AND THE CDS IS REBUILT, WHICH IS WHAT THE PEPTIDE IS ACTUALLY MADE OF ------------
+//
+// This took three goes because the obvious story was wrong twice. The peptide is NOT
+// spliced from the Exon annotations: generateORF takes the translated span from the
+// Translation annotation and splices the annotations of type CDS. Adding an Exon therefore
+// changed nothing at all, which is why an added exon drew with no peptide on it and every
+// recalculation honestly reported "identical to the protein that was already there".
+//
+// So the branch is driven here rather than read: the real updateCDS, with a real set of
+// annotations, and the question asked of the CDS list afterwards.
+class Annotation {
+    constructor(type, name, xi, xf, strand) {
+        this.type = type; this.name = name; this.xi = xi; this.xf = xf; this.strand = strand;
+    }
+}
 const upd = src.slice(src.indexOf('    updateCDS() {'), src.indexOf('    scheduleCDSUpdate() {'));
-ok(/__exonsChanged_transient_/.test(upd), 'updateCDS asks whether the exons changed');
-ok(/removeAnnotationByType\('stop'\)/.test(upd) && /removeAnnotationByType\('translation'\)/.test(upd),
-   'and throws the derived end away so it is read again from the start codon');
-// AND IT HAS TO FIND THE START WHERE A REAL TRANSCRIPT KEEPS IT. An Ensembl transcript
-// loaded into the editor carries one Translation annotation holding both ends and no TSS,
-// so a branch that required a TSS never ran: generateORF read the same pinned pair it had
-// before and reported "identical to the protein that was already there", which was true
-// and was the bug. Clearing the END on that annotation keeps the start, which is the half
-// an exon elsewhere does not move.
-ok(/toLowerCase\(\) === 'translation'/.test(upd),
-   'the Translation annotation is the first place the start is looked for');
-ok(/tx\.xf = -1/.test(upd),
-   'and its END is cleared rather than the annotation removed, since generateORF re-reads '
-   + 'the sequence for a stop exactly when it has a start and no end');
-ok(upd.indexOf('tx.xf = -1') < upd.indexOf('if (hasStart)'),
-   'before falling back to a TSS, which is the shape a hand-built track has');
-ok(!/removeAnnotationByType\('tss'\)/.test(upd),
-   'while leaving the START alone: that is where translation begins and an exon elsewhere '
-   + 'does not move it');
+const TrackLike = new Function('Annotation', `
+    class T {
+        constructor(ann) { this.annotations = ann; this.strand = 1; this.orfRuns = 0; }
+        ${upd}
+        removeAnnotationByType(type) {
+            this.annotations = this.annotations.filter(
+                (a) => ('' + a.type).toLowerCase() !== ('' + type).toLowerCase());
+        }
+        add(a) { this.annotations.push(a); }
+        generateORF() { this.orfRuns++; }
+    }
+    return T;`)(Annotation);
+
+const mk = () => new TrackLike([
+    new Annotation('Translation', 'Translation', 1000, 5000, 1),
+    new Annotation('Exon', 'Exon', 1000, 1099, 1),
+    new Annotation('Exon', 'Exon', 2000, 2099, 1),
+    new Annotation('CDS', 'CDS', 1000, 1099, 1),
+    new Annotation('CDS', 'CDS', 2000, 2099, 1)
+]);
+const cdsOf = (t2) => t2.annotations.filter((a) => a.type === 'CDS')
+    .map((a) => a.xi + '-' + a.xf).join(' ');
+
+let t2 = mk();
+t2.annotations.push(new Annotation('Exon', 'Exon', 3000, 3199, 1));
+t2.__exonsChanged_transient_ = true;
+ok(t2.updateCDS() === true, 'an exon change rebuilds the CDS');
+ok(cdsOf(t2) === '1000-1099 2000-2099 3000-3199',
+   'and the new exon is now coding sequence: ' + cdsOf(t2));
+ok(t2.orfRuns === 1, 'with the ORF generated once from it');
+
+// AN EXON OUTSIDE THE TRANSLATED SPAN ADDS NOTHING, which is correct and not a miss: that
+// is a UTR exon and it has no peptide because it codes for none.
+t2 = mk();
+t2.annotations.push(new Annotation('Exon', 'Exon', 9000, 9100, 1));
+t2.__exonsChanged_transient_ = true;
+t2.updateCDS();
+ok(cdsOf(t2) === '1000-1099 2000-2099', 'a UTR exon adds no coding sequence: ' + cdsOf(t2));
+
+// One straddling the end of the translated span is clipped to it, not taken whole.
+t2 = mk();
+t2.annotations.push(new Annotation('Exon', 'Exon', 4900, 5200, 1));
+t2.__exonsChanged_transient_ = true;
+t2.updateCDS();
+ok(/4900-5000$/.test(cdsOf(t2)), 'a straddling exon is clipped to the span: ' + cdsOf(t2));
+
+// A hand-built track carries a TSS and a STOP instead of a Translation annotation.
+t2 = new TrackLike([
+    new Annotation('TSS', 'TSS', 1000, 1002, 1),
+    new Annotation('STOP', 'STOP', 4998, 5000, 1),
+    new Annotation('Exon', 'Exon', 1000, 1099, 1),
+    new Annotation('Exon', 'Exon', 3000, 3199, 1)
+]);
+t2.__exonsChanged_transient_ = true;
+t2.updateCDS();
+ok(cdsOf(t2) === '1000-1099 3000-3199', 'the TSS/STOP pair works as the span too: ' + cdsOf(t2));
+
+// AND THE END IS NOT CLEARED. An earlier version set the Translation annotation's end to
+// -1 to force a re-read, which is worse than useless here: that end is read as a
+// coordinate, so -1 put the translated span below zero.
+ok(!/xf = -1/.test(upd), 'nothing sets a coordinate to -1 to signal anything');
+ok(/this.__exonsChanged_transient_ = true/.test(add), 'adding an exon is what sets the flag');
 ok(/_transient_/.test('__exonsChanged_transient_'),
    'on a key the saver leaves out, since it describes an edit and not a design');
-ok(/this.__exonsChanged_transient_ = true/.test(add),
-   'and adding an exon is what sets it');
 
 // The two paths that edit an exon WITHOUT going through add() have to say so themselves:
-// moving an edge is not an add, and asking to recalculate means the stored end is suspect.
+// moving an edge is not an add, and asking to recalculate means the CDS is suspect.
 for (const [f, why] of [['baja/bio/splicing/acceptor-to-exon.js', 'the acceptor edit'],
                         ['baja/bio/orfs/recalculate-orf.js', 'the recalculate command']]) {
-    const t2 = fs.readFileSync(f, 'utf8');
-    ok(/__exonsChanged_transient_ = true/.test(t2), why + ' marks the end as suspect');
-    ok(/updateCDS\(\)/.test(t2), 'and goes through updateCDS, which is what re-derives it');
+    const t3 = fs.readFileSync(f, 'utf8');
+    ok(/__exonsChanged_transient_ = true/.test(t3), why + ' marks the CDS as out of date');
+    ok(/updateCDS\(\)/.test(t3), 'and goes through updateCDS, which is what rebuilds it');
 }
 
 // ---- AND THE CODING SEQUENCE REALLY IS SPLICED FROM THE EXONS -------------------------------

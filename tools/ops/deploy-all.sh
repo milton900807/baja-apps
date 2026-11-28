@@ -1986,7 +1986,7 @@ if [[ $DO_API -eq 1 ]]; then
     "flexigraph/menu-chapter-m.js:A ROW THAT TAKES SOMETHING AWAY IS RED here too"
 
   install_group "an exon added to a track recomputes the protein, and the stop moves with it" \
-    "baja/bio/track.js:A TRANSCRIPT USUALLY HAS A TRANSLATION ANNOTATION AND NO TSS" \
+    "baja/bio/track.js:AN EXON CHANGE REBUILDS THE CDS, WHICH IS WHAT THE PEPTIDE IS MADE OF" \
     "baja/bio/orfs/recalculate-orf.js:EACH cdsi ENTRY IS A CODON RECORD" \
     "baja/bio/splicing/acceptor-to-exon.js:THE STORED STOP IS NOW WRONG" \
     "baja/bio/orfs/recalculate-orf.js:ASKING FOR THIS MEANS THE STORED END IS SUSPECT"
@@ -1997,6 +1997,7 @@ if [[ $DO_API -eq 1 ]]; then
   install_group "the reading frame can be worked out again, and says what changed" \
     "baja/bio/orfs/recalculate-orf.js:THE READING FRAME, WORKED OUT AGAIN" \
     "baja/manchester/menu/mouse-over-highlight.js:THE FRAME IS DERIVED AND THE TRACK COMPUTES IT ONCE" \
+    "baja/manchester/menu/menu-factory.js:THE EXON MENU IS WHERE AN EXON WAS JUST CHANGED" \
     "baja/manchester/menu/editor-capabilities.js:THE ONES THAT NEVER NEED A MODEL TO PLAN"
 
   install_group "an acceptor the transcript does not use, made into one it does" \
