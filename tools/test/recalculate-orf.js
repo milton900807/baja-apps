@@ -32,6 +32,7 @@ const graph = { setResultMessage: (m) => said.push(m), setMessage: (m) => said.p
     wake() { }, rescale() { }, pushOntoHistory() { this.history = (this.history || 0) + 1; } };
 const last = () => said[said.length - 1] || '';
 
+const stopSeq = (before, stop) => 'A'.repeat(before) + stop + 'C'.repeat(200);
 const idx = (from, n) => Array.from({ length: n }, (_, i) => from + i);
 const mkTrack = (orf, next) => ({
     name: 'DNM1', sequence: 'A'.repeat(4000), orf: orf,
@@ -62,8 +63,8 @@ const run = (t) => load('baja/bio/orfs/recalculate-orf.js', graph, t, {});
     ok(r.changed === true && r.frameShift === true, 'a frame shift is reported as one');
     ok(/100 aa → 40 aa \(-60\)/.test(last()), 'with the protein change: ' + last().slice(-220, -120));
     ok(/not a multiple of three/.test(last()), 'and why everything downstream moves');
-    ok(/premature stop looks like/.test(last()),
-       'plus what a shorter protein usually means, and where to ask about NMD');
+    ok(/ends at a stop codon|not a stop codon/.test(last()),
+       'plus what the protein ended ON, which is the question a shorter one raises');
 
     // A change that keeps the frame is a different statement and gets a different sentence.
     t = mkTrack({ sequence: 'M'.repeat(100), cdsi: idx(1000, 300) },
@@ -82,6 +83,88 @@ const run = (t) => load('baja/bio/orfs/recalculate-orf.js', graph, t, {});
     ok(/not a failure of the calculation/.test(last()),
        'said as a property of the track: ' + last().slice(-120, -40));
     ok(/Translation annotation/.test(last()), 'naming what it reads, so there is something to fix');
+
+    // ---- DID IT END AT A STOP, OR JUST RUN OUT? ------------------------------------------------
+    // The peptide row simply stops, and the two reasons look identical on screen:
+    // translation reached an in-frame stop, or the coding sequence ran out from under it.
+    // One is a protein ending where the transcript says it ends; the other is a CDS that
+    // never reaches a terminator, which is an annotation to fix rather than a result.
+    const mkStop = (stop, beforeAa, afterAa) => ({
+        name: 'DNM1', xi: 1000, strand: 1, annotations: [],
+        sequence: stopSeq(300, stop),
+        orf: { sequence: 'M'.repeat(beforeAa), cdsi: idx(1000, beforeAa * 3) },
+        add(a) { this.annotations.push(a); },
+        generateORF() { this.orf = { sequence: 'M'.repeat(afterAa), cdsi: idx(1000, afterAa * 3) }; }
+    });
+    for (const [codon, named] of [['TGA', 'opal'], ['TAA', 'ochre'], ['TAG', 'amber']]) {
+        t = mkStop(codon, 200, 100);
+        said.length = 0;
+        r = await run(t);
+        ok(r.stopCodon === codon && /ends at a stop codon/.test(last()),
+           'a ' + codon + ' after the last codon is read as one, and named (' + named + ')');
+    }
+    t = mkStop('CCC', 200, 100);
+    said.length = 0;
+    r = await run(t);
+    ok(r.stopCodon === 'CCC' && /not a stop codon/.test(last()),
+       'and three bases that are not a stop say the CDS ran out instead');
+    ok(/annotation to fix rather than a result/.test(last()),
+       'which is a different kind of answer: ' + last().slice(-90, -40));
+
+    // Transcript order comes from the CDS, not from the track's strand field: a pre-mRNA
+    // track carries the strand of the genome SLICE, not of the gene.
+    t = {
+        name: 'DNM3', xi: 1000, strand: 1, annotations: [],
+        // TCA on the plus strand reads as TGA going the other way.
+        // Offsets 98,99,100 are T,C,A, so positions 1098,1099,1100 complemented and read
+        // from 1100 downwards spell TGA.
+        sequence: 'A'.repeat(98) + 'TCA' + 'G'.repeat(400),
+        orf: { sequence: 'M'.repeat(200), cdsi: idx(1100, 1).concat([]) },
+        add(a) { this.annotations.push(a); },
+        generateORF() {
+            // Descending indices: the CDS runs right to left.
+            this.orf = { sequence: 'M'.repeat(100),
+                cdsi: Array.from({ length: 300 }, (_, i) => ({ index: 1400 - i })) };
+        }
+    };
+    said.length = 0;
+    r = await run(t);
+    ok(r.stopCodon === 'TGA',
+       'a minus-strand CDS reads its terminator complemented and backwards: ' + r.stopCodon);
+
+    // ---- AND A PREMATURE ONE GOES ON THE TRACK ---------------------------------------------------
+    // The message scrolls away; the annotation does not, and everything else that reads
+    // annotations can then see it.
+    t = mkStop('TGA', 200, 100);
+    said.length = 0;
+    r = await run(t);
+    ok(r.ptc === true && t.annotations.length === 1, 'a premature stop is added to the track');
+    const an = t.annotations[0];
+    ok(an.type === 'PTC' && an.name === 'PTC TGA', 'as a PTC object: ' + JSON.stringify(an.name));
+    ok(an.xi === 1300 && an.xf === 1302, 'at the stop codon itself: ' + an.xi + '-' + an.xf);
+    ok(/100 residues short/.test(an.note), 'carrying why it is called premature');
+    ok(/Marked on the track as a PTC/.test(last()), 'and the message says it was marked');
+
+    // PREMATURE AGAINST SOMETHING REAL. A stop is not called early just for being short of
+    // the last base: it is early relative to the protein this track had.
+    t = mkStop('TGA', 100, 100);
+    r = await run(t);
+    ok(r.ptc === false && t.annotations.length === 0,
+       'a stop that loses no residues is not marked as premature');
+    t = mkStop('TGA', 100, 120);
+    r = await run(t);
+    ok(r.ptc === false, 'nor is one on a protein that got longer');
+
+    // Pressing it twice does not leave two.
+    t = mkStop('TGA', 200, 100);
+    await run(t);
+    // Put the longer protein back so the second run has the same finding to report,
+    // rather than nothing to add.
+    t.orf = { sequence: 'M'.repeat(200), cdsi: idx(1000, 600) };
+    said.length = 0;
+    await run(t);
+    ok(t.annotations.length === 1, 'running it again leaves one PTC, not two');
+    ok(/already marked/.test(last()), 'and says so: ' + last().slice(-60));
 
     // ---- AND WHAT IS REFUSED --------------------------------------------------------------------------
     said.length = 0;

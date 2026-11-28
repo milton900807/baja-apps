@@ -288,6 +288,33 @@ function (graph, genegraph_panel_layout) {
             } catch (e) { }
             return false;
         };
+        // ---- A MODAL TAKES THE WHOLE CANVAS, NOT PART OF IT -------------------------
+        //
+        // The confirm panel ("Delete the layer ... ?") is a CENTER MENU drawn on the graph
+        // canvas, not a DOM modal, so elementFromPoint sees the canvas and every test
+        // below happily answered: pressing behind the confirm opened an arc menu over the
+        // top of it, with the question still unanswered underneath.
+        //
+        // This is the gate that used to sit in front of everything and was removed for
+        // being too broad -- it also blocked presses whenever an ordinary side menu was
+        // open anywhere on screen, which is what kept the arcs dead for a morning. The
+        // distinction it was missing: a CENTER menu is modal and owns the whole canvas
+        // until it is answered; a SIDE menu is not, and owns only the pixels it covers
+        // (insideCanvasMenu, below). So both rules are here, each doing its own job.
+        const modalOpen = (g) => {
+            try { if (g && g.menuVisible && g.menuVisible()) return true; } catch (e) { }
+            try {
+                // And anything the shell puts up as a real modal, by what it IS rather
+                // than by a class name: a dialog that is open, or an element that says it
+                // is modal, is one whoever wrote it intends to be answered first.
+                if (document.querySelector('dialog[open],[aria-modal="true"],'
+                    + '[role="alertdialog"],ion-modal,ion-alert,ion-action-sheet,ion-loading')) {
+                    return true;
+                }
+            } catch (e) { }
+            return false;
+        };
+
         // What, stacked over the canvas, owns a press instead of it.
         const OWNS_PRESS = '[role="menu"],[role="dialog"],#baja-layer-popup';
         // And what is a CONTROL rather than scenery: the toolbar buttons, and anything
@@ -326,6 +353,8 @@ function (graph, genegraph_panel_layout) {
                 const r = el.getBoundingClientRect();
                 if (!(e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom)) return;
                 rec.inCanvas = true;
+                // Answered first, and nothing underneath it is pressable meanwhile.
+                if (modalOpen(g)) { rec.modal = true; return; }
                 // What is on top of the canvas at that point. The canvas, or anything in its own container,
                 // is part of the canvas as far as a press goes; anything else (a menu, a dialog, our own
                 // popup) owns the press.
@@ -545,6 +574,23 @@ function (graph, genegraph_panel_layout) {
                 if (!el || !g || !el.isConnected) return;
                 const r = el.getBoundingClientRect();
                 if (!(e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom)) return;
+                // And nothing is hoverable behind a modal either: a glow tracking the
+                // pointer behind the confirm panel invites a press that will not land.
+                if (modalOpen(g)) {
+                    try {
+                        for (const o of [g, g && g.graph]) {
+                            if (!o) continue;
+                            if (o.__arcHover_transient_ || o.__cddHover_transient_) {
+                                o.__arcHover_transient_ = null;
+                                o.__cddHover_transient_ = null;
+                                if (g.wake) g.wake();
+                            }
+                        }
+                        el.style.cursor = '';
+                    } catch (e2) { }
+                    return;
+                }
+
                 // Under a control, nothing on the canvas is hoverable: a glow following
                 // the pointer across the toolbar says those bars can be pressed there, and
                 // they cannot.

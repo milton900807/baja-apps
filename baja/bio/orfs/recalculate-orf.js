@@ -110,14 +110,118 @@ function (graph, track, options) {
                 bits.push('The coding sequence moved by ' + fmt(Math.abs(dNt)) + ' nt, a '
                     + 'multiple of three, so the frame downstream is unchanged.');
             }
-            if (dAa < 0) {
-                bits.push('A shorter protein is what a premature stop looks like; the exon '
-                    + 'menu will say whether it is far enough upstream to trigger NMD.');
-            }
         }
+
+        // ---- AND WHETHER IT ENDED AT A STOP CODON, OR JUST RAN OUT -----------------------
+        //
+        // The peptide row simply stops, and the two reasons it can stop look identical on
+        // screen: translation reached an in-frame stop, or the coding sequence ran out from
+        // under it. One is a protein ending where the transcript says it ends; the other is
+        // a CDS that never reaches a terminator, which is an annotation to fix rather than
+        // a result. So the three bases after the last coding base are read and named.
+        const term = ending(t);
+        if (term && term.text) bits.push(term.text);
+
+        // A STOP THAT ARRIVED EARLY IS A FINDING, SO IT GOES ON THE TRACK. The message
+        // scrolls away and the annotation does not, and everything else in the editor that
+        // reads annotations can then see it. It is called premature only against something
+        // real -- the protein this track had before this ran -- rather than by assuming any
+        // stop short of the last base is early.
+        let ptc = null;
+        if (term && term.stop && before.aa && after.aa && after.aa < before.aa) {
+            ptc = addPTC(t, term, before.aa - after.aa);
+            if (ptc) bits.push(ptc);
+        }
+
         bits.push('Undo puts the previous frame back.');
         say(bits.join(' '));
         return { ok: true, before: before, after: after, changed: !sameProtein,
-            aa: after.aa, nt: after.nt, frameShift: (dNt % 3 !== 0) };
+            aa: after.aa, nt: after.nt, frameShift: (dNt % 3 !== 0),
+            stopCodon: (term && term.codon) || null, ptc: !!ptc };
+
+        // ---- WHAT COMES AFTER THE LAST CODING BASE ---------------------------------------
+        function ending(tr) {
+            const seq = '' + (tr.sequence || '');
+            const xi = (tr.xi != null) ? Math.floor(+tr.xi) : 0;
+            const cdsi = (tr.orf && Array.isArray(tr.orf.cdsi)) ? tr.orf.cdsi : null;
+            if (!seq || !cdsi || !cdsi.length) return null;
+            const at = (e) => {
+                const v = (e && typeof e === 'object') ? e.index : e;
+                return isFinite(+v) ? Math.floor(+v) : null;
+            };
+            const last = at(cdsi[cdsi.length - 1]);
+            const first = at(cdsi[0]);
+            if (last == null || first == null) return null;
+            // Transcript order comes from the CDS itself, not from the track's strand
+            // field: a pre-mRNA track carries the strand of the genome slice rather than of
+            // the gene, and reading the codon backwards would call a stop where there is
+            // none and miss the one that is there.
+            const plus = last >= first;
+            const comp = { A: 'T', T: 'A', G: 'C', C: 'G' };
+            const baseAt = (x) => {
+                const i = x - xi;
+                if (i < 0 || i >= seq.length) return '';
+                const b = ('' + seq.charAt(i)).toUpperCase().replace(/U/g, 'T');
+                return plus ? b : (comp[b] || 'N');
+            };
+            let nt = '';
+            for (let k = 1; k <= 3; k++) nt += baseAt(plus ? (last + k) : (last - k));
+            const lo = plus ? (last + 1) : (last - 3);
+            if (nt.length < 3) {
+                return { stop: false, codon: '', pos: null, lastBase: last,
+                    text: 'The coding sequence runs to the end of the loaded sequence, so '
+                        + 'nothing follows the last codon: this protein ends because the '
+                        + 'sequence does, which is not the same as ending at a stop.' };
+            }
+            const STOPS = { TAA: 'TAA (ochre)', TAG: 'TAG (amber)', TGA: 'TGA (opal)' };
+            if (STOPS[nt]) {
+                return { stop: true, codon: nt, pos: lo, lastBase: last,
+                    text: 'It ends at a stop codon: ' + STOPS[nt] + ' at ' + fmt(lo)
+                        + '. That is translation terminating, not the annotation running '
+                        + 'out.' };
+            }
+            return { stop: false, codon: nt, pos: lo, lastBase: last,
+                text: 'The next three bases are ' + nt + ', which is not a stop codon, so '
+                    + 'this protein ends because the coding sequence does: the CDS stops at '
+                    + fmt(last) + ' without reaching a terminator. That is usually an '
+                    + 'annotation to fix rather than a result.' };
+        }
+
+        // ---- THE PTC, AS AN OBJECT ON THE TRACK --------------------------------------------
+        function addPTC(tr, term, lostAa) {
+            try {
+                const lo = Math.min(term.pos, term.pos + 2);
+                const hi = Math.max(term.pos, term.pos + 2);
+                const isPTC = (a) => ('' + (a && a.type)).toLowerCase() === 'ptc';
+                const already = (tr.annotations || []).find(
+                    (a) => isPTC(a) && Math.abs(Math.min(+a.xi, +a.xf) - lo) <= 1);
+                if (already) {
+                    return 'The premature stop at ' + fmt(lo) + ' is already marked on this '
+                        + 'track.';
+                }
+                // A PTC left at a coordinate nothing terminates at any more is a worse
+                // answer than none, so the old ones go when a new one is found.
+                try { tr.annotations = (tr.annotations || []).filter((a) => !isPTC(a)); }
+                catch (e) { }
+                let an = null;
+                try {
+                    const A = (typeof Annotation !== 'undefined') ? Annotation : null;
+                    an = A ? new A('PTC', 'PTC ' + term.codon, lo, hi, tr.strand) : null;
+                } catch (e) { an = null; }
+                if (!an) {
+                    an = { type: 'PTC', name: 'PTC ' + term.codon, xi: lo, xf: hi,
+                        strand: tr.strand };
+                }
+                an.note = 'Premature termination: ' + term.codon + ' at ' + fmt(lo) + ', '
+                    + fmt(lostAa) + ' residues short of the protein this track had before '
+                    + 'the frame was recomputed.';
+                if (typeof tr.add === 'function') tr.add(an);
+                else (tr.annotations = tr.annotations || []).push(an);
+                return 'Marked on the track as a PTC at ' + fmt(lo) + ': the protein is '
+                    + fmt(lostAa) + ' residues shorter than the one this track had, so this '
+                    + 'stop is early relative to that. Whether it triggers NMD is the 50 to '
+                    + '55 nt rule against the last junction, which the exon menu answers.';
+            } catch (e) { return ''; }
+        }
     })();
 }

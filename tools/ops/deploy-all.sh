@@ -1994,6 +1994,11 @@ if [[ $DO_API -eq 1 ]]; then
   install_group "a control over the canvas owns its own press" \
     "baja/manchester/menu/layer-row-press.js:A BUTTON OVER THE CANVAS OWNS ITS OWN PRESS"
 
+  install_group "a modal takes the whole canvas, and a stop codon is named and marked" \
+    "baja/manchester/menu/layer-row-press.js:A MODAL TAKES THE WHOLE CANVAS, NOT PART OF IT" \
+    "baja/bio/orfs/recalculate-orf.js:WHETHER IT ENDED AT A STOP CODON, OR JUST RAN OUT" \
+    "baja/bio/orfs/recalculate-orf.js:THE PTC, AS AN OBJECT ON THE TRACK"
+
   install_group "the reading frame can be worked out again, and says what changed" \
     "baja/bio/orfs/recalculate-orf.js:THE READING FRAME, WORKED OUT AGAIN" \
     "baja/manchester/menu/mouse-over-highlight.js:THE FRAME IS DERIVED AND THE TRACK COMPUTES IT ONCE" \
