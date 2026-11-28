@@ -355,8 +355,13 @@ function () {
             // Non-passive: useCapture leaves `passive` to the browser, and a capture
             // listener that calls preventDefault needs to say so or it does nothing but
             // warn, once per press.
-            document.addEventListener('pointerdown', hit, { capture: true, passive: false });
-            document.addEventListener('mousedown', hit, { capture: true, passive: false });
+            // PAST ZONE.JS, or the options are dropped and passive comes back: Angular's
+            // patch of addEventListener does not pass an options object through, so a
+            // listener asking not to be passive is installed as a plain capture listener
+            // and preventDefault does nothing but warn. See baja/lib/raw-listener.js.
+            const RAW = await exec('baja/lib/raw-listener.js');
+            RAW.add(document, 'pointerdown', hit, { capture: true, passive: false });
+            RAW.add(document, 'mousedown', hit, { capture: true, passive: false });
             document.addEventListener('click', hit, true);
             document.addEventListener('keydown', (e) => {
                 const h = window.__bajaHomeHandlers;

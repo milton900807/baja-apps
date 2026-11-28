@@ -506,8 +506,13 @@ function (graph, genegraph_panel_layout) {
                 // on every single press. A press this file consumed was consumed only
                 // halfway -- the part it handled happened AND the canvas acted on it too.
                 // layer-row-press.js had the same line and the same fault.
-                tgt.addEventListener('pointerdown', onPress, { capture: true, passive: false });
-                tgt.addEventListener('mousedown', onPress, { capture: true, passive: false });
+                // PAST ZONE.JS, or the options are dropped and passive comes back: Angular's
+                // patch of addEventListener does not pass an options object through, so a
+                // listener asking not to be passive is installed as a plain capture listener
+                // and preventDefault does nothing but warn. See baja/lib/raw-listener.js.
+                const RAW = await exec('baja/lib/raw-listener.js');
+                RAW.add(tgt, 'pointerdown', onPress, { capture: true, passive: false });
+                RAW.add(tgt, 'mousedown', onPress, { capture: true, passive: false });
             } catch (e) { }
         }
         S.targets = targets.length;

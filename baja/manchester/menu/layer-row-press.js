@@ -479,13 +479,24 @@ function (graph, genegraph_panel_layout) {
                 }
             } catch (err) { rec.error = '' + (err && err.message || err); console.warn('[layer row] press', err); }
         };
-        // NOT PASSIVE. The third argument is useCapture, which leaves `passive` to the
-        // browser, and Chrome's answer is a warning on every press: "Unable to
-        // preventDefault inside passive event listener invocation". A press this file
-        // consumes was consumed only halfway -- the menu opened AND the canvas started a
-        // pan under it.
-        window.addEventListener('pointerdown', onPress, { capture: true, passive: false });
-        window.addEventListener('mousedown', onPress, { capture: true, passive: false });
+        // NOT PASSIVE, AND REGISTERED PAST ZONE.JS SO IT STAYS THAT WAY.
+        //
+        // Two separate things had to be right here and the first one hid the second. The
+        // third argument to addEventListener is useCapture, which leaves `passive` to the
+        // browser; writing { capture: true, passive: false } fixes that and changed
+        // nothing, because zone.js patches addEventListener for Angular's change detection
+        // and does not pass the options object through faithfully. The listener went in as
+        // a plain capture listener, the browser applied its own default, and preventDefault
+        // kept doing nothing but warn, once per press -- with the warning pointing at the
+        // call site, where by then there was nothing wrong.
+        //
+        // raw-listener.js asks zone.js for the original method, which is the supported way
+        // to get it, and the options survive. It also means Angular does not run change
+        // detection for these events, which for a canvas handler that repaints itself is
+        // what you want anyway.
+        const RAW = await exec('baja/lib/raw-listener.js');
+        RAW.add(window, 'pointerdown', onPress, { capture: true, passive: false });
+        RAW.add(window, 'mousedown', onPress, { capture: true, passive: false });
 
         // WHERE THE POINTER LAST WAS OVER THE CANVAS. Recorded here because this handler
         // already has the canvas and the client->canvas conversion; it stores two numbers and
@@ -546,8 +557,11 @@ function (graph, genegraph_panel_layout) {
                 } catch (e2) { }
             } catch (err) { }
         };
-        window.addEventListener('pointermove', onMove, true);
-        window.addEventListener('mousemove', onMove, true);
+        // The hover handler never calls preventDefault, so passive is not the question for
+        // it; it goes through the same door to stay out of change detection, since it runs
+        // on every mouse move across the canvas.
+        RAW.add(window, 'pointermove', onMove, { capture: true, passive: true });
+        RAW.add(window, 'mousemove', onMove, { capture: true, passive: true });
 
         window.__bajaLayerRowInfo = () => {
             const el = S.cv, g = S.graph;

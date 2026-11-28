@@ -80,7 +80,25 @@ for (const f of ['baja/manchester/menu/layer-row-press.js',
     ok(n >= 2, f.split('/').pop() + ' registers its press listeners non-passive: ' + n);
     ok(/capture: true/.test(src), 'and still in the capture phase, which is why they were '
        + 'added with true in the first place');
+    // AND PAST ZONE.JS, or none of the above survives the journey. Angular patches
+    // addEventListener for change detection and does not pass an options object through:
+    // the listener goes in as a plain capture listener, the browser applies its own
+    // default for passive, and preventDefault keeps doing nothing but warn -- with the
+    // warning pointing at a call site where by then there is nothing wrong.
+    ok(/RAW\.add\([^,]+, 'pointerdown'/.test(src) && /RAW\.add\([^,]+, 'mousedown'/.test(src),
+       f.split('/').pop() + ' registers them through raw-listener.js');
+    ok(!/addEventListener\('(pointerdown|mousedown)'/.test(src),
+       'and not through the patched addEventListener at all');
 }
+
+// The door itself.
+const raw = fs.readFileSync('baja/lib/raw-listener.js', 'utf8');
+ok(/__zone_symbol__addEventListener/.test(raw),
+   'raw-listener asks zone.js for the original method, which is the supported way to get it');
+ok(/target\.addEventListener\(type, fn, options\)/.test(raw),
+   'and falls back to the ordinary one where there is no patch to work around');
+ok(/__zone_symbol__removeEventListener/.test(raw),
+   'with the matching remove, since a listener added through one must come off the other');
 
 console.log(fails ? ('\n' + fails + ' FAILED') : '\nall passed');
 process.exit(fails ? 1 : 0);

@@ -1977,10 +1977,15 @@ if [[ $DO_API -eq 1 ]]; then
     "py/bio/editor/isoforms-with-junction.py:KNOWN ISOFORMS THAT CARRY ONE SPLICE JUNCTION" \
     "baja/bio/splicing/junction-menu.js:THE FIGURE ON THE ARC IS THE ONE THING NOBODY CAN CHECK"
 
-  install_group "every press handler that calls preventDefault says it is not passive" \
-    "baja/chem/ui/chem-part-press.js:NOT PASSIVE. The third argument is useCapture" \
-    "baja/research.js:Non-passive for the same reason as layer-row-press.js" \
-    "baja/home.js:Non-passive: useCapture leaves"
+  # The options were right and zone.js was dropping them, so the whole set lands again
+  # through raw-listener.js. One group: a press file calling RAW.add without the module
+  # present registers nothing at all.
+  install_group "press listeners are registered past zone.js, so their options survive" \
+    "baja/lib/raw-listener.js:addEventListener THAT KEEPS ITS OPTIONS" \
+    "baja/manchester/menu/layer-row-press.js:REGISTERED PAST ZONE.JS SO IT STAYS THAT WAY" \
+    "baja/chem/ui/chem-part-press.js:PAST ZONE.JS, or the options are dropped" \
+    "baja/research.js:PAST ZONE.JS, or the options are dropped" \
+    "baja/home.js:PAST ZONE.JS, or the options are dropped"
 
   install_group "one bad junction is not a bad track, and a design that will not open says so" \
     "baja/bio/track-layer.js:ONE BAD JUNCTION IS NOT A BAD TRACK" \
