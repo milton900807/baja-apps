@@ -164,6 +164,22 @@ function (graph, genegraph_panel_layout) {
             } catch (e) { }
             return true;
         };
+        // WHERE a canvas-painted menu is, as opposed to WHETHER one is open anywhere.
+        // overCanvasMenu below starts with "is any menu visible", which is the right
+        // question for a press that might be ON one and the wrong question for a press
+        // that is plainly somewhere else.
+        const insideCanvasMenu = (g, p) => {
+            try {
+                const m = g.side_menu;
+                if (m && !menuShowing(m)) return false;
+                if (m && m.__bounds) {
+                    const b = m.__bounds(g.graph || g);
+                    const x = p.x + (m.xoffset || 0), y = p.y + (m.yoffset || 0);
+                    if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return true;
+                }
+            } catch (e) { }
+            return false;
+        };
         const overCanvasMenu = (g, p) => {
             try { if (g.menuVisible && g.menuVisible()) return true; } catch (e) { }
             try {
@@ -199,6 +215,42 @@ function (graph, genegraph_panel_layout) {
                 if (!(top === el || (box && top && box.contains(top) && !top.closest('[role="menu"],[role="dialog"],#baja-layer-popup')))) return;
                 const p = toCanvas(e, el);
                 rec.at_canvas_px = { x: Math.round(p.x), y: Math.round(p.y) };
+                // A SASHIMI ARC, ASKED BEFORE ANYTHING ABOUT MENUS.
+                //
+                // This is the second half of why pressing an arc did nothing. The gate
+                // below opens with "is any menu visible anywhere", with no bounds on it, so
+                // while the track's layer list is on screen -- and it is on screen in every
+                // screenshot of this editor -- EVERY press that was not on a layer row
+                // returned here, before the arc was ever looked at. The same gate is why
+                // the two attempts over in mouse-over-highlight.js failed: that handler
+                // runs inside `if (!graph.menuVisible())`.
+                //
+                // An arc is a precise target metres from any menu, and this file already
+                // says, about the layer rows, that a menu nobody reached for does not
+                // outrank a thing they did reach for. So the arc is asked first, and gives
+                // way only to a menu the pointer is actually INSIDE.
+                if (!insideCanvasMenu(g, p)) {
+                    const arc = arcAt(g, p);
+                    rec.arcs = arcMiss(g, p);
+                    if (arc) {
+                        rec.hit = true; rec.arc = (arc.track && arc.track.name) || 'track';
+                        const dupA = (rec.at - lastHandledAt) < 250;
+                        e.stopImmediatePropagation();
+                        e.preventDefault();
+                        if (dupA) return;
+                        lastHandledAt = rec.at;
+                        g.__downMenuHandled = true;
+                        try {
+                            await exec('baja/bio/splicing/junction-impact.js', g, arc.track, arc.j);
+                            rec.opened = 'junction';
+                        } catch (err) {
+                            rec.error = '' + ((err && err.message) || err);
+                            console.warn('[arc press] failed', err);
+                        }
+                        return;
+                    }
+                }
+
                 if (overCanvasMenu(g, p)) {
                     // A MENU NOBODY REACHED FOR DOES NOT OUTRANK A ROW THEY DID. A side menu
                     // opened by a click stays expanded until the pointer visits it, which is
@@ -237,27 +289,6 @@ function (graph, genegraph_panel_layout) {
                         return;
                     }
                 }
-                // A sashimi arc: what that junction would do to the protein.
-                const arc = arcAt(g, p);
-                rec.arcs = arcMiss(g, p);
-                if (arc) {
-                    rec.hit = true; rec.arc = (arc.track && arc.track.name) || 'track';
-                    const dupA = (rec.at - lastHandledAt) < 250;
-                    e.stopImmediatePropagation();
-                    e.preventDefault();
-                    if (dupA) return;
-                    lastHandledAt = rec.at;
-                    g.__downMenuHandled = true;
-                    try {
-                        await exec('baja/bio/splicing/junction-impact.js', g, arc.track, arc.j);
-                        rec.opened = 'junction';
-                    } catch (err) {
-                        rec.error = '' + ((err && err.message) || err);
-                        console.warn('[arc press] failed', err);
-                    }
-                    return;
-                }
-
                 // The "?" after a layer's label: its explanation (baja/bio/decor-help.js).
                 const helpLayer = helpAt(g, p);
                 if (helpLayer) {
@@ -300,8 +331,13 @@ function (graph, genegraph_panel_layout) {
                 }
             } catch (err) { rec.error = '' + (err && err.message || err); console.warn('[layer row] press', err); }
         };
-        window.addEventListener('pointerdown', onPress, true);
-        window.addEventListener('mousedown', onPress, true);
+        // NOT PASSIVE. The third argument is useCapture, which leaves `passive` to the
+        // browser, and Chrome's answer is a warning on every press: "Unable to
+        // preventDefault inside passive event listener invocation". A press this file
+        // consumes was consumed only halfway -- the menu opened AND the canvas started a
+        // pan under it.
+        window.addEventListener('pointerdown', onPress, { capture: true, passive: false });
+        window.addEventListener('mousedown', onPress, { capture: true, passive: false });
 
         // WHERE THE POINTER LAST WAS OVER THE CANVAS. Recorded here because this handler
         // already has the canvas and the client->canvas conversion; it stores two numbers and

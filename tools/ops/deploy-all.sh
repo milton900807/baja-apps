@@ -1944,6 +1944,9 @@ if [[ $DO_API -eq 1 ]]; then
   install_group "an arc stamp is stale against the last draw, not against the clock" \
     "baja/manchester/menu/layer-row-press.js:A STAMP IS STALE AGAINST THE LAST DRAW"
 
+  install_group "an arc press is asked before the menu gate, and the listener is not passive" \
+    "baja/manchester/menu/layer-row-press.js:ASKED BEFORE ANYTHING ABOUT MENUS"
+
   install_group "one bad junction is not a bad track, and a design that will not open says so" \
     "baja/bio/track-layer.js:ONE BAD JUNCTION IS NOT A BAD TRACK" \
     "manchester/editor.js:THIS DESIGN DID NOT OPEN, AND WHY"

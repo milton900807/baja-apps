@@ -143,6 +143,30 @@ const clear = () => { try { const el = document.getElementById('baja-junction-im
        'with a line where it used to be saying where it went');
     ok(src.indexOf('const arc = arcAt(g, p);') < src.indexOf('const helpLayer = helpAt(g, p);'),
        'an arc is drawn over the track furniture, so it is asked first');
+
+    // ---- AND BEFORE ANYTHING ABOUT MENUS ---------------------------------------------------------
+    // The second half of why no press ever landed. overCanvasMenu opens with "is any menu
+    // visible anywhere", with no bounds on it, so while the track's layer list is up -- and
+    // it is up in every screenshot of this editor -- every press that was not on a layer
+    // row returned before the arc was looked at. It is also why both attempts in
+    // mouse-over-highlight.js failed: that handler runs inside if (!graph.menuVisible()).
+    ok(src.indexOf('const arc = arcAt(g, p);') < src.indexOf('if (overCanvasMenu(g, p)) {'),
+       'the arc is asked before the menu gate that discards presses while any menu is open');
+    ok(/if \(!insideCanvasMenu\(g, p\)\) \{/.test(src),
+       'giving way only to a menu the pointer is actually inside');
+    const bounds = src.slice(src.indexOf('const insideCanvasMenu = (g, p) =>'),
+        src.indexOf('const overCanvasMenu = (g, p) =>'));
+    ok(!/menuVisible/.test(bounds),
+       'and that test asks WHERE a menu is, not WHETHER one is open: ' + bounds.length + ' chars');
+    ok(/__bounds/.test(bounds), 'by its painted bounds');
+
+    // preventDefault does nothing in a passive listener, and Chrome said so on every press:
+    // a press this file consumed was consumed only halfway, so the canvas panned under the
+    // menu it opened.
+    ok(/pointerdown', onPress, \{ capture: true, passive: false \}/.test(src),
+       'the press listener is registered non-passive, so preventDefault is real');
+    ok(/mousedown', onPress, \{ capture: true, passive: false \}/.test(src),
+       'both of them, since either may be the one the browser sends');
     ok(/e\.stopImmediatePropagation\(\);[\s\S]{0,400}junction-impact/.test(src),
        'and a press it takes does not also pan the canvas');
 
