@@ -88,14 +88,28 @@ function (graph, genegraph_panel_layout) {
         const arcAt = (g, p) => {
             const arcs = g && g.__arcHits_transient_;
             if (!arcs || !arcs.length) return null;
-            const now = (typeof performance !== 'undefined') ? performance.now() : Date.now();
-            if ((now - (g.__arcHitsAt_transient_ || 0)) > 400) return null;
+            // A STAMP IS STALE AGAINST THE LAST DRAW, NEVER AGAINST THE CLOCK.
+            //
+            // THIS is why pressing an arc did nothing in any of the three places this test
+            // has lived, and the geometry was never the problem. The check used to be "was
+            // this stamped within 400 ms of now", and a canvas does not redraw while nobody
+            // is touching it: it draws on wake and then sits there. Read a sentence, move
+            // the pointer, press -- the arcs were stamped seconds ago, nothing has moved,
+            // every stamp is exactly right, and all of them were thrown away for being old.
+            // The rarer the press, the surer the failure, which is why it looked like the
+            // feature simply did not work.
+            //
+            // What makes a stamp stale is a NEWER draw that did not restamp it: a layer
+            // hidden, removed or scrolled out leaves its last stamps behind while the rest
+            // refresh. So the comparison is against the most recent draw pass, however long
+            // ago that was. helpAt above has always done it this way, against
+            // __decorHelpLastDraw, which is why the round "?" buttons work on an idle
+            // canvas and the arcs did not.
+            const lastDraw = g.__arcHitsAt_transient_ || 0;
             let hit = null, best = 10;          // pixels: an arc is a thin line
             for (const e2 of arcs) {
                 if (!e2) continue;
-                // A layer that stopped drawing -- hidden, removed, scrolled out -- leaves
-                // its last stamps behind, and an arc nobody can see is not pressable.
-                if ((now - (e2.t || 0)) > 400) continue;
+                if ((e2.t || 0) < lastDraw - 300) continue;
                 const dx = p.x - e2.cx, dy = p.y - e2.cy;
                 const d = Math.abs(Math.sqrt(dx * dx + dy * dy) - e2.r);
                 if (d > best) continue;
@@ -122,13 +136,14 @@ function (graph, genegraph_panel_layout) {
                     const d = Math.abs(Math.sqrt(dx * dx + dy * dy) - e2.r);
                     if (near === null || d < near) { near = d; which = e2; }
                 }
-                const now = (typeof performance !== 'undefined') ? performance.now() : Date.now();
+                const lastDraw = (g && g.__arcHitsAt_transient_) || 0;
+                const fresh = arcs.filter((e2) => e2 && (e2.t || 0) >= lastDraw - 300).length;
                 let span = null;
                 if (which) {
                     const ang = Math.atan2(p.y - which.cy, p.x - which.cx);
                     span = (ang >= Math.min(which.a0, which.a1) && ang <= Math.max(which.a0, which.a1));
                 }
-                return { stamped: arcs.length, ageMs: Math.round(now - ((g && g.__arcHitsAt_transient_) || 0)),
+                return { stamped: arcs.length, fromLastDraw: fresh,
                     nearestPx: near === null ? null : Math.round(near), onDrawnSpan: span };
             } catch (err) { return null; }
         };

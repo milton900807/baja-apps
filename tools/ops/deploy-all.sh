@@ -1923,7 +1923,7 @@ if [[ $DO_API -eq 1 ]]; then
   # broken version too, so a stale cached copy would pass their served-check.
   install_group "arc stamps replaced per draw, not piled up per frame" \
     "baja/bio/track-layer.js:REPLACED ONCE PER DRAW" \
-    "baja/manchester/menu/layer-row-press.js:A layer that stopped drawing"
+    "baja/manchester/menu/layer-row-press.js:leaves its last stamps behind while the rest"
 
   # The arc dispatch was wrong twice: first inside getTrack(x,y) >= 0, which asks whose
   # ROW the pointer is in while an arc is drawn above its track, then on mouse-UP, which
@@ -1937,6 +1937,12 @@ if [[ $DO_API -eq 1 ]]; then
   install_group "a press on an arc is tested in canvas pixels, where the rows are" \
     "baja/manchester/menu/layer-row-press.js:THIS IS THE THIRD HOME FOR THIS TEST" \
     "baja/manchester/menu/mouse-over-highlight.js:hit-tested in layer-row-press.js"
+
+  # And the actual bug, which the three moves never touched: a stamp was judged against
+  # the CLOCK, and a canvas does not redraw while nobody is touching it. Its own group,
+  # since the marker above is carried by every version that did not work.
+  install_group "an arc stamp is stale against the last draw, not against the clock" \
+    "baja/manchester/menu/layer-row-press.js:A STAMP IS STALE AGAINST THE LAST DRAW"
 
   install_group "one bad junction is not a bad track, and a design that will not open says so" \
     "baja/bio/track-layer.js:ONE BAD JUNCTION IS NOT A BAD TRACK" \

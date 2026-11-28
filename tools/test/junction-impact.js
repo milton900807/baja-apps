@@ -161,13 +161,35 @@ const clear = () => { try { const el = document.getElementById('baja-junction-im
     ok(at(500, 600) === null, 'the far side of the same circle is not a hit');
     ok(at(300, 400) === null, 'nor its sides');
 
-    // A stamp from a frame ago points at a junction that has moved since.
-    ok(arcAt({ __arcHits_transient_: [arc], __arcHitsAt_transient_: nowPx - 100000 },
-        { x: 500, y: 200 }) === null, 'a stamp from an old frame is ignored');
-    // A LAYER THAT STOPPED DRAWING leaves its last stamps while the rest keep refreshing.
+    // ---- STALE AGAINST THE LAST DRAW, NEVER AGAINST THE CLOCK ------------------------------
+    // THIS was the actual bug, through all three homes, and the geometry was never wrong.
+    // The rule used to be "stamped within 400 ms of now", and a canvas does not redraw
+    // while nobody is touching it: it draws on wake and sits there. Read the screen, move
+    // the pointer, press -- the stamps are seconds old, nothing has moved, every one of
+    // them is exactly right, and all of them were thrown away for being old. The longer
+    // you looked before pressing, the surer the failure.
+    const idle = { __arcHits_transient_: [{ track: tr, j: j, cx: 500, cy: 400, r: 200,
+        t: nowPx - 30000, a0: -Math.PI * 0.75, a1: -Math.PI * 0.25 }],
+        __arcHitsAt_transient_: nowPx - 30000 };
+    ok(arcAt(idle, { x: 500, y: 200 }) !== null,
+       'an arc drawn thirty seconds ago on a canvas that has not redrawn since is still '
+       + 'under the pointer, and is still pressable');
+
+    // What makes a stamp stale is a NEWER draw that did not restamp it: a layer hidden,
+    // removed or scrolled out leaves its last stamps behind while the rest refresh.
     ok(arcAt({ __arcHits_transient_: [Object.assign({}, arc, { t: nowPx - 5000 })],
         __arcHitsAt_transient_: nowPx }, { x: 500, y: 200 }) === null,
-       'an arc from a layer that is no longer drawing is not hit');
+       'an arc from a layer that did not draw in the latest pass is not hit');
+    // Within one pass several layers stamp a few milliseconds apart, and none of them is
+    // stale against the others.
+    ok(arcAt({ __arcHits_transient_: [Object.assign({}, arc, { t: nowPx - 40 })],
+        __arcHitsAt_transient_: nowPx }, { x: 500, y: 200 }) !== null,
+       'and layers stamping milliseconds apart in one pass are all current');
+    // The rule the "?" buttons have always used, which is why they work on an idle canvas.
+    ok(/__decorHelpLastDraw/.test(src) && /hr\.t < last - 300/.test(src),
+       'the same rule helpAt uses, in the same file');
+    ok(!/now - \(e2\.t/.test(src) && !/now - \(g\.__arcHitsAt_transient_/.test(src),
+       'and no comparison to the clock is left in the arc test');
 
     // Two tracks' arcs share the list, and the nearer curve answers.
     const other = { track: { name: 'DNM3' }, j: { d: 9, a: 10 }, cx: 500, cy: 900, r: 200,
@@ -182,9 +204,10 @@ const clear = () => { try { const el = document.getElementById('baja-junction-im
     // Three states look identical from the chair, and guessing between them has cost three
     // deploys. Every press records which one it was where __bajaLayerRowInfo() reads.
     ok(/const arcMiss = \(g, p\) =>/.test(src), 'a missed press records what it had to work with');
-    ok(['stamped:', 'ageMs:', 'nearestPx:', 'onDrawnSpan:'].every((k) => src.indexOf(k) >= 0),
-       'the count, its age, how near the closest arc came, and whether the press was on its '
-       + 'drawn span rather than the rest of the circle');
+    ok(['stamped:', 'fromLastDraw:', 'nearestPx:', 'onDrawnSpan:'].every((k) => src.indexOf(k) >= 0),
+       'how many arcs were stamped, how many of them the latest draw pass stamped, how near '
+       + 'the closest came, and whether the press was on its drawn span rather than on the '
+       + 'rest of the circle');
     ok(/rec\.arcs = arcMiss\(g, p\);/.test(src), 'on every press, hit or miss');
 
     // ---- THE STAMPS DO NOT PILE UP ------------------------------------------------------
