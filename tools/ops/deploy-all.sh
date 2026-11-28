@@ -1997,7 +1997,9 @@ if [[ $DO_API -eq 1 ]]; then
   install_group "a modal takes the whole canvas, and a stop codon is named and marked" \
     "baja/manchester/menu/layer-row-press.js:A MODAL TAKES THE WHOLE CANVAS, NOT PART OF IT" \
     "baja/bio/orfs/recalculate-orf.js:WHETHER IT ENDED AT A STOP CODON, OR JUST RAN OUT" \
-    "baja/bio/orfs/recalculate-orf.js:THE PTC, AS AN OBJECT ON THE TRACK"
+    "baja/bio/orfs/recalculate-orf.js:THE PTC, AS AN OBJECT ON THE TRACK" \
+    "baja/bio/orfs/recalculate-orf.js:THE REAL CLASS OR NOTHING" \
+    "baja/bio/track.js:AN ANNOTATION THAT IS NOT ONE IS SKIPPED, NOT THROWN OVER"
 
   install_group "the reading frame can be worked out again, and says what changed" \
     "baja/bio/orfs/recalculate-orf.js:THE READING FRAME, WORKED OUT AGAIN" \

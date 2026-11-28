@@ -129,8 +129,20 @@ function (graph, track, options) {
         // stop short of the last base is early.
         let ptc = null;
         if (term && term.stop && before.aa && after.aa && after.aa < before.aa) {
-            ptc = addPTC(t, term, before.aa - after.aa);
-            if (ptc) bits.push(ptc);
+            // THE REAL CLASS OR NOTHING. An annotation is not a bag of coordinates: the
+            // renderer calls draw() and inAnnotation() on every one of them, so a plain
+            // object pushed onto the list throws on the next frame and keeps throwing,
+            // once per annotation per repaint, until the page is reloaded. A finding that
+            // cannot be recorded safely is reported in the message and left off the track.
+            let Annotation = null;
+            try { Annotation = await exec('flexigraph/annotation.js'); } catch (e) { Annotation = null; }
+            if (typeof Annotation !== 'function') {
+                bits.push('This stop is early, but the annotation class could not be loaded, '
+                    + 'so it was not marked on the track.');
+            } else {
+                ptc = addPTC(t, term, before.aa - after.aa, Annotation);
+                if (ptc) bits.push(ptc);
+            }
         }
 
         bits.push('Undo puts the previous frame back.');
@@ -188,7 +200,7 @@ function (graph, track, options) {
         }
 
         // ---- THE PTC, AS AN OBJECT ON THE TRACK --------------------------------------------
-        function addPTC(tr, term, lostAa) {
+        function addPTC(tr, term, lostAa, Annotation) {
             try {
                 const lo = Math.min(term.pos, term.pos + 2);
                 const hi = Math.max(term.pos, term.pos + 2);
@@ -204,14 +216,9 @@ function (graph, track, options) {
                 try { tr.annotations = (tr.annotations || []).filter((a) => !isPTC(a)); }
                 catch (e) { }
                 let an = null;
-                try {
-                    const A = (typeof Annotation !== 'undefined') ? Annotation : null;
-                    an = A ? new A('PTC', 'PTC ' + term.codon, lo, hi, tr.strand) : null;
-                } catch (e) { an = null; }
-                if (!an) {
-                    an = { type: 'PTC', name: 'PTC ' + term.codon, xi: lo, xf: hi,
-                        strand: tr.strand };
-                }
+                try { an = new Annotation('PTC', 'PTC ' + term.codon, lo, hi, tr.strand); }
+                catch (e) { an = null; }
+                if (!an) return '';
                 an.note = 'Premature termination: ' + term.codon + ' at ' + fmt(lo) + ', '
                     + fmt(lostAa) + ' residues short of the protein this track had before '
                     + 'the frame was recomputed.';

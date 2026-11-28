@@ -4898,6 +4898,13 @@ return new Promise(async (resolve, reject) => {
       const xv = Math.floor(x);
       const band = this.annotationClickBand();
       for (const annotation of this.annotations) {
+        // AN ANNOTATION THAT IS NOT ONE IS SKIPPED, NOT THROWN OVER. Everything here
+        // calls methods on these objects, so one plain object in the list -- written by a
+        // caller that built a bag of coordinates instead of an Annotation -- threw on
+        // every hit test and every frame, once per annotation, until the page was
+        // reloaded. The object is still wrong and whoever made it should stop; a canvas
+        // that cannot be used until a reload is not the way to tell them.
+        if (!annotation || typeof annotation.inAnnotation !== 'function') continue;
         if (!annotation.inAnnotation(xv)) continue;
         const ay = +annotation.y || 0;      // the line this annotation is drawn on
         if (Math.abs(y - ay) < band) selected.push(annotation);
@@ -7361,7 +7368,9 @@ return new Promise(async (resolve, reject) => {
 
               if (a.type === "Exon") {
                 a.index = i++;
-                a.draw(graph, this);
+                // Same reason as the hit test above: a malformed annotation is skipped
+                // rather than allowed to abort the rest of the track's draw.
+                if (typeof a.draw === 'function') a.draw(graph, this);
 
                 const hasT = t && Number.isFinite(t.xi) && Number.isFinite(t.xf);
                 const t_xi = hasT ? Math.floor(t.xi) : null;
@@ -7508,7 +7517,7 @@ return new Promise(async (resolve, reject) => {
                   }
                 }
               } else {
-                a.draw(graph, this);
+                if (typeof a.draw === 'function') a.draw(graph, this);
               }
             }
           }

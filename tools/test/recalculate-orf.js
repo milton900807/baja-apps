@@ -21,7 +21,23 @@ global.document = { createElement: () => ({ style: {}, setAttribute() { }, appen
 
 const core = fs.readFileSync('lib/core.js', 'utf8');
 const AF = Object.getPrototypeOf(async function () { }).constructor;
+// AN ANNOTATION IS NOT A BAG OF COORDINATES. The renderer calls draw() and
+// inAnnotation() on every one, so a plain object pushed onto the list throws on the next
+// frame and keeps throwing, once per annotation per repaint, until the page is reloaded.
+// The real class is what the editor hands back here, so the test uses it.
+let ANNOTATION_AVAILABLE = true;
+class RealAnnotation {
+    constructor(type, name, xi, xf, strand) {
+        this.type = type; this.name = name; this.xi = xi; this.xf = xf; this.strand = strand;
+    }
+    inAnnotation(x) { return x >= this.xi && x <= this.xf; }
+    async draw() { }
+}
 const load = async (p, ...a) => {
+    if (/flexigraph\/annotation\.js$/.test(p)) {
+        if (!ANNOTATION_AVAILABLE) throw new Error('not loaded');
+        return RealAnnotation;
+    }
     const f = await new AF('exec', 'args', core + '\nreturn (' + fs.readFileSync(p, 'utf8') + ')')(load, {});
     return (typeof f === 'function') ? f(...a) : f;
 };
@@ -141,9 +157,24 @@ const run = (t) => load('baja/bio/orfs/recalculate-orf.js', graph, t, {});
     ok(r.ptc === true && t.annotations.length === 1, 'a premature stop is added to the track');
     const an = t.annotations[0];
     ok(an.type === 'PTC' && an.name === 'PTC TGA', 'as a PTC object: ' + JSON.stringify(an.name));
+    ok(typeof an.draw === 'function' && typeof an.inAnnotation === 'function',
+       'built from the real Annotation class, so the next repaint can draw it: a plain '
+       + 'object here throws once per annotation per frame until the page is reloaded');
     ok(an.xi === 1300 && an.xf === 1302, 'at the stop codon itself: ' + an.xi + '-' + an.xf);
     ok(/100 residues short/.test(an.note), 'carrying why it is called premature');
     ok(/Marked on the track as a PTC/.test(last()), 'and the message says it was marked');
+
+    // AND WITHOUT THAT CLASS, NOTHING IS ADDED. A finding that cannot be recorded safely
+    // is worth less than a working canvas.
+    ANNOTATION_AVAILABLE = false;
+    t = mkStop('TGA', 200, 100);
+    said.length = 0;
+    r = await run(t);
+    ok(r.ptc === false && t.annotations.length === 0,
+       'with no annotation class, no object is pushed onto the track');
+    ok(/could not be loaded, so it was not marked/.test(last()),
+       'and the message says the finding stands but was not marked: ' + last().slice(-90, -40));
+    ANNOTATION_AVAILABLE = true;
 
     // PREMATURE AGAINST SOMETHING REAL. A stop is not called early just for being short of
     // the last base: it is early relative to the protein this track had.
