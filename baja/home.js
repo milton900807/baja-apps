@@ -352,8 +352,11 @@ function () {
                 if (f) return act(() => h.fund(f.getAttribute('data-fund')));
                 if (!t.closest('#' + PANEL_ID)) h.away();
             };
-            document.addEventListener('pointerdown', hit, true);
-            document.addEventListener('mousedown', hit, true);
+            // Non-passive: useCapture leaves `passive` to the browser, and a capture
+            // listener that calls preventDefault needs to say so or it does nothing but
+            // warn, once per press.
+            document.addEventListener('pointerdown', hit, { capture: true, passive: false });
+            document.addEventListener('mousedown', hit, { capture: true, passive: false });
             document.addEventListener('click', hit, true);
             document.addEventListener('keydown', (e) => {
                 const h = window.__bajaHomeHandlers;

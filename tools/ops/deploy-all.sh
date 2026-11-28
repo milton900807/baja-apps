@@ -1967,6 +1967,11 @@ if [[ $DO_API -eq 1 ]]; then
     "baja/bio/track-layer.js:THE BAR UNDER THE POINTER, LIT FROM BEHIND" \
     "baja/manchester/menu/layer-row-press.js:A CONSERVED DOMAIN OR A FUNCTIONAL SITE, by the rectangle"
 
+  install_group "every press handler that calls preventDefault says it is not passive" \
+    "baja/chem/ui/chem-part-press.js:NOT PASSIVE. The third argument is useCapture" \
+    "baja/research.js:Non-passive for the same reason as layer-row-press.js" \
+    "baja/home.js:Non-passive: useCapture leaves"
+
   install_group "one bad junction is not a bad track, and a design that will not open says so" \
     "baja/bio/track-layer.js:ONE BAD JUNCTION IS NOT A BAD TRACK" \
     "manchester/editor.js:THIS DESIGN DID NOT OPEN, AND WHY"

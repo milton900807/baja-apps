@@ -500,8 +500,14 @@ function (graph, genegraph_panel_layout) {
         targets.push(cv);
         for (const tgt of targets) {
             try {
-                tgt.addEventListener('pointerdown', onPress, true);
-                tgt.addEventListener('mousedown', onPress, true);
+                // NOT PASSIVE. The third argument is useCapture, and it leaves `passive`
+                // to the browser: Chrome's answer for a press listener added this way is
+                // passive, so preventDefault below does nothing and says so in the console
+                // on every single press. A press this file consumed was consumed only
+                // halfway -- the part it handled happened AND the canvas acted on it too.
+                // layer-row-press.js had the same line and the same fault.
+                tgt.addEventListener('pointerdown', onPress, { capture: true, passive: false });
+                tgt.addEventListener('mousedown', onPress, { capture: true, passive: false });
             } catch (e) { }
         }
         S.targets = targets.length;

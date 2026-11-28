@@ -326,8 +326,11 @@ function () {
                 const gh = target.closest('[data-go]');
                 if (gh) return act(() => h.home());
             };
-            document.addEventListener('pointerdown', hit, true);
-            document.addEventListener('mousedown', hit, true);
+            // Non-passive for the same reason as layer-row-press.js and chem-part-press.js:
+            // useCapture leaves `passive` to the browser, and a capture listener that calls
+            // preventDefault needs to say so or it does nothing.
+            document.addEventListener('pointerdown', hit, { capture: true, passive: false });
+            document.addEventListener('mousedown', hit, { capture: true, passive: false });
             document.addEventListener('click', hit, true);
             // Enter in the search box searches, and the order menu reloads on a change.
             document.addEventListener('keydown', (e) => {
