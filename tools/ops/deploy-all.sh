@@ -1985,6 +1985,10 @@ if [[ $DO_API -eq 1 ]]; then
     "flexigraph/menu-chapter.js:A ROW THAT TAKES SOMETHING AWAY IS RED" \
     "flexigraph/menu-chapter-m.js:A ROW THAT TAKES SOMETHING AWAY IS RED here too"
 
+  install_group "an acceptor the transcript does not use, made into one it does" \
+    "baja/bio/splicing/acceptor-to-exon.js:AN ACCEPTOR THE TRANSCRIPT DOES NOT USE" \
+    "baja/bio/splicing/junction-menu.js:A 3' SITE IS A PROPOSED CHANGE TO THE TRANSCRIPT"
+
   install_group "the layers on a track, downloaded as a training set and a trainer" \
     "baja/lib/zip-store.js:A ZIP FILE, WRITTEN HERE, WITH NOTHING INSTALLED" \
     "baja/bio/export/ml-training-set.js:AS A TABLE SOMETHING CAN BE TRAINED ON" \

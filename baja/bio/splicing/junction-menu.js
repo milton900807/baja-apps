@@ -86,6 +86,18 @@ function (graph, track, junction, layer, where) {
                 }
             },
             {
+                // A 3' SITE IS A PROPOSED CHANGE TO THE TRANSCRIPT, and until now the only
+                // thing to do with one was read it. Which edit it implies is not a choice:
+                // a donor after it means a new exon, no donor means the next exon grows
+                // back to meet it. Either way the frame changes, which is why the module
+                // recomputes the ORF rather than drawing a band and stopping.
+                label: 'Use this acceptor \u2014 add or extend an exon',
+                click: async () => {
+                    try { graph.showSideMenu(null); } catch (e) { }
+                    await exec('baja/bio/splicing/acceptor-to-exon.js', graph, track, j, layer, {});
+                }
+            },
+            {
                 label: 'Remove this splicing event',
                 click: async () => {
                     try { graph.showSideMenu(null); } catch (e) { }
