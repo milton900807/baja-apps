@@ -288,6 +288,31 @@ function (graph, genegraph_panel_layout) {
             } catch (e) { }
             return false;
         };
+        // What, stacked over the canvas, owns a press instead of it.
+        const OWNS_PRESS = '[role="menu"],[role="dialog"],#baja-layer-popup';
+        // And what is a CONTROL rather than scenery: the toolbar buttons, and anything
+        // else interactive the shell puts over the canvas. Listed by what they ARE rather
+        // than by a class name the toolbar happens to use today, because the next control
+        // added over the canvas should not have to find this file.
+        const CONTROL = 'button,a[href],input,select,textarea,summary,label,'
+            + '[role="button"],[role="link"],[role="tab"],[role="switch"],[role="slider"],'
+            + '[contenteditable="true"],[tabindex]:not([tabindex="-1"]),'
+            + 'ion-button,ion-icon,ion-fab-button,ion-segment-button';
+        // AND ANOTHER CANVAS IS NOT THIS ONE. The zoom and pan controls are their own
+        // canvas widget (navigation-panel.js, wid 'button-canvas') layered over the main
+        // one inside the same container, so they are not <button> elements and the rule
+        // above cannot see them: to elementFromPoint they are a <canvas>, which is exactly
+        // what we were testing for being. Whatever is painted on a canvas that is not ours
+        // belongs to whoever draws it.
+        const isOtherCanvas = (node, mine) => {
+            try {
+                if (!node || node === mine) return false;
+                if (node.tagName === 'CANVAS') return true;
+                const c = node.closest('canvas');
+                return !!(c && c !== mine);
+            } catch (e) { return false; }
+        };
+
         const describe = (el) => el ? ((el.nodeName || '') + (el.id ? '#' + el.id : '') + (el.className && typeof el.className === 'string' ? '.' + el.className.split(' ')[0] : '')) : null;
         let lastHandledAt = 0;
 
@@ -307,7 +332,17 @@ function (graph, genegraph_panel_layout) {
                 const top = document.elementFromPoint(e.clientX, e.clientY);
                 rec.top = describe(top);
                 const box = el.parentElement;
-                if (!(top === el || (box && top && box.contains(top) && !top.closest('[role="menu"],[role="dialog"],#baja-layer-popup')))) return;
+                if (!(top === el || (box && top && box.contains(top) && !top.closest(OWNS_PRESS)))) return;
+                // A BUTTON OVER THE CANVAS OWNS ITS OWN PRESS. The zoom and pan controls sit
+                // in the canvas's own container, so "inside the container" counted them as
+                // part of the canvas: pressing the zoom button zoomed AND opened the menu
+                // for whatever happened to be painted under it, which with a track scrolled
+                // up under the toolbar is a CDD bar. A control is the one thing on this
+                // page that is unambiguously not the canvas.
+                if (top && top !== el && (top.closest(CONTROL) || isOtherCanvas(top, el))) {
+                    rec.control = describe(top.closest(CONTROL) || top);
+                    return;
+                }
                 const p = toCanvas(e, el);
                 rec.at_canvas_px = { x: Math.round(p.x), y: Math.round(p.y) };
                 // A SASHIMI ARC, ASKED BEFORE ANYTHING ABOUT MENUS.
@@ -510,6 +545,27 @@ function (graph, genegraph_panel_layout) {
                 if (!el || !g || !el.isConnected) return;
                 const r = el.getBoundingClientRect();
                 if (!(e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom)) return;
+                // Under a control, nothing on the canvas is hoverable: a glow following
+                // the pointer across the toolbar says those bars can be pressed there, and
+                // they cannot.
+                try {
+                    const over = document.elementFromPoint(e.clientX, e.clientY);
+                    if (over && over !== el && (over.closest(CONTROL) || isOtherCanvas(over, el))) {
+                        for (const o of [g, g && g.graph]) {
+                            try {
+                                if (!o) continue;
+                                if (o.__arcHover_transient_ || o.__cddHover_transient_) {
+                                    o.__arcHover_transient_ = null;
+                                    o.__cddHover_transient_ = null;
+                                    if (g.wake) g.wake();
+                                }
+                            } catch (e3) { }
+                        }
+                        try { el.style.cursor = ''; } catch (e3) { }
+                        return;
+                    }
+                } catch (e2) { }
+
                 const p = toCanvas(e, el);
                 g.__pointerXY = { x: p.x, y: p.y, at: Date.now() };
 

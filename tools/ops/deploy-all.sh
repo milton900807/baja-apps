@@ -1985,6 +1985,12 @@ if [[ $DO_API -eq 1 ]]; then
     "flexigraph/menu-chapter.js:A ROW THAT TAKES SOMETHING AWAY IS RED" \
     "flexigraph/menu-chapter-m.js:A ROW THAT TAKES SOMETHING AWAY IS RED here too"
 
+  install_group "an exon added to a track recomputes the protein" \
+    "baja/bio/track.js:AND WHEN IT GAINS AN EXON, for the same reason and more often"
+
+  install_group "a control over the canvas owns its own press" \
+    "baja/manchester/menu/layer-row-press.js:A BUTTON OVER THE CANVAS OWNS ITS OWN PRESS"
+
   install_group "the reading frame can be worked out again, and says what changed" \
     "baja/bio/orfs/recalculate-orf.js:THE READING FRAME, WORKED OUT AGAIN" \
     "baja/manchester/menu/mouse-over-highlight.js:THE FRAME IS DERIVED AND THE TRACK COMPUTES IT ONCE" \

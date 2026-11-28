@@ -5797,8 +5797,16 @@ return new Promise(async (resolve, reject) => {
       // of a neighbour's label when they're close together on the track's X axis.
       try { this._assignAnnotationLabelLane(annotation); } catch (e) { }
       // When the track gains a start or stop codon, auto-(re)generate the CDS.
+      //
+      // AND WHEN IT GAINS AN EXON, for the same reason and more often. The coding
+      // sequence is spliced from the Exon annotations, so adding one changes the
+      // protein -- that is what an alternative exon IS -- and leaving the old protein
+      // on screen beside the new exon shows a transcript nobody has: the picture says
+      // the exon is in and the translation says it is not, with nothing to say which
+      // is current. scheduleCDSUpdate already debounces to one run per tick, so a
+      // track loading two hundred exons still recomputes once.
       const ty = ('' + (annotation && annotation.type)).toLowerCase();
-      if (ty === 'tss' || ty === 'stop') { try { this.scheduleCDSUpdate(); } catch (e) { } }
+      if (ty === 'tss' || ty === 'stop' || ty === 'exon') { try { this.scheduleCDSUpdate(); } catch (e) { } }
     }
 
     // Merge annotations that are the SAME (identical name + type) and sit NEXT TO each other on
