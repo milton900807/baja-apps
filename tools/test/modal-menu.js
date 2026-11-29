@@ -183,6 +183,45 @@ const tick = () => new Promise((r) => setTimeout(r, 1));
     ok(/graph\.addTrackToSelection\(selectedTrack, __trackMenu\)/.test(moh),
         'and the track is still registered in the selection box');
 
+    // ---- ONLY THE NAME TAB OPENS IT ----------------------------------------------------
+    // Making the menu a modal lost the gate that said WHEN to open it, so a press on an
+    // exon opened the exon's menu and the whole track menu on top of it. The real tail of
+    // that handler is lifted out and run both ways rather than read.
+    const t0 = moh.indexOf('                const __items = Array.isArray(__trackMenu)');
+    const t1 = moh.indexOf('graph.showSideMenu(__trackMenu, null, __top.title);', t0);
+    ok(t0 > 0 && t1 > t0, 'the track menu tail was found in the file');
+    const tail = moh.slice(t0, t1 + 51);
+    const run = new AF('exec', 'graph', 'selectedTrack', '__trackMenu', '__top', 'tabMenuAt', tail);
+
+    let opened = null, sided = null, registered = null;
+    const g2 = {
+        addTrackToSelection: (t, m) => { registered = { t, m }; },
+        showSideMenu: (m, a, l) => { sided = l; }
+    };
+    const ex2 = async (path, gg, it, x, y, o) => {
+        if (/popup-menu\.js$/.test(path)) { opened = { items: it, o: o }; return {}; }
+        return null;
+    };
+    const menu = [{ label: 'Layers \u25b8', click: () => { } }];
+
+    // A press that is NOT on the name tab: registered, and nothing opens.
+    await run(ex2, g2, { name: 'DNM1' }, menu, { items: null, title: 'DNM1' }, null);
+    ok(registered && registered.t.name === 'DNM1', 'a press elsewhere on the track still registers it');
+    ok(opened === null, 'and opens no track menu over whatever was actually clicked');
+    ok(sided === null, 'and no side menu either');
+
+    // A press ON the name tab: the centred modal.
+    opened = null; sided = null; registered = null;
+    await run(ex2, g2, { name: 'DNM1' }, menu, { items: null, title: 'DNM1' }, { x: 12, y: 40 });
+    ok(opened && opened.o && opened.o.modal === true, 'a press on the name tab opens the modal');
+    ok(opened && opened.o.title === 'DNM1', 'titled with the track');
+    ok(registered, 'and registers the track as well');
+
+    // With no selection box to fall back on, the menu is not simply unreachable.
+    opened = null;
+    await run(ex2, { showSideMenu: () => { } }, { name: 'X' }, menu, { items: null, title: 'X' }, null);
+    ok(opened && opened.o.modal === true, 'without a selection box the menu still opens');
+
     console.log(fails ? ('\n' + fails + ' FAILED') : '\nall passed');
     process.exit(fails ? 1 : 0);
 })();

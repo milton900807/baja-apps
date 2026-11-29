@@ -6100,6 +6100,19 @@ function (graph, genegraph_panel_layout) {
                 try { if (graph.addTrackToSelection) graph.addTrackToSelection(selectedTrack, __trackMenu); } catch (e) { }
                 const __at = tabMenuAt;
                 tabMenuAt = null;
+                // ONLY THE NAME TAB OPENS THE TRACK MENU.
+                //
+                // A press anywhere else on the track belongs to whatever is drawn there --
+                // an exon, a variant, a residue -- and that thing opens its own menu. The
+                // track is registered in the selection box and nothing else happens, which
+                // is what the box is for: it is the way back to the track when you did not
+                // press its name.
+                //
+                // This gate was lost when the menu became a modal: it opened on EVERY press
+                // that reached here, so clicking an exon put the exon's menu and the whole
+                // track menu on screen at once, with the track menu on top of the thing that
+                // had been clicked.
+                if (!__at && graph.addTrackToSelection) return;
                 // CENTRED, WHICHEVER WAY IT WAS OPENED. The name tab sits at the top-left of
                 // the track, so a menu placed at the press landed in the corner on top of
                 // the layers panel; the route through the selection box collapsed it to a
@@ -6115,7 +6128,6 @@ function (graph, genegraph_panel_layout) {
                         { modal: true, title: __top.title });
                     return;
                 } catch (e) { console.warn('[track menu]', e); }
-                if (!__at && graph.addTrackToSelection) return;
                 // Same value as __menuTitle above, so the panel label and the chip agree.
                 graph.showSideMenu(__trackMenu, null, __top.title);
             }
