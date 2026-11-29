@@ -2113,6 +2113,14 @@ if [[ $DO_API -eq 1 ]]; then
   install_group "the model indicator sits in the corner and can be left" \
     "baja/lib/server-badge.js:WHAT THE SERVER IS DOING, OFF TO THE SIDE, WHILE YOU CARRY ON" \
     "lib/core.js:A BADGE, NOT A PANEL"
+
+  # The premature stop gets the stop codon's pillar.
+  #
+  # One file, but it needs its own group: gene-draw.js is listed in earlier groups whose
+  # markers it still carries, so a cached copy from before the PTC shape would pass their
+  # served-check and the annotation would go on drawing as a line of text.
+  install_group "a premature stop is drawn like a stop codon, in amber" \
+    "flexigraph/gene-draw.js:A PREMATURE STOP IS THE SAME KIND OF THING"
 fi
 
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------

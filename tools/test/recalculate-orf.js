@@ -160,6 +160,69 @@ const run = (t) => load('baja/bio/orfs/recalculate-orf.js', graph, t, {});
     ok(typeof an.draw === 'function' && typeof an.inAnnotation === 'function',
        'built from the real Annotation class, so the next repaint can draw it: a plain '
        + 'object here throws once per annotation per frame until the page is reloaded');
+
+    // ---- AND AT THE RIGHT THREE BASES, FACING THE RIGHT WAY ----------------------------
+    // The question this answers: a stop codon read backwards is a different codon. TGA
+    // reversed is AGT, which is Ser, so a frame read the wrong way round does not fail
+    // loudly -- it calls no stop where there is one and calls one where there is not. The
+    // only proof is the COORDINATES: on a plus-strand CDS the terminator is the three bases
+    // immediately after the last coding base, and on a minus-strand one it is the three
+    // immediately before.
+    // cdsi entries are a bare position in some of these fixtures and a codon record in
+    // others, which is exactly what the code under test has to cope with too.
+    const lastIdx = (tr) => {
+        const c = tr.orf.cdsi, e = c[c.length - 1];
+        return (e && typeof e === 'object') ? e.index : e;
+    };
+    t = mkStop('TGA', 200, 100);
+    said.length = 0;
+    r = await run(t);
+    let p0 = t.annotations.find((a) => a.type === 'PTC');
+    ok(p0.xi === lastIdx(t) + 1,
+       'on a plus-strand CDS the PTC starts at the base after the last coding base');
+    ok(p0.xf === p0.xi + 2, 'and spans exactly three bases');
+
+    t = {
+        name: 'DNM3', xi: 1000, strand: 1, annotations: [],
+        sequence: 'A'.repeat(98) + 'TCA' + 'G'.repeat(400),
+        orf: { sequence: 'M'.repeat(200), cdsi: idx(1100, 1) },
+        add(a) { this.annotations.push(a); },
+        generateORF() {
+            this.orf = { sequence: 'M'.repeat(100),
+                cdsi: Array.from({ length: 300 }, (_, i) => ({ index: 1400 - i })) };
+        }
+    };
+    said.length = 0;
+    r = await run(t);
+    p0 = t.annotations.find((a) => a.type === 'PTC');
+    ok(!!p0 && p0.xi === lastIdx(t) - 3,
+       'on a minus-strand CDS it starts three bases BEFORE the last coding base');
+    ok(p0 && p0.xf === p0.xi + 2, 'and still spans three, written low to high for drawing');
+
+    // ---- THE FRAME THE EDITOR IS SHOWING -----------------------------------------------
+    // The case on screen: a CDS whose last codons are CTT CAC ACC -- Leu, His, Thr -- with
+    // TGA next. If the reading were off by a base or running the other way, these three
+    // residues and this terminator could not both be true, so asserting them together is
+    // what makes the call checkable rather than plausible.
+    const tail = 'CCTCTTCACACC';                       // Pro Leu His Thr
+    const frame = 'ATG' + 'GCC'.repeat(40) + tail + 'TGA' + 'CCTCGCTTTT';
+    t = {
+        name: 'DNM1', xi: 1000, strand: 1, annotations: [],
+        sequence: frame,
+        orf: { sequence: 'M'.repeat(200), cdsi: idx(1000, 600) },
+        add(a) { this.annotations.push(a); },
+        generateORF() {
+            const n = 3 + 40 * 3 + tail.length;        // every coding base, stop excluded
+            this.orf = { sequence: 'M'.repeat(n / 3), cdsi: idx(1000, n) };
+        }
+    };
+    said.length = 0;
+    r = await run(t);
+    ok(r.stopCodon === 'TGA', 'the terminator after CTT CAC ACC reads as TGA, forwards');
+    p0 = t.annotations.find((a) => a.type === 'PTC');
+    ok(p0 && p0.xi === 1000 + 3 + 120 + tail.length,
+       'placed on the three bases that follow the last residue, not before them');
+    ok(/TGA \(opal\)/.test(said.join(' ')), 'and named as the opal terminator');
     ok(an.xi === 1300 && an.xf === 1302, 'at the stop codon itself: ' + an.xi + '-' + an.xf);
     ok(/100 residues short/.test(an.note), 'carrying why it is called premature');
     ok(/Marked on the track as a PTC/.test(last()), 'and the message says it was marked');

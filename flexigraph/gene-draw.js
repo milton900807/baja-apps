@@ -48,7 +48,17 @@ function () {
         // No zoom-out cull: the start/stop pillar is a FIXED screen size, so keep it visible
         // even when zoomed way out (it was previously hidden below 0.05 px/base).
         const isStart = (kind === 'start');
-        const base = isStart ? [46, 158, 68] : [209, 52, 47];   // green / red
+        // A PREMATURE STOP IS THE SAME KIND OF THING, AND NOT THE SAME THING.
+        //
+        // It is a stop codon, so it gets the stop codon's pillar: anything else would make
+        // the one feature that ends translation early look like a different category of
+        // object from the one that ends it on time. But drawn in the stop's own red with
+        // the stop's own label, a track would carry two identical red STOP pillars and
+        // nothing on screen would say which is the annotated terminus and which is the
+        // finding. So: same cylinder, amber, labelled PTC. Same kind, different status.
+        const isPTC = (kind === 'ptc');
+        const base = isStart ? [46, 158, 68]                    // green
+            : (isPTC ? [214, 136, 18] : [209, 52, 47]);         // amber / red
         const rgb = (a) => 'rgb(' + a[0] + ',' + a[1] + ',' + a[2] + ')';
         const shade = (a, f) => rgb(a.map((v) => Math.max(0, Math.min(255, Math.round(v + f * 255)))));
         const cx = graph.X((xs + xf) / 2);
@@ -82,7 +92,8 @@ function () {
         ctx.restore();
         // Label above the pillar when there's room.
         if (graph.drawScreenText && screencell > 3) {
-            try { graph.drawScreenText(isStart ? 'START' : 'STOP', cx, top - 5, shade(base, -0.12), 9, 'center'); } catch (e) { }
+            const word = isStart ? 'START' : (isPTC ? 'PTC' : 'STOP');
+            try { graph.drawScreenText(word, cx, top - 5, shade(base, -0.12), 9, 'center'); } catch (e) { }
         }
     };
 
@@ -1418,6 +1429,27 @@ function () {
         // appeared twice (Translation + TSS/STOP).
         'TSS': createIon((graph, tgraph, xs, xf, y) => { }),
         'STOP': createIon((graph, tgraph, xs, xf, y) => { }),
+        // THE PREMATURE STOP DRAWS ITSELF, unlike TSS and STOP, which are no-ops because
+        // the Translation shape paints both of those pillars from the one place that knows
+        // which end of a strand-aware span each belongs at. A PTC is not an end of the
+        // translated span -- that is the whole point of it -- so nothing else is in a
+        // position to draw it.
+        //
+        // It used to come out as the words "PTC TGA" in the generic label row, which put
+        // the single most consequential thing on the track in the typeface of a footnote.
+        'PTC': createIon((graph, tgraph, xs, xf, y, color, annotation, strand) => {
+            drawCodonCylinder(graph, tgraph, xs, xf, y, 'ptc');
+            // The codon itself under the pillar, where the START/STOP labels sit, so which
+            // of the three terminators it is can be read without opening anything.
+            try {
+                const codon = ('' + ((annotation && annotation.name) || 'PTC'))
+                    .replace(/^PTC\s*/, '').trim();
+                if (codon) {
+                    graph.drawString(codon, (xs + xf) / 2, y + 0.1, '#a8690c',
+                        '9px system-ui, -apple-system, Roboto, Arial, sans-serif');
+                }
+            } catch (e) { }
+        }),
         'oligo': createIon((graph, tgraph, xs, xf, y) => {
             graph.drawLine(xs, y, xf, y, '#17a39a', 1, 'butt')
 
