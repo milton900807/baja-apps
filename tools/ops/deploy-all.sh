@@ -2157,6 +2157,20 @@ if [[ $DO_API -eq 1 ]]; then
     "baja/bio/track-layer.js:THE FAR END HAS TO BE IN THE SAME SPACE AS THE NEAR ONE" \
     "baja/bio/match-layer.js:THE LAYER AT THE FAR END, not just the track it sits on" \
     "baja/bio/match-regions.js:KEPT, not discarded"
+
+  # The exon match links stop carrying a live track into the saved file.
+  install_group "exon match links are saved as names, and resolved on the canvas" \
+    "baja/bio/match-layer.js:NAMES ARE WHAT SURVIVE; THE OBJECTS ARE NOT SAVED" \
+    "baja/bio/track-layer.js:THE PARTNER IS LOOKED UP ON THE CANVAS, NOT TAKEN ON TRUST"
+
+  # "left justify all": an operation the editor did not have.
+  #
+  # All-or-none: the capability is what a prompt finds and the module is what it runs.
+  # Registered without the module every "left justify" ends in a missing file; shipped
+  # without the capability the module is unreachable and the prompt is still turned down.
+  install_group "left justify the tracks, without moving anything up or down" \
+    "baja/bio/align-tracks.js:LINE THE TRACKS UP DOWN THE LEFT" \
+    "baja/manchester/menu/editor-capabilities.js:LINE THE TRACKS UP DOWN THE LEFT: every track is given"
 fi
 
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------

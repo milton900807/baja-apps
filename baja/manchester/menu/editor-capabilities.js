@@ -2028,6 +2028,59 @@ function (graph, genegraph_panel_layout) {
             },
 
             {
+                // "left justify all" was turned down with "the editor does not have an
+                // operation to align track left edges", which was true. put_tracks_together
+                // does align left edges, but it also STACKS the tracks it is given, so it is
+                // the answer to "put these next to each other" and not to this: the vertical
+                // order is something the user arranged.
+                name: 'align_tracks',
+                summary: 'LINE THE TRACKS UP DOWN THE LEFT: every track is given the same '
+                    + 'left edge, so they all start at the same place across. This is the '
+                    + 'answer to "left justify all", "left justify the tracks", "align the '
+                    + 'tracks", "line up the left edges", "line them all up", "start them all '
+                    + 'at the same place", "align the tracks horizontally", and to "right '
+                    + 'justify" with edge set to right. It MOVES tracks horizontally and '
+                    + 'nothing else: nothing is stacked or reordered, no vertical position '
+                    + 'changes, no sequence changes and nothing is deleted. Use '
+                    + 'put_tracks_together instead when the request is to bring NAMED tracks '
+                    + 'next to each other for comparison, which moves them vertically too.',
+                needs: null,
+                params: {
+                    tracks: {
+                        type: 'string',
+                        about: 'the tracks to line up, by name, comma separated. Omit for ALL '
+                            + 'tracks, which is what "left justify all" asks for'
+                    },
+                    same_scale: {
+                        type: 'boolean',
+                        about: 'also draw them at one scale, so the same offset in each sits '
+                            + 'at the same place across. Set this when the request says to '
+                            + 'line them up to compare or to read across them; leave it off '
+                            + 'for a plain "left justify", which is about the left edge only'
+                    }
+                },
+                run: async (a) => {
+                    const named = ('' + ((a && a.tracks) || '')).trim();
+                    const ts = named ? comparands(a) : null;
+                    const r = await exec('baja/bio/align-tracks.js', graph,
+                        (ts && ts.length) ? ts : null, { sameScale: !!(a && a.same_scale) });
+                    if (r && r.error) { result(r.error); return r; }
+                    if (r && r.text) result(r.text);
+                    return r;
+                },
+                preview: (a) => {
+                    const named = ('' + ((a && a.tracks) || '')).trim();
+                    const ts = named ? comparands(a) : null;
+                    const what = (ts && ts.length)
+                        ? ts.map((t) => t.name || 'a track').join(' and ')
+                        : 'every track';
+                    return 'give ' + what + ' the same left edge'
+                        + ((a && a.same_scale) ? ' and the same scale' : '')
+                        + ', without moving anything up or down';
+                }
+            },
+
+            {
                 // COMPARING IS NOT SELECTING. "compare the sequences between exon 16 on both
                 // tracks" was read as two selections, because selecting was the only thing in
                 // the catalogue that mentioned a region on a track. The comparison existed all
