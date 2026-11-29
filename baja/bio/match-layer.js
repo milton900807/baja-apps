@@ -70,6 +70,9 @@ function () {
         // track's own grid when it is drawn. Converting it here, into this track's
         // coordinates, is the bug that looks like it works: the two tracks have different
         // grids and the arrow lands where neither block is.
+        // o.toLayer: the layer holding the matching blocks on toTrack, from the second
+        // ML.draw. Optional, and the renderer copes without it, but the arrows only land on
+        // the partner bars when it is there.
         const link = (fromLayer, fromTrack, toTrack, blocks, o) => {
             const opt = o || {};
             if (!fromLayer || !toTrack) return 0;
@@ -80,6 +83,13 @@ function () {
                 return {
                     x1: b.x1, x2: b.x2, y: (opt.y == null ? 0.5 : opt.y),
                     track: toTrack, ox1: b.ox1, ox2: b.ox2, oy: (opt.oy == null ? 0.5 : opt.oy),
+                    // THE LAYER AT THE FAR END, not just the track it sits on. The arrow has
+                    // to be drawn in one coordinate space, and a layer's grid is in canvas
+                    // pixels while a track's is in world units; given only the track, the
+                    // renderer had to read one as the other and the far end landed nowhere
+                    // near the bar it was pointing at. The partner layer is what drew that
+                    // bar, so it is what knows where it is.
+                    toLayer: opt.toLayer || null,
                     color: b.color || color(n, !!b.inverted),
                     // An inverted pair is dashed as well as marked on the bars: the arrow is
                     // the thing being read at a glance, and a glance does not take in a small

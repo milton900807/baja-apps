@@ -90,8 +90,16 @@ const mkTrack = (name, xi, len, gridXi, gridW) => ({
     const tl = fs.readFileSync('baja/bio/track-layer.js', 'utf8');
     ok(/THIRD PASS: ARROWS TO THE MATCHING BLOCK ON ANOTHER TRACK/.test(tl),
        'the layer draws them after its bars and labels');
-    ok(/const og = lk\.track\.grid \|\| lk\.track\.tgraph;/.test(tl),
-       'through the PARTNER\'s grid');
+    ok(/the partner LAYER's grid/.test(tl),
+       'through the PARTNER\'s own grid, not this layer\'s');
+    // AND THE FIXTURE BELOW USED TO BE WRONG ABOUT WHICH SPACE A TRACK'S GRID IS IN, which
+    // is why this file was green while the arrows were landing nowhere. A LAYER's tgraph is
+    // fed canvas pixels by its track every frame; a TRACK's tgraph is world space and its
+    // own drawing converts with graph.X(tgraph.X(v)). The old fixture gave the tracks
+    // pixel-space tgraphs and made graph.X throw, which pinned the one arrangement
+    // production never has.
+    ok(/has no \.grid at all/.test(tl),
+       'and the renderer says why an ordinary track needs converting');
     // THIS USED TO ASSERT THE BUG. It pinned `graph.X(og.X(...))` as the right thing, and
     // that double transform is exactly what put every arrow off the canvas: a grid's X()
     // already returns canvas pixels. A source assertion can only pin the shape of the code,
@@ -162,30 +170,41 @@ const mkTrack = (name, xi, len, gridXi, gridW) => ({
         set font(v) { }, get font() { return '10px Arial'; }
     };
     const canvasGrid = mkGrid(0, 800, 1000, -800, 0, 1000);
+    // THE GENE GRAPH, which is what a layer's draw is handed as `graph`: track.js calls
+    // l.draw(this.tgraph, graph, this). Its X and Y are the world-to-pixel step, the one a
+    // track's own drawing makes with graph.X(tgraph.X(v)). They used to throw here, on the
+    // theory that everything in sight was already pixels; that is true of a LAYER's grid and
+    // false of a TRACK's, and pinning it made this file green while the arrows were landing
+    // nowhere.
     const gfx = {
         canvas: { getCTX: () => ctx },
         grid: canvasGrid,
         inFrame: () => true,
         screenWidth: (n) => n,
         Xwc: (x) => canvasGrid.Xwc(x),
-        X: (x) => { throw new Error('graph.X must not be used on a value a grid already put in pixels'); },
-        Y: (y) => { throw new Error('graph.Y must not be used on a value a grid already put in pixels'); }
+        X: (x) => x * 0.1,
+        Y: (y) => y * 0.1
     };
 
     const blocksQ = [{ n: 1, x1: 1000, x2: 1400, identity: 0.9 }];
     const blocksT = [{ n: 1, x1: 4000, x2: 4400, identity: 0.9 }];
     const lq = ML.draw(Q, blocksQ, { suffix: '_m', dataType: 'SEQSIM' });
     ML.draw(T, blocksT, { suffix: '_m', dataType: 'SEQSIM' });
-    ML.link(lq, Q, T, [{ n: 1, x1: 1000, x2: 1400, ox1: 4000, ox2: 4400 }]);
+    // The partner LAYER goes on the link, which is what lets the far end be worked out in
+    // the same space as the near one.
+    const lt = T.track_layers[T.track_layers.length - 1];
+    ML.link(lq, Q, T, [{ n: 1, x1: 1000, x2: 1400, ox1: 4000, ox2: 4400 }], { toLayer: lt });
     lq.tgraph = mkGrid(0, 600, 1000, -60, 0, 8000);
+    lt.tgraph = mkGrid(0, 300, 1000, -60, 0, 5000);
     try { await lq.draw(Q, gfx, Q); } catch (e) { ok(false, 'the layer draws: ' + e.message); }
 
     ok(drawn.curves.length >= 1, 'the arrow is drawn: ' + drawn.curves.length + ' curve(s)');
     ok(drawn.tris.length === 2, 'with a head at each end: ' + drawn.tris.length);
 
-    // Where it should be: the middle of each bar, on each track's OWN grid.
-    const wantX0 = gq.X(1200), wantY0 = gq.Y(0.5);
-    const wantX1 = gt.X(4200), wantY1 = gt.Y(0.5);
+    // Where it should be: the middle of each bar, on each LAYER's own grid -- that is what
+    // drew the bar, and it is the only grid already in canvas pixels.
+    const wantX0 = lq.tgraph.X(1200), wantY0 = lq.tgraph.Y(0.5);
+    const wantX1 = lt.tgraph.X(4200), wantY1 = lt.tgraph.Y(0.5);
     const c = drawn.curves[0] || { pts: [[NaN, NaN], [NaN, NaN]] };
     const near = (a, b) => Math.abs(a - b) < 1.5;
     ok(near(c.pts[0][0], wantX0) && near(c.pts[0][1], wantY0),

@@ -294,12 +294,16 @@ function (graph, qtrack, ttrack, opts) {
                     inverted: f.strand < 0, label: 'e' + f.exon + (f.strand < 0 ? '⇄' : '')
                         + ' ' + ML.pct(f.identity) }));
                 const layQ = ML.draw(qtrack, qB, opt);
-                ML.draw(ttrack, tB, opt);
+                // KEPT, not discarded. The arrows between the two sets of bars are drawn in
+                // canvas pixels, and only the layer that drew a bar knows where that bar is:
+                // handing the renderer the far TRACK instead made it read a world coordinate
+                // as a pixel, so every arrow pointed somewhere neither block was.
+                const layT = ML.draw(ttrack, tB, opt);
                 let links = 0;
                 if (layQ) {
                     links = ML.link(layQ, qtrack, ttrack, found.map((f) => ({
                         n: f.exon, x1: f.qx1, x2: f.qx2, ox1: f.tx1, ox2: f.tx2, inverted: f.strand < 0
-                    })));
+                    })), { toLayer: layT });
                 }
                 drawn = { blocks: found.length, links: links };
                 try { if (graph.wake) graph.wake(); } catch (e) { }

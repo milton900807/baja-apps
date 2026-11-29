@@ -2022,85 +2022,9 @@ return new Promise(async (resolve, reject) => {
                 // Second pass: the labels, over the finished bars.
                 for (const __j of __labelJobs) { try { __j(); } catch (e) { } }
 
-                // THIRD PASS: ARROWS TO THE MATCHING BLOCK ON ANOTHER TRACK.
-                //
-                // A pair of blocks drawn in the same colour and given the same number says
-                // "these two correspond", and the reader still has to hold the number in
-                // their head and go looking for its partner. An arrow says it without being
-                // read.
-                //
-                // Drawn here rather than by the track, because this is the only place that
-                // knows which bar pairs with which. The partner's position comes from the
-                // PARTNER'S OWN grid: a layer draws through its own tgraph and two tracks
-                // have different ones, so working out the far end with THIS layer's grid
-                // puts the arrow somewhere neither block is. That is the same mistake the
-                // motif hit-test made, and it is just as invisible in code.
-                //
-                // Only one side of a pair carries the links, or every arrow is drawn twice,
-                // the second over the first.
-                if (Array.isArray(this.links) && this.links.length) {
-                    for (const lk of this.links) {
-                        try {
-                            if (!lk || !lk.track) continue;
-                            const og = lk.track.grid || lk.track.tgraph;
-                            if (!og) continue;
-                            // Each end at the middle of its own bar, in CANVAS PIXELS, which
-                            // is what a grid's X and Y already return: the bars a few lines
-                            // up are placed with this.tgraph.X(int.x1) and nothing else.
-                            //
-                            // Putting graph.X() around that transformed an answer that was
-                            // already in pixels a second time, as though it were a world
-                            // coordinate, and sent every arrow far off the canvas. Nothing
-                            // threw and nothing was logged: the arrows were simply not where
-                            // anyone was looking, which is the same mistake as the motif hit
-                            // test and just as quiet.
-                            const lx0 = this.tgraph.X((lk.x1 + lk.x2) / 2);
-                            const ly0 = this.tgraph.Y(lk.y == null ? 0.5 : lk.y);
-                            const lx1 = og.X((lk.ox1 + lk.ox2) / 2);
-                            const ly1 = og.Y(lk.oy == null ? 0.5 : lk.oy);
-                            if (!isFinite(lx0) || !isFinite(ly0) || !isFinite(lx1) || !isFinite(ly1)) continue;
-
-                            ctx.save();
-                            ctx.strokeStyle = lk.color || 'rgba(120,130,150,0.55)';
-                            ctx.fillStyle = ctx.strokeStyle;
-                            ctx.lineWidth = (+lk.width || 1.5);
-                            if (lk.dashed) { try { ctx.setLineDash([5, 4]); } catch (e) { } }
-
-                            // A curve rather than a straight line: several of these between
-                            // two tracks cross each other, and curves that bow out are
-                            // followable where a bundle of straight lines is not.
-                            const ldy = (ly1 - ly0);
-                            ctx.beginPath();
-                            ctx.moveTo(lx0, ly0);
-                            ctx.bezierCurveTo(lx0, ly0 + ldy * 0.45, lx1, ly1 - ldy * 0.45, lx1, ly1);
-                            ctx.stroke();
-
-                            // A HEAD AT BOTH ENDS. A single head reads as "this came from
-                            // here and went there", which is a claim about direction that a
-                            // sequence match does not make: the two blocks correspond, and
-                            // neither is the source of the other. Two heads say that.
-                            //
-                            // Each points the way the curve runs at its own end, which is
-                            // toward the other track whichever way round the two of them are
-                            // on screen. lk.oneWay is there for an arrow that does mean a
-                            // direction; nothing drawing matches uses it.
-                            const lhead = (+lk.head || 6);
-                            const ldir = (ldy >= 0) ? 1 : -1;
-                            try { ctx.setLineDash([]); } catch (e) { }
-                            const headAt = (hx, hy, dir) => {
-                                ctx.beginPath();
-                                ctx.moveTo(hx, hy);
-                                ctx.lineTo(hx - lhead * 0.6, hy - dir * lhead);
-                                ctx.lineTo(hx + lhead * 0.6, hy - dir * lhead);
-                                ctx.closePath();
-                                ctx.fill();
-                            };
-                            headAt(lx1, ly1, ldir);
-                            if (!lk.oneWay) headAt(lx0, ly0, -ldir);
-                            ctx.restore();
-                        } catch (e) { }
-                    }
-                }
+                // THIRD PASS: the arrows to the matching blocks on another track,
+                // in __drawLinks below.
+                try { this.__drawLinks(ctx, graph); } catch (e) { }
 
                 if (this.highlight_text.length > 0) {
                     for (let ht of this.highlight_text) {
@@ -2144,6 +2068,122 @@ return new Promise(async (resolve, reject) => {
                 this.reloadSVGs();
             }
 
+        }
+
+        // THIRD PASS: ARROWS TO THE MATCHING BLOCK ON ANOTHER TRACK.
+        //
+        // Its own method so it can be driven on its own. It used to sit in the middle of
+        // draw(), which needs most of the renderer stubbed before it will run a single
+        // line -- so the one thing here that is easy to get wrong, and was wrong, had no
+        // test that could reach it.
+        __drawLinks(ctx, graph) {
+            if (Array.isArray(this.links) && this.links.length) {
+                for (const lk of this.links) {
+                    try {
+                        if (!lk || !lk.track) continue;
+
+                        // THE FAR END HAS TO BE IN THE SAME SPACE AS THE NEAR ONE, and
+                        // this is where it was not.
+                        //
+                        // A LAYER's grid is fed canvas pixels every frame by its track
+                        // (track.js: l.setXi(graph.X(...)), l.setYi(graph.Y(...))), so
+                        // this.tgraph.X() already returns a pixel. A TRACK's grid is
+                        // world space: the track's own drawing is graph.X(tgraph.X(v)),
+                        // two steps. Taking the partner's TRACK grid and reading it like
+                        // a layer grid mixed the two, so the far end of every arrow was
+                        // a world coordinate used as a pixel -- near the top of the
+                        // canvas whatever the tracks were doing, and visibly wrong the
+                        // moment a track was moved and the two spaces stopped
+                        // coincidentally overlapping.
+                        //
+                        // The partner LAYER's grid is the right answer, because that is
+                        // what drew the bar being pointed at and it is in pixels for the
+                        // same reason this one is. Falling back to the partner track's
+                        // grid is fine so long as it is converted, which is what the
+                        // track itself does.
+                        // Three sources, in order, and the order is the fix.
+                        //
+                        //   1. the partner LAYER's grid. It drew the bar being pointed at
+                        //      and it is in canvas pixels for the same reason this layer's
+                        //      is -- its track feeds it graph.X/graph.Y every frame -- so it
+                        //      is exactly right and needs no conversion.
+                        //   2. the partner track's own .grid, which is already pixels. Only
+                        //      the flexi Track has one.
+                        //   3. the partner track's tgraph, which is WORLD space and has to
+                        //      be converted. This was the silent bug: the Track in track.js
+                        //      has no .grid at all, so every link between two ordinary
+                        //      tracks fell through to this and read a world coordinate as a
+                        //      pixel. Nothing threw and nothing logged; the far end was
+                        //      simply somewhere neither block was, and moving a track only
+                        //      stopped the two spaces overlapping by luck.
+                        const olay = lk.toLayer;
+                        const og = (olay && olay.tgraph) ? olay.tgraph
+                            : ((lk.track && lk.track.grid) ? lk.track.grid : null);
+                        const ot = og ? null : (lk.track && lk.track.tgraph);
+                        if (!og && !ot) continue;
+                        const oX = og ? ((v) => og.X(v)) : ((v) => graph.X(ot.X(v)));
+                        const oY = og ? ((v) => og.Y(v)) : ((v) => graph.Y(ot.Y(v)));
+                        // Each end at the middle of its own bar, in CANVAS PIXELS, which
+                        // is what a grid's X and Y already return: the bars a few lines
+                        // up are placed with this.tgraph.X(int.x1) and nothing else.
+                        //
+                        // Putting graph.X() around that transformed an answer that was
+                        // already in pixels a second time, as though it were a world
+                        // coordinate, and sent every arrow far off the canvas. Nothing
+                        // threw and nothing was logged: the arrows were simply not where
+                        // anyone was looking, which is the same mistake as the motif hit
+                        // test and just as quiet.
+                        const lx0 = this.tgraph.X((lk.x1 + lk.x2) / 2);
+                        const ly0 = this.tgraph.Y(lk.y == null ? 0.5 : lk.y);
+                        const lx1 = oX((lk.ox1 + lk.ox2) / 2);
+                        // Without a partner layer there is no 0..1 band to sit in the
+                        // middle of, so the fallback anchors on the track's own baseline
+                        // rather than reading a layer fraction against a track's scale,
+                        // which is the mistake this whole block is about.
+                        const ly1 = og ? og.Y(lk.oy == null ? 0.5 : lk.oy) : oY(0);
+                        if (!isFinite(lx0) || !isFinite(ly0) || !isFinite(lx1) || !isFinite(ly1)) continue;
+
+                        ctx.save();
+                        ctx.strokeStyle = lk.color || 'rgba(120,130,150,0.55)';
+                        ctx.fillStyle = ctx.strokeStyle;
+                        ctx.lineWidth = (+lk.width || 1.5);
+                        if (lk.dashed) { try { ctx.setLineDash([5, 4]); } catch (e) { } }
+
+                        // A curve rather than a straight line: several of these between
+                        // two tracks cross each other, and curves that bow out are
+                        // followable where a bundle of straight lines is not.
+                        const ldy = (ly1 - ly0);
+                        ctx.beginPath();
+                        ctx.moveTo(lx0, ly0);
+                        ctx.bezierCurveTo(lx0, ly0 + ldy * 0.45, lx1, ly1 - ldy * 0.45, lx1, ly1);
+                        ctx.stroke();
+
+                        // A HEAD AT BOTH ENDS. A single head reads as "this came from
+                        // here and went there", which is a claim about direction that a
+                        // sequence match does not make: the two blocks correspond, and
+                        // neither is the source of the other. Two heads say that.
+                        //
+                        // Each points the way the curve runs at its own end, which is
+                        // toward the other track whichever way round the two of them are
+                        // on screen. lk.oneWay is there for an arrow that does mean a
+                        // direction; nothing drawing matches uses it.
+                        const lhead = (+lk.head || 6);
+                        const ldir = (ldy >= 0) ? 1 : -1;
+                        try { ctx.setLineDash([]); } catch (e) { }
+                        const headAt = (hx, hy, dir) => {
+                            ctx.beginPath();
+                            ctx.moveTo(hx, hy);
+                            ctx.lineTo(hx - lhead * 0.6, hy - dir * lhead);
+                            ctx.lineTo(hx + lhead * 0.6, hy - dir * lhead);
+                            ctx.closePath();
+                            ctx.fill();
+                        };
+                        headAt(lx1, ly1, ldir);
+                        if (!lk.oneWay) headAt(lx0, ly0, -ldir);
+                        ctx.restore();
+                    } catch (e) { }
+                }
+            }
         }
         async drawPlot(ctx, parentTrack, __track) {
             const graph = parentTrack.grid;

@@ -2144,6 +2144,19 @@ if [[ $DO_API -eq 1 ]]; then
     "baja/bio/protein/blast-uniprot.js:ON THE TRACK FIRST" \
     "baja/bio/protein/cdd-domain-layer.js:ONE DEFINITION, in baja/bio/protein/protein-of-track.js" \
     "baja/manchester/menu/selected-sequence-menu.js:POLYADENYLATION SIGNALS IN THE SELECTED BASES"
+
+  # The arrows between matched exons land on the blocks they point at.
+  #
+  # All-or-none: the renderer now prefers the partner LAYER, and the two files above it are
+  # what put that layer on the link. Install the renderer alone and every existing link
+  # still carries only a track, so the arrows fall back to the converted path rather than
+  # the exact one; install the producers alone and the renderer ignores the field. Neither
+  # half is wrong on its own, which is exactly why they would be shipped apart and the bug
+  # would look half-fixed.
+  install_group "exon match arrows reach the partner block, and follow a moved track" \
+    "baja/bio/track-layer.js:THE FAR END HAS TO BE IN THE SAME SPACE AS THE NEAR ONE" \
+    "baja/bio/match-layer.js:THE LAYER AT THE FAR END, not just the track it sits on" \
+    "baja/bio/match-regions.js:KEPT, not discarded"
 fi
 
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
