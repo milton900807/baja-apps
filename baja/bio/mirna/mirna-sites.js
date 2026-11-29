@@ -44,6 +44,11 @@ function (graph, track, range) {
         // the END of a site is the lower track coordinate.
         const back = (s, e) => minus ? [lo + (L - e), lo + (L - s)] : [lo + s, lo + e];
 
+        // LOAD THE ANNOTATION CLASS. This used to call `new Annotation(...)` on a bare name
+        // that is not in scope here -- gene.js holds its own -- so every construction threw
+        // inside the try that wraps it and the scan marked nothing while reporting its hits.
+        // A quiet nothing from a scan that found something is the worst of the two failures.
+        const Annotation = await exec('flexigraph/annotation.js');
         const M = await exec('baja/bio/mirna/mirna-seeds.js');
         const hits = M.scan(mrna);
 

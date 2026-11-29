@@ -9,10 +9,12 @@ function (graph, selectedTrack, genegraph_panel_layout) {
     // The full-screen list (showWindowMenu) is no better on a desktop: it covers the very
     // sequence the menu is about. So it is a small panel at the pointer, in the editor's own
     // navy, and popup-menu.js hands a PHONE back to the full-screen list where a thumb wants
-    // it. Same shape (Layers / Data / Models / Design /
-    // Sequence / Export), but every operation is scoped to markstart..markend instead of the
-    // whole track: layers cover only the selected span, models are run on the selected
-    // sub-sequence, and oligo design uses the selected range as its target.
+    // it. Nine rows -- Zoom to, Highlight annotations, Models, Layers, Sequence, Design,
+    // Navigate, Export, Deselect -- and every operation is scoped to markstart..markend
+    // instead of the whole track: layers cover only the selected span, models are run on the
+    // selected sub-sequence, the polyA scan reads the selected bases, and oligo design uses
+    // the selected range as its target. The exception is highlighting an already-annotated
+    // kind, which the renderer applies across the whole track; the submenu says so.
     //   exec('baja/manchester/menu/selected-sequence-menu.js', graph, selectedTrack, genegraph_panel_layout)
 
     return (async () => {
@@ -174,7 +176,15 @@ function (graph, selectedTrack, genegraph_panel_layout) {
             // track stores. It says in its own result that it finds sites rather than
             // predicting targets, and that the set it scans is the de-targeting list.
             go('microRNA sites (seed scan)\u2026', async () =>
-                exec('baja/bio/mirna/mirna-sites.js', graph, t, range))
+                exec('baja/bio/mirna/mirna-sites.js', graph, t, range)),
+            // THE CATALOGUE, at the bottom of the models rather than beside them. It used to
+            // be a second 'Models' row inside Layers, so the menu had two entries called
+            // Models leading to different places: one ran a model on the selection and one
+            // opened the library. The library is where a model is read about before it is
+            // run, so it belongs under Models, last, where you reach for it when none of the
+            // rows above is the one you wanted.
+            go('All models · what each one predicts\u2026', async () =>
+                exec('baja/ml/models-library.js', graph, genegraph_panel_layout))
         ];
 
         // ---- DATA ----------------------------------------------------------------------
@@ -423,7 +433,38 @@ function (graph, selectedTrack, genegraph_panel_layout) {
                 const n = (q.match(/N/g) || []).length;
                 say(' Selection: ' + q.length + ' nt — GC ' + ((gc / q.length) * 100).toFixed(1) + '%' + (n ? (' — ' + n + ' N') : '') + '. ');
             }),
+            // MODIFY. Say what should happen to the selected span -- "delete the ATG",
+            // "insert a stop codon after the third codon", "make this a Kozak sequence" --
+            // and it is rewritten in place, with the change pushed onto the history stack
+            // first so one Undo puts the sequence back. A length change shifts every
+            // annotation downstream of the selection, which is what an insertion or a
+            // deletion means.
+            //
+            // The work is in modify-sequence-tool.js, which the TRACK menu uses too with no
+            // range at all, meaning the whole track. One implementation, so the two cannot
+            // drift: the same checks on what comes back, the same confirmation of what will
+            // change, the same single Undo.
+            go('Modify\u2026', async () => {
+                await exec('baja/manchester/menu/modify-sequence-tool.js', graph, t,
+                    { start: t.markstart, end: t.markend });
+            }),
+            // FOLD WHAT IS SELECTED. The same tool the track menu uses; it reads the
+            // selection off the track itself, so the two cannot disagree about which
+            // residues are meant. Only offered when the span actually holds some.
+            ...(__foldAa ? [go('Fold selected peptide (AlphaFold, ' + __foldAa + ' aa)\u2026', async () =>
+                exec('baja/manchester/menu/alphafold-track.js', graph, genegraph_panel_layout, t))] : [])
         ];
+
+        // WHAT IS ON THESE BASES, painted rather than listed. One definition of the highlight
+        // rows, shared with the track menu, so the selection and the track cannot end up
+        // offering different things to highlight.
+        let highlightItems = [];
+        try {
+            highlightItems = await exec('baja/manchester/menu/highlight-annotations-menu.js',
+                graph, t, range);
+        } catch (e) {
+            highlightItems = [{ label: 'Highlighting could not be loaded', header: true }];
+        }
 
         // Deselect: drop the marked range and hand the canvas back. Lives at the TOP level —
         // it is the one action you reach for when the selection itself is what is in the way,
@@ -445,36 +486,47 @@ function (graph, selectedTrack, genegraph_panel_layout) {
             say(' Selection cleared. ');
         };
 
-        // The design menu already REQUIRES a selection and designs against
-        // getSequenceRange(markstart, markend), so it is correct as-is for this menu.
+        // NINE ROWS, NOT THIRTEEN. The top level used to carry Layers, ML, Data, Sequence,
+        // Design, Off-targets, Export, Synthesis cost, Modify, Fold, Navigate, Deselect and
+        // the headline, with TWO rows called Data that led to different places -- one the
+        // catalogue of datasets, the other a handful of loaders -- and a Models row buried
+        // inside Layers while the models themselves sat under ML. The grouping now follows
+        // the question being asked of the selection rather than which part of the app
+        // answers it:
+        //
+        //   Highlight   what is already on these bases, painted, plus the polyA scan
+        //   Models      run a prediction over the selected span; the catalogue is its last row
+        //   Layers      put data under the track, and take it away again
+        //   Sequence    operations on the bases themselves, Modify and Fold among them
+        //   Design      design against the selection, and what that costs
+        //   Navigate    frame it
+        //
+        // Nothing was dropped. Every leaf that was reachable before is reachable now, one
+        // level deeper at most, and the two Data rows became one.
         const items = [
-            // The headline entry ACTS: it zooms to the selection, the same as Navigate ▸ Zoom to
-            // selection. It used to be a label with an empty click, which read as a button that
-            // did nothing.
-            go(' Zoom to: ' + start + '–' + end + '  (' + len + ' nt)', async () => zoomToSpan(start, end, 0.25)),
-            sub('Navigate ▸', navItems),
-            go('Deselect sequence', async () => deselect()),
-            // Layers ▸ Data | Models, matching the selected-TRACK menu: anything that puts a
-            // new band under the track lives under Layers, whether it comes from a dataset or
-            // from a model. Both branches are already scoped to THIS sequence on THIS track --
-            // the data loaders honour markstart..markend, and the models are handed (t, range) --
-            // so the layers land over the selected span rather than the whole track.
-            sub('Layers ▸', [
+            // The headline entry ACTS: it zooms to the selection, the same as Navigate - Zoom
+            // to selection. It used to be a label with an empty click, which read as a button
+            // that did nothing when pressed.
+            go(' Zoom to: ' + start + '\u2013' + end + '  (' + len + ' nt)', async () => zoomToSpan(start, end, 0.25)),
+            // WHAT IS ON THESE BASES. First of the real entries because it is the question a
+            // fresh selection usually carries, and the only one that answers without asking
+            // anything further.
+            sub('Highlight annotations \u25b8', highlightItems),
+            sub('Models \u25b8', mlItems),
+            // Layers - Data | Load here | Remove. Anything that puts a new band under the
+            // track lives here. The loaders are already scoped to THIS sequence on THIS
+            // track -- they honour markstart..markend -- so the layers land over the selected
+            // span rather than the whole track.
+            sub('Layers \u25b8', [
                 { label: 'Layers on ' + (t.name || 'track'), header: true },
-                { label: '  ' + start + '–' + end + '  (' + len + ' nt)', header: true },
-                // Data opens the Data Resources Library directly rather than expanding a short
-                // list of shortcuts to it. The library is the catalogue -- RNASeq, public data,
-                // your own uploads -- so a submenu naming three of its shelves was a second,
-                // narrower index of the same thing. Labelled '...' not '▸': it opens a panel,
-                // it is not a submenu.
-                go('Data ▸', async () => exec('baja/data/data-resources-library.js', graph, genegraph_panel_layout)),
-                // Models opens the ML Models Library, the same way Data opens the Data Resources
-                // Library. The library is the catalogue -- what each model predicts, what it was
-                // measured against and what it cannot tell you -- and running it from there is
-                // one click further but starts from the documentation rather than a bare name.
-                // The runners resolve the track from the SELECTION when they are not handed one,
-                // so a model launched from the library still lands on this track.
-                go('Models ▸', async () => exec('baja/ml/models-library.js', graph, genegraph_panel_layout)),
+                { label: '  ' + start + '\u2013' + end + '  (' + len + ' nt)', header: true },
+                // The Data Resources Library is the catalogue -- RNASeq, public data, your own
+                // uploads -- so a submenu naming three of its shelves was a second, narrower
+                // index of the same thing. The shortcuts that remain are under 'Load here',
+                // which says what they are: the handful that load straight onto this range.
+                go('Data library \u00b7 everything there is\u2026', async () =>
+                    exec('baja/data/data-resources-library.js', graph, genegraph_panel_layout)),
+                sub('Load here \u25b8', dataItems),
                 go('Remove layers over this range', async () => {
                     // Only layers that fall INSIDE the selection: a layer spanning the whole
                     // track is not "a layer over this range" and dropping it here would delete
@@ -489,42 +541,31 @@ function (graph, selectedTrack, genegraph_panel_layout) {
                     });
                     const gone = before - t.track_layers.length;
                     try { if (graph.wake) graph.wake(); } catch (e) { }
-                    say(' Removed ' + gone + ' layer' + (gone === 1 ? '' : 's') + ' over ' + start + '–' + end + '. ');
+                    say(' Removed ' + gone + ' layer' + (gone === 1 ? '' : 's') + ' over ' + start + '\u2013' + end + '. ');
                 })
             ]),
-            // MODIFY. Say what should happen to the selected span -- "delete the ATG", "insert
-            // a stop codon after the third codon", "make this a Kozak sequence" -- and it is
-            // rewritten in place. The description is the interface; what works it out is not
-            // the user's problem and is not mentioned.
-            //
-            // In place, with the change pushed onto the history stack first, so one Undo puts
-            // the sequence back. A length change shifts every annotation downstream of the
-            // selection, the same way the repeat expansion does -- an exon the edit sits
-            // inside gets longer or shorter, which is what an insertion or a deletion means.
-            // MODIFY. Say what should happen to the selected span -- "delete the ATG",
-            // "insert a stop codon after the third codon", "make this a Kozak sequence" --
-            // and it is rewritten in place. The description is the interface.
-            //
-            // The work is in modify-sequence-tool.js, which the TRACK menu uses too with no
-            // range at all, meaning the whole track. One implementation, so the two cannot
-            // drift: the same checks on what comes back, the same confirmation of what will
-            // change, the same single Undo.
-            go('Modify\u2026', async () => {
-                await exec('baja/manchester/menu/modify-sequence-tool.js', graph, t,
-                    { start: t.markstart, end: t.markend });
-            }),
-            // FOLD WHAT IS SELECTED. The same tool the track menu uses; it reads the
-            // selection off the track itself, so the two cannot disagree about which
-            // residues are meant. Only offered when the span actually holds some.
-            ...(__foldAa ? [go('Fold selected peptide (AlphaFold, ' + __foldAa + ' aa)\u2026', async () =>
-                exec('baja/manchester/menu/alphafold-track.js', graph, genegraph_panel_layout, t))] : []),
-            sub('ML ▸', mlItems),
-            sub('Data ▸', dataItems),
-            sub('Sequence ▸', seqItems),
-            go('Design ▸', async () => exec('baja/manchester/menu/track-design-menu.js', graph, t, genegraph_panel_layout)),
-            go('Off-targets...', async () => exec('baja/manchester/menu/run-off-targets.js', graph, genegraph_panel_layout)),
-            go('Export...', async () => exec('baja/manchester/menu/track-export-menu.js', graph, genegraph_panel_layout, t)),
-            go('Synthesis cost', async () => exec('baja/manchester/menu/synthesis-cost.js', graph, t, genegraph_panel_layout))
+            sub('Sequence \u25b8', seqItems),
+            // The design menu already REQUIRES a selection and designs against
+            // getSequenceRange(markstart, markend), so it is correct as-is for this menu.
+            // Off-targets and what synthesis costs are the two questions that follow a design,
+            // so they sit with it rather than as two more rows at the top level.
+            sub('Design \u25b8', [
+                { label: 'Design against ' + len.toLocaleString() + ' nt', header: true },
+                go('Design oligos\u2026', async () =>
+                    exec('baja/manchester/menu/track-design-menu.js', graph, t, genegraph_panel_layout)),
+                go('Off-targets\u2026', async () =>
+                    exec('baja/manchester/menu/run-off-targets.js', graph, genegraph_panel_layout)),
+                go('Synthesis cost', async () =>
+                    exec('baja/manchester/menu/synthesis-cost.js', graph, t, genegraph_panel_layout))
+            ]),
+            sub('Navigate \u25b8', navItems),
+            go('Export\u2026', async () =>
+                exec('baja/manchester/menu/track-export-menu.js', graph, genegraph_panel_layout, t)),
+            // Deselect stays at the TOP level -- it is the one action you reach for when the
+            // selection itself is what is in the way, so burying it in a submenu was wrong.
+            // Last rather than third: it is the end of the job, and the last row of a short
+            // menu is as easy to hit as the first.
+            go('Deselect sequence', async () => deselect())
         ];
 
         show(items);

@@ -5268,9 +5268,26 @@ return new Promise(async (resolve, reject) => {
       return selected;
     }
 
+    // REFUSE A FEATURE THERE IS NO HIGHLIGHTER FOR, out loud, rather than storing
+    // undefined under its name. Storing it meant the menu entry ran, the canvas repainted
+    // and nothing changed, with the track then claiming to be highlighting something it
+    // cannot draw -- a quiet nothing is the hardest result to tell from a bug. Returns
+    // whether anything is now highlighted so the caller can say which it was.
     highlightFeature(feature_type, feature) {
-      let hl = highlighters[feature_type + "." + feature];
-      this.highlight_features[feature_type + "." + feature] = hl;
+      let key = feature_type + "." + feature;
+      let hl = highlighters[key];
+      if (typeof hl !== "function") return false;
+      this.highlight_features[key] = hl;
+      return true;
+    }
+
+    // Which feature names this track can actually highlight. One list, read off the
+    // highlighters themselves, so a menu built from it cannot offer a row that does nothing.
+    highlightableFeatures(feature_type) {
+      const pre = (feature_type || "annotations") + ".";
+      return Object.keys(highlighters || {})
+        .filter((k) => k.indexOf(pre) === 0)
+        .map((k) => k.slice(pre.length));
     }
 
     clearHighlights() {

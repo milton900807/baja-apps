@@ -3877,9 +3877,27 @@ return new Promise(async (resolve, reject) => {
             return selected;
         }
 
+        // REFUSE A FEATURE THERE IS NO HIGHLIGHTER FOR, out loud, rather than storing
+        // undefined under its name. Storing it meant the menu entry ran, the canvas
+        // repainted and nothing changed, with the track then claiming to be highlighting
+        // something it cannot draw -- a quiet nothing is the hardest result to tell from a
+        // bug. Returns whether anything is now highlighted so the caller can say which.
         highlightFeature(feature_type, feature) {
-            let hl = highlighters[feature_type + '.' + feature]
-            this.highlight_features[feature_type + '.' + feature] = hl;
+            let key = feature_type + '.' + feature;
+            let hl = highlighters[key];
+            if (typeof hl !== 'function') return false;
+            this.highlight_features[key] = hl;
+            return true;
+        }
+
+        // Which feature names this track can actually highlight. One list, read off the
+        // highlighters themselves, so a menu built from it cannot offer a row that does
+        // nothing.
+        highlightableFeatures(feature_type) {
+            const pre = (feature_type || 'annotations') + '.';
+            return Object.keys(highlighters || {})
+                .filter((k) => k.indexOf(pre) === 0)
+                .map((k) => k.slice(pre.length));
         }
 
         clearHighlights() {
@@ -5512,7 +5530,13 @@ return new Promise(async (resolve, reject) => {
                             if (this.highlight_features && this.highlight_features['annotations.' + a.type] != null) {
                                 let hl = this.highlight_features['annotations.' + a.type];
                                 if (hl) {
-                                    hl(graph, this.grid.X(a.xi), (a.xf), (0));
+                                    // BOTH ENDS AND THE BASELINE GO THROUGH THE GRID. This
+                                    // used to pass a raw track coordinate as the right-hand
+                                    // edge and a raw 0 as the baseline while the left edge
+                                    // was converted, so every highlight on a flexi track was
+                                    // painted somewhere off the canvas and the feature looked
+                                    // as though it had not been found.
+                                    hl(graph, this.grid.X(a.xi), this.grid.X(a.xf), this.grid.Y(0));
                                 }
                             }
                         }

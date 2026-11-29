@@ -2051,6 +2051,23 @@ if [[ $DO_API -eq 1 ]]; then
   install_group "a text label that holds its text, and its menu where it is" \
     "flexigraph/shapes/Rect-text.js:A BOX THAT OVERFLOWS TELLS YOU WHICH ONE WAS CHOSEN" \
     "baja/manchester/menu/mouse-over-highlight.js:THE ITEMS, WHERE THE SHAPE IS"
+
+  # The selection menu, regrouped, and the polyadenylation signal made findable.
+  #
+  # All-or-none on purpose: the menu row calls the scan, the scan asks the track to
+  # highlight polyA, and the track asks the registry for a highlighter to draw it with.
+  # Installing the row without the highlighter gives a menu entry that finds signals and
+  # cannot show them; installing the registry without the flexi coordinate fix paints them
+  # off the edge of the canvas. Either way the feature looks broken rather than missing,
+  # which is the harder of the two to diagnose.
+  install_group "the selection menu in nine rows, and polyA signals found and painted" \
+    "baja/bio/polya/polya-signals.js:POLYADENYLATION SIGNALS IN A STRETCH OF SEQUENCE" \
+    "baja/bio/highlighter.js:THE POLYADENYLATION SIGNAL IS SIX BASES" \
+    "baja/bio/track.js:REFUSE A FEATURE THERE IS NO HIGHLIGHTER FOR" \
+    "baja/bio/track-flexi.js:BOTH ENDS AND THE BASELINE GO THROUGH THE GRID" \
+    "baja/manchester/menu/highlight-annotations-menu.js:TWO KINDS OF ROW" \
+    "baja/manchester/menu/selected-sequence-menu.js:NINE ROWS, NOT THIRTEEN" \
+    "baja/bio/mirna/mirna-sites.js:LOAD THE ANNOTATION CLASS"
 fi
 
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
