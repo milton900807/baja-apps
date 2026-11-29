@@ -2174,13 +2174,44 @@ return new Promise(async (resolve, reject) => {
                         // anyone was looking, which is the same mistake as the motif hit
                         // test and just as quiet.
                         const lx0 = this.tgraph.X((lk.x1 + lk.x2) / 2);
-                        const ly0 = this.tgraph.Y(lk.y == null ? 0.5 : lk.y);
                         const lx1 = oX((lk.ox1 + lk.ox2) / 2);
                         // Without a partner layer there is no 0..1 band to sit in the
                         // middle of, so the fallback anchors on the track's own baseline
                         // rather than reading a layer fraction against a track's scale,
                         // which is the mistake this whole block is about.
-                        const ly1 = og ? og.Y(lk.oy == null ? 0.5 : lk.oy) : oY(0);
+                        // EACH END LEAVES BY THE EDGE THAT FACES THE OTHER TRACK.
+                        //
+                        // Both ends used to sit at the MIDDLE of their band, so the curve
+                        // set off through the middle of the track it was leaving and crossed
+                        // the bars, the labels and the exons on its way out. The arrow was
+                        // drawn over the very thing it was about.
+                        //
+                        // The edge is chosen by measuring, not by assuming which way a band
+                        // runs: both edges are evaluated and the one nearer the other track
+                        // wins. A track's y can be flipped, and a layer's band is not
+                        // guaranteed to run the same way as the canvas, so anything that
+                        // decided this with a < on a world coordinate would be right half
+                        // the time and quietly upside down the rest.
+                        //
+                        // A caller that asks for a particular height still gets it: this
+                        // only decides what "no preference" means, and it used to mean the
+                        // middle.
+                        const nearY = (f) => this.tgraph.Y(f);
+                        const farY = og ? ((f) => og.Y(f)) : ((f) => oY(f));
+                        const facing = (at, toward) => {
+                            const lo = at(0), hi = at(1);
+                            if (!isFinite(lo) || !isFinite(hi)) return at(0.5);
+                            return (Math.abs(lo - toward) <= Math.abs(hi - toward)) ? lo : hi;
+                        };
+                        // Reference points at mid-band first, so each end picks its edge
+                        // against where the other one roughly is rather than against a value
+                        // that is itself still being decided.
+                        const refNear = nearY(0.5);
+                        const refFar = og ? farY(0.5) : oY(0);
+                        const ly0 = (lk.y == null) ? facing(nearY, refFar) : nearY(lk.y);
+                        const ly1 = (lk.oy == null)
+                            ? (og ? facing(farY, refNear) : oY(0))
+                            : (og ? farY(lk.oy) : oY(lk.oy));
                         if (!isFinite(lx0) || !isFinite(ly0) || !isFinite(lx1) || !isFinite(ly1)) continue;
 
                         ctx.save();

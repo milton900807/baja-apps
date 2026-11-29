@@ -201,10 +201,24 @@ const mkTrack = (name, xi, len, gridXi, gridW) => ({
     ok(drawn.curves.length >= 1, 'the arrow is drawn: ' + drawn.curves.length + ' curve(s)');
     ok(drawn.tris.length === 2, 'with a head at each end: ' + drawn.tris.length);
 
-    // Where it should be: the middle of each bar, on each LAYER's own grid -- that is what
-    // drew the bar, and it is the only grid already in canvas pixels.
-    const wantX0 = lq.tgraph.X(1200), wantY0 = lq.tgraph.Y(0.5);
-    const wantX1 = lt.tgraph.X(4200), wantY1 = lt.tgraph.Y(0.5);
+    // Where it should be: over the middle of each bar in x, on each LAYER's own grid --
+    // that is what drew the bar and the only grid already in canvas pixels -- and in y on
+    // the edge of each band that FACES the other track. Both ends used to sit mid-band, so
+    // the curve set off through the middle of the track it was leaving and crossed the bars
+    // and the exons on its way out.
+    //
+    // Worked out here the same way the renderer does, by measuring both edges rather than
+    // assuming which way a band runs: a flipped track or a band that does not run with the
+    // canvas would make a < on a raw coordinate right half the time and upside down the
+    // rest.
+    const facing = (grid, toward) => {
+        const lo = grid.Y(0), hi = grid.Y(1);
+        return (Math.abs(lo - toward) <= Math.abs(hi - toward)) ? lo : hi;
+    };
+    const wantX0 = lq.tgraph.X(1200), wantY0 = facing(lq.tgraph, lt.tgraph.Y(0.5));
+    const wantX1 = lt.tgraph.X(4200), wantY1 = facing(lt.tgraph, lq.tgraph.Y(0.5));
+    ok(wantY0 !== lq.tgraph.Y(0.5),
+       'and that edge is NOT the middle, which is the whole of this change');
     const c = drawn.curves[0] || { pts: [[NaN, NaN], [NaN, NaN]] };
     const near = (a, b) => Math.abs(a - b) < 1.5;
     ok(near(c.pts[0][0], wantX0) && near(c.pts[0][1], wantY0),

@@ -202,7 +202,11 @@ let ML = null;
     now.layA.links = revived;
     now.layA.__drawLinks(ctxS, Object.assign({}, graph, { __gene: gene, track: gene.track }));
     ok(ctxS.curves.length === 1, 'the revived link still draws an arrow');
-    ok(Math.abs(ctxS.curves[0].y - now.layB.tgraph.Y(0.5)) < 0.01,
+    const faceOf = (grid, toward) => {
+        const lo = grid.Y(0), hi = grid.Y(1);
+        return (Math.abs(lo - toward) <= Math.abs(hi - toward)) ? lo : hi;
+    };
+    ok(Math.abs(ctxS.curves[0].y - faceOf(now.layB.tgraph, now.layA.tgraph.Y(0.5))) < 0.01,
         'landing on the track as it is now, not where the file said it was: ' + ctxS.curves[0].y);
 
     // A partner that is no longer on the canvas is dropped, not drawn at a guess.
@@ -211,6 +215,61 @@ let ML = null;
         { __gene: { track: [{ name: 'A', track_layers: [now.layA] }] } }));
     ok(ctxGone.curves.length === 0,
         'and a partner that has left the canvas is dropped rather than drawn somewhere wrong');
+
+    // ---- THE ROOT LEAVES BY THE EDGE FACING THE PARTNER, NOT ACROSS THE EXON --------------
+    //
+    // Both ends used to sit at the MIDDLE of their band, so the curve set off through the
+    // middle of the track it was leaving and crossed the bars, the labels and the exons on
+    // its way out: the arrow drawn over the very thing it was about.
+    //
+    // Driven both ways round, because the fix is not "use the bottom": it is "use the edge
+    // nearer the other track", and a rule that only works when the partner is below is a
+    // rule that is upside down half the time.
+    const edges = (lay) => [lay.tgraph.Y(0), lay.tgraph.Y(1)];
+    const run = async (yA, yB) => {
+        const E = build(yA, yB);
+        const c = mkCtx();
+        E.layA.links = [{
+            x1: 100, x2: 200, track: E.trackB, toLayer: E.layB,
+            ox1: 900, ox2: 1000, color: 'red', width: 2, head: 6
+        }];
+        E.layA.__drawLinks(c, graph);
+        return { E: E, start: c.moves[c.moves.length - 1], end: c.curves[0] };
+    };
+
+    // Partner BELOW on screen.
+    let R = await run(6, 2);
+    let [a0, a1] = edges(R.E.layA);
+    let far = R.E.layB.tgraph.Y(0.5);
+    ok(R.start && Math.abs(R.start.y - (Math.abs(a0 - far) <= Math.abs(a1 - far) ? a0 : a1)) < 0.01,
+        'with the partner below, the root is on the edge nearer it');
+    ok(Math.abs(R.start.y - R.E.layA.tgraph.Y(0.5)) > 0.01,
+        'and not in the middle of the band, which is what crossed the exon');
+
+    // Partner ABOVE on screen: the root has to move to the other edge.
+    const below = R.start.y;
+    R = await run(6, 14);
+    [a0, a1] = edges(R.E.layA);
+    far = R.E.layB.tgraph.Y(0.5);
+    ok(R.start && Math.abs(R.start.y - (Math.abs(a0 - far) <= Math.abs(a1 - far) ? a0 : a1)) < 0.01,
+        'with the partner above, it is on the other edge');
+    ok(Math.abs(R.start.y - below) > 0.01,
+        'so the root really does swap ends rather than always using one of them');
+
+    // The far end does the same, facing back.
+    ok(R.end && Math.abs(R.end.y - R.E.layB.tgraph.Y(0.5)) > 0.01,
+        'and the far end lands on an edge too, not in the middle of the partner');
+
+    // AN EXPLICIT HEIGHT IS STILL HONOURED. This only decides what "no preference" means.
+    const P = build(2, 6);
+    const cp = mkCtx();
+    P.layA.links = [{
+        x1: 100, x2: 200, y: 0.5, oy: 0.5, track: P.trackB, toLayer: P.layB,
+        ox1: 900, ox2: 1000, color: 'red', width: 2, head: 6
+    }];
+    P.layA.__drawLinks(cp, graph);
+    ok(Math.abs(cp.moves[cp.moves.length - 1].y - P.layA.tgraph.Y(0.5)) < 0.01,
+        'a caller that asks for a height still gets exactly that height');
 
     console.log(fails ? ('\n' + fails + ' FAILED') : '\nall passed');
     process.exit(fails ? 1 : 0);

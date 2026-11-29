@@ -99,8 +99,13 @@ function () {
             fromLayer.links = list.map((b, i) => {
                 const n = (b.n != null) ? (b.n - 1) : i;
                 const lk = {
-                    x1: b.x1, x2: b.x2, y: (opt.y == null ? 0.5 : opt.y),
-                    ox1: b.ox1, ox2: b.ox2, oy: (opt.oy == null ? 0.5 : opt.oy),
+                    // NO HEIGHT UNLESS ONE IS ASKED FOR. Left as null, the renderer puts
+                    // each end on the edge of its band that FACES the other track, so the
+                    // curve leaves outward instead of setting off through the middle of the
+                    // track and crossing the very exon it is about. Pinning 0.5 here was
+                    // what put the root in the middle.
+                    x1: b.x1, x2: b.x2, y: (opt.y == null ? null : opt.y),
+                    ox1: b.ox1, ox2: b.ox2, oy: (opt.oy == null ? null : opt.oy),
                     // THE LAYER AT THE FAR END, not just the track it sits on. The arrow has
                     // to be drawn in one coordinate space, and a layer's grid is in canvas
                     // pixels while a track's is in world units; given only the track, the

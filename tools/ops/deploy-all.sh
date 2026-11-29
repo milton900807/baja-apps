@@ -2163,6 +2163,11 @@ if [[ $DO_API -eq 1 ]]; then
     "baja/bio/match-layer.js:NAMES ARE WHAT SURVIVE; THE OBJECTS ARE NOT SAVED" \
     "baja/bio/track-layer.js:THE PARTNER IS LOOKED UP ON THE CANVAS, NOT TAKEN ON TRUST"
 
+  # The arrow leaves by the edge facing the other track, instead of through the exon.
+  install_group "match arrows leave the track by the edge that faces their partner" \
+    "baja/bio/track-layer.js:EACH END LEAVES BY THE EDGE THAT FACES THE OTHER TRACK" \
+    "baja/bio/match-layer.js:NO HEIGHT UNLESS ONE IS ASKED FOR"
+
   # "left justify all": an operation the editor did not have.
   #
   # All-or-none: the capability is what a prompt finds and the module is what it runs.
