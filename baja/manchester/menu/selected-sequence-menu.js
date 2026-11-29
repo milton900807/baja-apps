@@ -28,11 +28,42 @@ function (graph, selectedTrack, genegraph_panel_layout) {
         const dna = (x) => ('' + (x || '')).toUpperCase().replace(/U/g, 'T').replace(/[^ACGTN]/g, '');
         const seqOf = () => { try { return dna(t.getSequenceRange(t.markstart, t.markend)); } catch (e) { return ''; } };
         const revComp = (x) => x.split('').reverse().map((b) => ({ A: 'T', T: 'A', G: 'C', C: 'G' }[b] || 'N')).join('');
-        const copy = async (txt, what) => {
-            try {
-                if (navigator.clipboard) await navigator.clipboard.writeText(txt);
-                say(' Copied ' + what + ' (' + txt.length + ' nt). ');
-            } catch (e) { say(' Could not copy: ' + e + ' '); }
+        // ONE COPY, THROUGH ONE DEFINITION, AND IT KNOWS WHETHER IT WORKED. This used to be
+        // `if (navigator.clipboard) await navigator.clipboard.writeText(txt)` followed by
+        // saying "Copied": with no clipboard object it reported a copy having copied
+        // nothing, and a rejected write -- an insecure origin, a document without focus, a
+        // declined permission -- came out as a raw exception. A failed copy is the least
+        // visible failure there is, because nothing on screen changes either way and you
+        // find out at the paste, somewhere else. copy-text.js tries the real API, falls
+        // back to the old one, and says which.
+        //
+        // The unit travels with the text. "Copied peptide (35 nt)" is wrong in the one way
+        // that matters here, since nt and aa differ by a factor of three and the number is
+        // the thing being checked against before pasting.
+        const copy = async (txt, what, unit) => {
+            const s = '' + (txt || '');
+            const r = await exec('baja/lib/copy-text.js', s, what);
+            if (r && r.ok) {
+                say(' Copied ' + what + ' (' + s.length.toLocaleString() + ' '
+                    + (unit || 'nt') + '). ');
+            } else {
+                say(' Could not copy ' + what + ': '
+                    + ((r && r.why) || 'the browser refused it') + '. ');
+            }
+        };
+
+        // FASTA, because a bare block of letters pasted into anything else has lost which
+        // gene, which coordinates and which strand it came from -- and a sequence whose
+        // provenance is in somebody's memory is a sequence that gets used in the wrong
+        // place. The header carries all three, and the body is wrapped at 60, which is what
+        // every tool that reads FASTA expects.
+        const minus = (t.strand === -1 || t.strand === '-' || t.strand === '-1');
+        const fasta = (kind, body, unit) => {
+            const b = '' + (body || '');
+            return '>' + (t.name || 'track')
+                + ' ' + (t.chr ? (t.chr + ':') : '') + start + '-' + end
+                + ' (' + (minus ? '-' : '+') + ') ' + kind + ' ' + b.length + ' ' + unit
+                + '\n' + (b.match(/.{1,60}/g) || []).join('\n') + '\n';
         };
 
         // HOW MANY RESIDUES THE SELECTION HOLDS, or 0 if it holds none. Worked out here so the
@@ -55,14 +86,15 @@ function (graph, selectedTrack, genegraph_panel_layout) {
         // host answered, which was fine while folding was the only thing that wanted it --
         // and then BLAST wanted it too, and a BLAST that needs no fold host would have gone
         // missing whenever that host was down.
-        const __selAa = (() => {
+        const __selPep = (() => {
             try {
-                if (!(t.orf && t.orf.cdsi && t.orf.cdsi.length)) return 0;
+                if (!(t.orf && t.orf.cdsi && t.orf.cdsi.length)) return '';
                 const r = (typeof t.selectedRange === 'function') ? t.selectedRange() : null;
-                if (!r) return 0;
-                return ('' + (t.getPeptideFromORF(r.start, r.end) || '')).trim().length;
-            } catch (e) { return 0; }
+                if (!r) return '';
+                return ('' + (t.getPeptideFromORF(r.start, r.end) || '')).trim();
+            } catch (e) { return ''; }
         })();
+        const __selAa = __selPep.length;
         const __foldAa = __afUp ? __selAa : 0;
 
         // Every leaf closes the side menu first, then runs, and reports its own failure rather
@@ -443,8 +475,30 @@ function (graph, selectedTrack, genegraph_panel_layout) {
             ...(__selAa >= 11 ? [go('BLAST this peptide against UniProt (' + __selAa + ' aa)\u2026',
                 async () => exec('baja/bio/protein/blast-uniprot.js', graph, t,
                     { range: range, ask: true }))] : []),
-            go('Copy sequence', async () => copy(seqOf(), 'selection')),
-            go('Copy reverse complement', async () => copy(revComp(seqOf()), 'reverse complement')),
+            // COPY, AS A DRAWER. Two rows became five -- the protein, and FASTA for both --
+            // and five rows of copying at this level would bury Details and Find motif
+            // under them. They are all the same verb, so they go behind it.
+            //
+            // THE PROTEIN IS READ OFF THE ORF, not translated from the selected bases. A
+            // selection is a span of NUCLEOTIDES and whatever three-frame translation falls
+            // out of it is not the protein the track draws; getPeptideFromORF walks
+            // orf.cdsi, so the residues copied are the residues on screen. A selection that
+            // carries no coding bases gets no peptide row at all, because an entry whose
+            // only answer is "that is outside the ORF" is worse than not being there.
+            sub('Copy \u25b8', [
+                { label: 'Copy from ' + start + '\u2013' + end, header: true },
+                go('Sequence  \u00b7  ' + len.toLocaleString() + ' nt',
+                    async () => copy(seqOf(), 'selection', 'nt')),
+                go('Reverse complement  \u00b7  ' + len.toLocaleString() + ' nt',
+                    async () => copy(revComp(seqOf()), 'reverse complement', 'nt')),
+                ...(__selAa ? [go('Peptide  \u00b7  ' + __selAa.toLocaleString() + ' aa',
+                    async () => copy(__selPep, 'peptide', 'aa'))] : []),
+                { label: 'With a FASTA header', header: true },
+                go('Sequence as FASTA',
+                    async () => copy(fasta('nt', seqOf(), 'nt'), 'selection as FASTA', 'characters')),
+                ...(__selAa ? [go('Peptide as FASTA',
+                    async () => copy(fasta('protein', __selPep, 'aa'), 'peptide as FASTA', 'characters'))] : [])
+            ]),
             go('Composition (GC%)', async () => {
                 const q = seqOf();
                 if (!q.length) { say(' No sequence in the selection. '); return; }

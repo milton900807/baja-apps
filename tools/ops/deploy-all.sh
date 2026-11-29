@@ -2121,6 +2121,16 @@ if [[ $DO_API -eq 1 ]]; then
   # served-check and the annotation would go on drawing as a line of text.
   install_group "a premature stop is drawn like a stop codon, in amber" \
     "flexigraph/gene-draw.js:A PREMATURE STOP IS THE SAME KIND OF THING"
+
+  # Copy the selection as nucleotides, as the protein, or as FASTA.
+  #
+  # Both files or neither: the menu now routes every copy through copy-text.js, so without
+  # it each row throws on a module that is not there. copy-text.js shipped with the residue
+  # menu, but a server that took that deploy and not this one would still have the old
+  # selection menu, so it is listed again here with its own marker.
+  install_group "copy nucleotides, protein or fasta out of a selection" \
+    "baja/lib/copy-text.js:PUT TEXT ON THE CLIPBOARD, AND SAY WHETHER IT WENT" \
+    "baja/manchester/menu/selected-sequence-menu.js:COPY, AS A DRAWER"
 fi
 
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
