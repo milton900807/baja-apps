@@ -52,7 +52,7 @@ const mkTrack = () => ({
     tgraph: { xmin: 0, xmax: 5000, X: (x) => x, Y: (y) => y },
     orf: { sequence: 'MAAA', cdsi: [{ index: 1000 }, { index: 1003 }] },
     getSequenceRange(a, b) { return this.sequence.slice(a, b); },
-    getPeptideFromORF() { return 'MAAAK'; },
+    getPeptideFromORF() { return 'MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQ'; },
     selectedRange() { return { start: this.markstart, end: this.markend }; },
     highlight_features: {}, highlightFeature() { return true; },
     highlightableFeatures() { return ['Exon', 'Intron', 'snp', 'mutation-annotation', 'rna-binding', 'polyA']; },

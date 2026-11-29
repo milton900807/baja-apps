@@ -50,7 +50,12 @@ function (graph, selectedTrack, genegraph_panel_layout) {
             const __af = await exec('baja/manchester/menu/alphafold-available.js', graph, { waitMs: 1200 });
             __afUp = !!(__af && __af.up === true);
         } catch (e) { __afUp = false; }
-        const __foldAa = !__afUp ? 0 : (() => {
+        // HOW MANY RESIDUES THE SELECTION HOLDS is a fact about the track, and separate from
+        // whether any particular service is up. It used to be worked out only when the fold
+        // host answered, which was fine while folding was the only thing that wanted it --
+        // and then BLAST wanted it too, and a BLAST that needs no fold host would have gone
+        // missing whenever that host was down.
+        const __selAa = (() => {
             try {
                 if (!(t.orf && t.orf.cdsi && t.orf.cdsi.length)) return 0;
                 const r = (typeof t.selectedRange === 'function') ? t.selectedRange() : null;
@@ -58,6 +63,7 @@ function (graph, selectedTrack, genegraph_panel_layout) {
                 return ('' + (t.getPeptideFromORF(r.start, r.end) || '')).trim().length;
             } catch (e) { return 0; }
         })();
+        const __foldAa = __afUp ? __selAa : 0;
 
         // Every leaf closes the side menu first, then runs, and reports its own failure rather
         // than throwing out of the menu handler and leaving the canvas half-configured.
@@ -424,6 +430,19 @@ function (graph, selectedTrack, genegraph_panel_layout) {
             go('Compare across a track, both strands...',
                 async () => compareAcross(null, { bothStrands: true })),
             go('Mutate from sequence...', async () => exec('baja/manchester/menu/mutation-from-track-sequence.js', graph, genegraph_panel_layout, true)),
+            // WHAT IS THIS, AND WHAT ELSE LOOKS LIKE IT. The question that used to mean
+            // copying the peptide out, finding the UniProt site and pasting it in. The
+            // search runs at EMBL-EBI, which is where the UniProt site's own BLAST button
+            // sends it, against the same databases -- so this and the website are the same
+            // search, with the query taken off the track instead of the clipboard.
+            //
+            // The RANGE goes with it, and the peptide for that range is read off the ORF
+            // rather than translated from the selected bases: getPeptideFromORF filters the
+            // same codon records the canvas draws from, so what is searched with is what is
+            // on screen.
+            ...(__selAa >= 11 ? [go('BLAST this peptide against UniProt (' + __selAa + ' aa)\u2026',
+                async () => exec('baja/bio/protein/blast-uniprot.js', graph, t,
+                    { range: range, ask: true }))] : []),
             go('Copy sequence', async () => copy(seqOf(), 'selection')),
             go('Copy reverse complement', async () => copy(revComp(seqOf()), 'reverse complement')),
             go('Composition (GC%)', async () => {

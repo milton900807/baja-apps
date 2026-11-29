@@ -2193,6 +2193,23 @@ function (graph, genegraph_panel_layout) {
                                             + (track.name || 'track') + ' peptide. ' + (p.note || ''));
                                     }
                                 },
+                                // AND THE QUESTION THAT USUALLY FOLLOWS THE COPY. Copying the
+                                // peptide is rarely the end of it: it gets pasted into UniProt
+                                // to find out what the protein is and what else looks like it.
+                                // That search runs at EMBL-EBI, which is where the UniProt
+                                // site's own BLAST button sends it, so this is the same search
+                                // without the round trip through the clipboard.
+                                ...(__pepLen >= 11 ? [{
+                                    label: 'BLAST against UniProt\u2026',
+                                    click: async () => {
+                                        try {
+                                            await exec('baja/bio/protein/blast-uniprot.js', graph, track, { ask: true });
+                                        } catch (e) {
+                                            try { (graph.setResultMessage || graph.setMessage).call(graph,
+                                                ' The BLAST could not be started: ' + (e && e.message ? e.message : e) + ' '); } catch (e2) { }
+                                        }
+                                    }
+                                }] : []),
                                 ...(mergedMenu.items.length ? [{ type: 'separator' }] : []),
                                 ...mergedMenu.items
                             ];
@@ -5818,6 +5835,41 @@ function (graph, genegraph_panel_layout) {
                     }
                 } catch (e) { }
 
+                // BLAST THE PROTEIN AGAINST UNIPROT, which is the question that used to mean
+                // copying the peptide out, finding the UniProt site and pasting it in. Same
+                // search: it runs at EMBL-EBI, which is what the UniProt BLAST button submits
+                // to, against the same databases. Offered only when the track HAS a protein,
+                // for the same reason Fold is: a row whose only answer is "there is no ORF" is
+                // a worse answer than no row.
+                try {
+                    const __blastPep = (() => {
+                        try {
+                            const t = selectedTrack;
+                            if (!(t && t.orf && t.orf.cdsi && t.orf.cdsi.length)) return 0;
+                            const r = (typeof t.selectedRange === 'function') ? t.selectedRange() : null;
+                            const p = r ? ('' + (t.getPeptideFromORF(r.start, r.end) || '')).trim()
+                                : ('' + (t.getProteinSequence() || '')).trim();
+                            return p.length;
+                        } catch (e) { return 0; }
+                    })();
+                    if (__blastPep >= 11) {
+                        track_list.push({
+                            label: 'BLAST against UniProt (' + __blastPep + ' aa)\u2026',
+                            __sortAs: 'BLAST against UniProt',
+                            move: () => { },
+                            click: async () => {
+                                try { graph.showSideMenu(null); } catch (e) { }
+                                const st = selectedTrack;
+                                try {
+                                    await exec('baja/bio/protein/blast-uniprot.js', graph, st, { ask: true });
+                                } catch (e) {
+                                    try { graph.setMessage(' The BLAST could not be started: ' + (e && e.message ? e.message : e) + ' '); } catch (e2) { }
+                                }
+                            }
+                        });
+                    }
+                } catch (e) { }
+
                 // CONVERT TO PROTEIN: the coding sequence on its own, spliced from the CDS
                 // segments, with the amino-acid row over it. Offered when the track HAS a
                 // coding sequence and is not already just that -- and "already just that" is
@@ -5982,7 +6034,7 @@ function (graph, genegraph_panel_layout) {
                 // first. (Leaf actions like Move track / Properties / Delete are left unmarked.)
                 const __trackSubmenus = { 'Layers': 1, 'Data Layers': 1, 'Sequence': 1, 'Go to...': 1, 'Go to': 1, 'Machine Learning Models': 1 };
                 for (const it of track_list) { try { const l = ('' + (it && it.label || '')).trim(); if (__trackSubmenus[l] && !/[▸►]/.test(l)) it.label = l.replace(/\.\.\.$/, '') + ' ▸'; } catch (e) { } }
-                const __trackItemLabels = ['Change track name', 'Track display ▸', 'Move track', 'Modify\u2026', 'Machine Learning Models \u25b8', 'Protein domains (CDD) \u25b8', 'Fold protein', 'Convert to mRNA', 'Convert to protein', 'Copy to new track', 'Edit track',
+                const __trackItemLabels = ['Change track name', 'Track display ▸', 'Move track', 'Modify\u2026', 'Machine Learning Models \u25b8', 'Protein domains (CDD) \u25b8', 'Fold protein', 'BLAST against UniProt', 'Convert to mRNA', 'Convert to protein', 'Copy to new track', 'Edit track',
                     'Layers ▸', 'Data Layers ▸', 'Compounds ▸', 'Variants ▸', 'Sequence ▸', 'Go to ▸', 'Synthesis cost',
                     'Highlight sequence motif', 'Protein', 'Properties', 'Delete track'];
                 // An item whose LABEL is computed -- "Fold protein (AlphaFold, 110 aa)..." --
@@ -6042,7 +6094,8 @@ function (graph, genegraph_panel_layout) {
                         ['Convert', ['Convert to mRNA', 'Convert to protein']],
                         ['Analysis', ['Machine Learning Models \u25b8',
                             'Protein domains (CDD) \u25b8', 'Linear motifs (ELM) \u25b8',
-                            'Fold protein', 'Protein', 'Synthesis cost']],
+                            'Fold protein', 'BLAST against UniProt', 'Protein',
+                            'Synthesis cost']],
                         ['Drawing', ['Draw', 'Chemistry', 'Design \u25b8']]
                     ];
                     const __taken = new Set();

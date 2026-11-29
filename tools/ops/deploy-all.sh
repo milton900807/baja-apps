@@ -2088,6 +2088,21 @@ if [[ $DO_API -eq 1 ]]; then
     "baja/manchester/menu/popup-menu.js:MODAL: THE MIDDLE OF THE SCREEN, OVER A BACKDROP" \
     "flexigraph/gene.js:CENTRED AND MODAL, AT EVERY LEVEL" \
     "baja/manchester/menu/mouse-over-highlight.js:CENTRED, WHICHEVER WAY IT WAS OPENED"
+
+  # BLAST a peptide against UniProt from inside the editor.
+  #
+  # All-or-none, and the python is the reason: the client polls an endpoint that has to
+  # exist. Install the menu rows without it and every BLAST ends in a 404 a second after it
+  # is started; install the endpoint without the view and the hits arrive with nowhere to
+  # be drawn. The markers are specific to THIS change on the two menu files, which are in
+  # earlier groups too -- a marker those groups share would let a cached copy from before
+  # the BLAST rows pass the served-check.
+  install_group "blast a peptide against uniprot without leaving the editor" \
+    "py/bio/protein/blast-uniprot.py:BLAST A PEPTIDE AGAINST UNIPROT, through EMBL-EBI" \
+    "baja/bio/protein/blast-uniprot.js:BLAST THIS PEPTIDE AGAINST UNIPROT, WITHOUT LEAVING THE EDITOR" \
+    "baja/bio/protein/blast-view.js:THE HITS FROM A UNIPROT BLAST, AS A TABLE YOU CAN READ" \
+    "baja/manchester/menu/mouse-over-highlight.js:BLAST THE PROTEIN AGAINST UNIPROT" \
+    "baja/manchester/menu/selected-sequence-menu.js:WHAT IS THIS, AND WHAT ELSE LOOKS LIKE IT"
 fi
 
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
