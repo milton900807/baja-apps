@@ -11510,7 +11510,13 @@ pattern, GGGG | Required`
                 // A sequence range is derived from markstart/markend rather than held in
                 // __lassoSelection, so it can be the clicked row even when nothing was lassoed.
                 if (!sel.length && !(rootEntry && rootEntry.kind === 'sequence')) return;
-                const close = () => { try { this.showSideMenu(null); } catch (e) { } };
+                const close = () => {
+                    try { this.showSideMenu(null); } catch (e) { }
+                    // The selection menu is a centred modal now, so dismissing it means
+                    // taking that down too. Without this a leaf that performed an action
+                    // left the panel and its backdrop sitting over the result.
+                    try { if (window.__bajaPopupMenu && window.__bajaPopupMenu.destroy) window.__bajaPopupMenu.destroy(); } catch (e) { }
+                };
                 // Closing this menu to OPEN ANOTHER ONE is not the same as dismissing it: the
                 // new menu is still derived from the selection, so the box should stay blurred
                 // behind it. close() clears the chain (showSideMenu(null) does), so a handoff
@@ -11534,15 +11540,51 @@ pattern, GGGG | Required`
                 // generic word. Callers with nothing more specific to say leave it off.
                 const show = (list, label) => {
                     const __lbl = label || 'My selection...';
-                    // No renderer choice here any more: showSideMenu makes it, once, for every
-                    // level including the ones other scripts open.
                     // Mark the list so the selection card can blur itself while this is open,
                     // and open the CHAIN so submenus that hand off to another script stay
                     // marked too (see showSideMenu).
-                    // try { if (Array.isArray(list)) list.__fromSelection = true; } catch (e) { }
                     try { this.__selMenuChain = true; } catch (e) { }
-                    const a = anchor();
-                    if (a) this.showSideMenu(list, a, __lbl); else this.showSideMenu(list, null, __lbl);
+                    const __side = () => {
+                        const a = anchor();
+                        if (a) this.showSideMenu(list, a, __lbl); else this.showSideMenu(list, null, __lbl);
+                    };
+                    // ---- CENTRED AND MODAL, AT EVERY LEVEL ------------------------------
+                    //
+                    // This is the one funnel the whole selection tree goes through, so the
+                    // renderer is chosen once, here, and a submenu cannot come out in a
+                    // different shape from its parent.
+                    //
+                    // It used to be showSideMenu, which anchors to the selection card and
+                    // COLLAPSES TO A CHIP in the top-left corner. For a menu about a whole
+                    // track that is wrong twice over: the options appear in the corner
+                    // rather than anywhere near the thing they act on, and they are one more
+                    // press away behind a pill that gives no sign of what is inside it. It
+                    // also landed on top of the layers panel, which lives in that corner.
+                    //
+                    // A centred modal has neither problem and one real cost: it covers the
+                    // middle of the canvas while it is open. That is the right trade for a
+                    // menu you read rather than aim at, and it goes on Escape, on the
+                    // backdrop, and on choosing something.
+                    try {
+                        const __items = (Array.isArray(list) ? list : ((list && list.items) || []))
+                            .filter(Boolean);
+                        if (__items.length) {
+                            // A RESOLVED CALL HAS SHOWN A MENU, whatever it returns: on a
+                            // phone popup-menu.js hands straight to the full-screen list and
+                            // returns null, so treating null as "did not open" would show
+                            // that list AND the side menu. Only a throw falls back.
+                            Promise.resolve(exec('baja/manchester/menu/popup-menu.js', this, __items, 0, 0, {
+                                modal: true,
+                                title: ('' + __lbl).replace(/\s*[\u25b8\u25ba>]\s*$/, ''),
+                                onClose: () => {
+                                    try { this.__selMenuChain = false; } catch (e) { }
+                                    try { if (this.wake) this.wake(); } catch (e) { }
+                                }
+                            })).catch(() => { try { __side(); } catch (e) { } });
+                            return;
+                        }
+                    } catch (e) { }
+                    __side();
                 };
 
                 const kindLabels = { track: 'Tracks', ann: 'Annotations', snp: 'SNPs / Indels', oligo: 'Oligos', amplicon: 'Primer-probes', layer: 'Layer items' };

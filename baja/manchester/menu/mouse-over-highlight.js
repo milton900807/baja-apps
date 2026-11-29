@@ -6012,6 +6012,28 @@ function (graph, genegraph_panel_layout) {
                 //
                 // A group that would hold fewer than two items is not made: a submenu with
                 // one row in it is a worse version of the row.
+                // THE TRACK MENU IS A MODAL, AND SO ARE ITS DRAWERS. A group opened with
+                // showSideMenuDelayed came back as a side menu, which collapses to a chip in
+                // the top-left corner -- so pressing Analysis on a centred menu moved the
+                // options for the track into the corner and put a pill between you and them.
+                // One opener for the whole tree, with a Back that returns to the level above
+                // rather than leaving it as the only way out.
+                const __top = { items: null, title: (selectedTrack && selectedTrack.name) || 'Track' };
+                const __trackModal = (items, title, parent) => {
+                    const list = (parent && parent.items)
+                        ? [{ label: '\u2039 Back', move: () => { }, click: () => __trackModal(parent.items, parent.title, null) }]
+                            .concat(items)
+                        : items;
+                    try {
+                        Promise.resolve(exec('baja/manchester/menu/popup-menu.js', graph, list, 0, 0,
+                            { modal: true, title: title }))
+                            .catch(() => { try { showSideMenuDelayed(items, null, null, title); } catch (e) { } });
+                        return true;
+                    } catch (e) {
+                        try { showSideMenuDelayed(items, null, null, title); } catch (e2) { }
+                        return false;
+                    }
+                };
                 try {
                     const __groups = [
                         ['Edit track', ['Change track name', 'Move track', 'Modify\u2026',
@@ -6034,7 +6056,7 @@ function (graph, genegraph_panel_layout) {
                         __made.push({
                             label: __title + ' \u25b8',
                             __group: __title,
-                            click: () => showSideMenuDelayed(__in, null, null, __title)
+                            click: () => __trackModal(__in, __title, __top)
                         });
                     }
                     if (__made.length) {
@@ -6068,23 +6090,34 @@ function (graph, genegraph_panel_layout) {
                 // find the track, open it), and the label bar is exactly where someone
                 // reaches for a window's menu. A press anywhere else on the track is
                 // unchanged: it still goes to the selection box.
+                const __items = Array.isArray(__trackMenu) ? __trackMenu : (__trackMenu.items || []);
+                try { __top.items = __items; } catch (e) { }
+                // THE TRACK IS STILL REGISTERED IN THE SELECTION BOX. That is selection
+                // bookkeeping -- it is what puts the track in the list beside the
+                // annotations and the variants -- and it is separate from where its menu
+                // appears. It keeps the menu too, so opening the track from the box later
+                // reaches the same items.
+                try { if (graph.addTrackToSelection) graph.addTrackToSelection(selectedTrack, __trackMenu); } catch (e) { }
                 const __at = tabMenuAt;
                 tabMenuAt = null;
-                if (__at) {
-                    // A RESOLVED CALL HAS SHOWN A MENU, whatever it returns: on a phone
-                    // popup-menu.js hands straight to the full-screen list and returns null,
-                    // so treating null as "did not open" would show that list AND drop the
-                    // track in the selection box. Only a throw falls through.
-                    try {
-                        const __items = Array.isArray(__trackMenu) ? __trackMenu : (__trackMenu.items || []);
-                        await exec('baja/manchester/menu/popup-menu.js', graph, __items,
-                            __at.x, __at.y, { title: (selectedTrack && selectedTrack.name) || 'Track' });
-                        return;
-                    } catch (e) { console.warn('[track tab menu]', e); }
-                }
-                if (graph.addTrackToSelection) graph.addTrackToSelection(selectedTrack, __trackMenu);
+                // CENTRED, WHICHEVER WAY IT WAS OPENED. The name tab sits at the top-left of
+                // the track, so a menu placed at the press landed in the corner on top of
+                // the layers panel; the route through the selection box collapsed it to a
+                // chip in that same corner. A menu about a whole track is not about a point
+                // on the canvas, so it is not placed at one.
+                //
+                // A RESOLVED CALL HAS SHOWN A MENU, whatever it returns: on a phone
+                // popup-menu.js hands straight to the full-screen list and returns null, so
+                // treating null as "did not open" would show that list as well. Only a throw
+                // falls through.
+                try {
+                    await exec('baja/manchester/menu/popup-menu.js', graph, __items, 0, 0,
+                        { modal: true, title: __top.title });
+                    return;
+                } catch (e) { console.warn('[track menu]', e); }
+                if (!__at && graph.addTrackToSelection) return;
                 // Same value as __menuTitle above, so the panel label and the chip agree.
-                else graph.showSideMenu(__trackMenu, null, (selectedTrack && selectedTrack.name) || 'Track');
+                graph.showSideMenu(__trackMenu, null, __top.title);
             }
 
         };

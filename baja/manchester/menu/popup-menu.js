@@ -42,12 +42,36 @@ function (graph, items, screenX, screenY, opts) {
         const labelOf = (it) => ('' + ((it && (it.label || it.name)) || '')).trim();
         const isSub = (it) => /[▸►>]\s*$/.test(labelOf(it));
 
+        // ---- MODAL: THE MIDDLE OF THE SCREEN, OVER A BACKDROP ---------------------------
+        //
+        // A menu about a whole TRACK is not about a point on the canvas, and opening it at
+        // the press put it wherever the press happened to be -- for the track's name tab,
+        // the top-left corner, on top of the layers panel. Worse, the route through the
+        // selection box collapsed it to a chip there, so the options for the track were two
+        // presses away and in the corner either way.
+        //
+        // In modal mode it goes in the middle, over a backdrop that swallows the press, and
+        // it is marked aria-modal so the canvas press handler stands down (see
+        // layer-row-press.js, which already tests for exactly that). It does not collapse
+        // into anything: it is open or it is gone.
+        const modal = !!(o.modal || o.center);
+        let back = null;
+        if (modal) {
+            back = document.createElement('div');
+            back.id = 'baja-popup-backdrop';
+            back.style.cssText = 'position:fixed;inset:0;z-index:2147483598;'
+                + 'background:rgba(2,12,24,0.46);backdrop-filter:blur(1.5px);';
+            document.body.appendChild(back);
+        }
+
         const el = document.createElement('div');
         el.id = 'baja-popup-menu';
+        if (modal) { el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); }
         el.style.cssText = 'position:fixed;z-index:2147483600;min-width:' + (o.minWidth || 232) + 'px;'
-            + 'max-width:' + (o.maxWidth || 360) + 'px;background:' + C.bg + ';color:' + C.ink + ';'
+            + 'max-width:' + (o.maxWidth || (modal ? 420 : 360)) + 'px;background:' + C.bg + ';color:' + C.ink + ';'
             + 'border:1px solid ' + C.line + ';border-radius:12px;padding:6px;'
-            + 'box-shadow:0 18px 44px rgba(0,0,0,0.55);font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;';
+            + 'box-shadow:0 18px 44px rgba(0,0,0,0.55);font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;'
+            + (modal ? 'max-height:78vh;overflow-y:auto;overscroll-behavior:contain;' : '');
 
         let html = '';
         if (o.title) {
@@ -105,19 +129,31 @@ function (graph, items, screenX, screenY, opts) {
         // the plate canvas is reached a different way from the editor's, and without this the
         // lookup below falls through to the window and the menu is placed as though the canvas
         // began at the top left of the page.
-        let cv = (o.canvas && o.canvas.getBoundingClientRect) ? o.canvas : null;
-        if (!cv) { try { const fg = graph.graph || graph; cv = fg.canvas.canvas.nativeElement; } catch (e) { cv = null; } }
-        if (!cv) { try { cv = graph.canvas.getCTX().canvas; } catch (e) { cv = null; } }
-        if (!cv) { try { cv = (graph.graph || graph).canvas.getCTX().canvas; } catch (e) { cv = null; } }
-        const r = cv ? cv.getBoundingClientRect() : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
-        const kx = (cv && cv.width) ? r.width / cv.width : 1, ky = (cv && cv.height) ? r.height / cv.height : 1;
-        const w = el.offsetWidth, h = el.offsetHeight;
-        const px = r.left + (+screenX || 0) * kx, py = r.top + (+screenY || 0) * ky;
-        let x = px + 8, y = py + 8;
-        if (x + w > window.innerWidth - 8) x = Math.max(8, px - w - 8);
-        if (y + h > window.innerHeight - 8) y = Math.max(8, window.innerHeight - h - 8);
-        el.style.left = Math.max(8, x) + 'px';
-        el.style.top = Math.max(8, y) + 'px';
+        // Centred, and it stays centred when the window is resized, which is why this is a
+        // transform rather than arithmetic on the measured size.
+        if (modal) {
+            el.style.left = '50%';
+            el.style.top = '50%';
+            el.style.transform = 'translate(-50%, -50%)';
+            try { const b0 = el.querySelector('button:not([disabled])'); if (b0) b0.focus({ preventScroll: true }); } catch (e) { }
+        }
+        // A centred menu has no canvas to be placed against, so none of this runs for one.
+        let cv = null;
+        if (!modal) {
+            cv = (o.canvas && o.canvas.getBoundingClientRect) ? o.canvas : null;
+            if (!cv) { try { const fg = graph.graph || graph; cv = fg.canvas.canvas.nativeElement; } catch (e) { cv = null; } }
+            if (!cv) { try { cv = graph.canvas.getCTX().canvas; } catch (e) { cv = null; } }
+            if (!cv) { try { cv = (graph.graph || graph).canvas.getCTX().canvas; } catch (e) { cv = null; } }
+            const r = cv ? cv.getBoundingClientRect() : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
+            const kx = (cv && cv.width) ? r.width / cv.width : 1, ky = (cv && cv.height) ? r.height / cv.height : 1;
+            const w = el.offsetWidth, h = el.offsetHeight;
+            const px = r.left + (+screenX || 0) * kx, py = r.top + (+screenY || 0) * ky;
+            let x = px + 8, y = py + 8;
+            if (x + w > window.innerWidth - 8) x = Math.max(8, px - w - 8);
+            if (y + h > window.innerHeight - 8) y = Math.max(8, window.innerHeight - h - 8);
+            el.style.left = Math.max(8, x) + 'px';
+            el.style.top = Math.max(8, y) + 'px';
+        }
 
         // ---- closing ---------------------------------------------------------------------
         const pop = {};
@@ -141,7 +177,15 @@ function (graph, items, screenX, screenY, opts) {
             try { document.removeEventListener('wheel', onWheel, true); } catch (e) { }
             try { window.removeEventListener('blur', close); window.removeEventListener('resize', close); } catch (e) { }
             try { if (el.parentNode) el.parentNode.removeChild(el); } catch (e) { }
+            // The backdrop goes with it. Left behind it would be an invisible sheet over the
+            // whole page that eats every press, which is a far worse failure than a menu
+            // that would not open.
+            try { if (back && back.parentNode) back.parentNode.removeChild(back); } catch (e) { }
             if (window.__bajaPopupMenu === pop) window.__bajaPopupMenu = null;
+            // Only on a real dismissal. A handoff to the next level destroys this one and
+            // has already replaced window.__bajaPopupMenu, so the caller is not told the
+            // chain ended when it has only moved on.
+            try { if (o.onClose && !window.__bajaPopupMenu) o.onClose(); } catch (e) { }
         }
         pop.el = el; pop.destroy = close;
         window.__bajaPopupMenu = pop;
@@ -151,9 +195,15 @@ function (graph, items, screenX, screenY, opts) {
             document.addEventListener('mousedown', onDocDown, true);
             document.addEventListener('touchstart', onDocDown, true);
             document.addEventListener('keydown', onKey, true);
-            document.addEventListener('wheel', onWheel, { capture: true, passive: true });
+            // A MODAL IS SCROLLED, NOT DISMISSED, BY A WHEEL. It can be taller than the
+            // window, and closing it on the gesture that reads the rest of it would make the
+            // bottom of a long menu unreachable. The backdrop still takes the wheel, so the
+            // canvas behind does not pan.
+            if (!modal) {
+                document.addEventListener('wheel', onWheel, { capture: true, passive: true });
+                window.addEventListener('resize', close);
+            }
             window.addEventListener('blur', close);
-            window.addEventListener('resize', close);
         }, 0);
 
         // ---- choosing --------------------------------------------------------------------
@@ -182,6 +232,18 @@ function (graph, items, screenX, screenY, opts) {
         // The canvas must not see presses on the menu, or choosing an item would also pan it.
         for (const ev of ['mousedown', 'mouseup', 'contextmenu', 'dblclick']) {
             el.addEventListener(ev, (e) => { e.stopPropagation(); if (ev === 'contextmenu') e.preventDefault(); });
+        }
+        if (back) {
+            // Pressing the backdrop dismisses, the way every other modal in the app does.
+            // Everything else it simply eats: that is what makes it modal rather than a
+            // panel that happens to be in the middle.
+            back.addEventListener('mousedown', (e) => { e.stopPropagation(); close(); });
+            for (const ev of ['mouseup', 'click', 'contextmenu', 'dblclick', 'wheel', 'touchstart']) {
+                back.addEventListener(ev, (e) => {
+                    e.stopPropagation();
+                    if (ev === 'contextmenu') e.preventDefault();
+                });
+            }
         }
         return pop;
     })();

@@ -2078,6 +2078,16 @@ if [[ $DO_API -eq 1 ]]; then
     "baja/lib/copy-text.js:PUT TEXT ON THE CLIPBOARD, AND SAY WHETHER IT WENT" \
     "baja/bio/orfs/track-peptide.js:THE WHOLE PROTEIN THIS TRACK DRAWS" \
     "baja/manchester/menu/mouse-over-highlight.js:THE WHOLE PROTEIN, not the residue that was clicked"
+
+  # The track and selection menus, centred and modal instead of pinned to a corner.
+  #
+  # All-or-none: gene.js and mouse-over-highlight.js both ask popup-menu.js for modal mode.
+  # Without the renderer they would ask for an option it does not know and get an ordinary
+  # pointer menu at 0,0 -- the top-left corner, which is the exact complaint this fixes.
+  install_group "the track and selection menus open centred and modal, and never as a chip" \
+    "baja/manchester/menu/popup-menu.js:MODAL: THE MIDDLE OF THE SCREEN, OVER A BACKDROP" \
+    "flexigraph/gene.js:CENTRED AND MODAL, AT EVERY LEVEL" \
+    "baja/manchester/menu/mouse-over-highlight.js:CENTRED, WHICHEVER WAY IT WAS OPENED"
 fi
 
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
