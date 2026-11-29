@@ -7,9 +7,10 @@
 // with nothing to notice it by until somebody goes looking for it months later.
 //
 // So this does not assert a shape it was told to expect. It drives the menu AS IT IS IN
-// GIT BEFORE THIS CHANGE, walks every submenu, and records what each leaf actually runs.
-// Then it drives the menu as it is now and asserts the second set covers the first. A row
-// that was dropped shows up as a path that is no longer reachable, whatever it was called.
+// GIT, walks every submenu, and records what each leaf actually runs. Then it drives the
+// working copy and asserts the second set covers the first. A row that was dropped shows up
+// as a path that is no longer reachable, whatever it was called -- which keeps working as a
+// guard on every later change to this menu, not just the one it was written for.
 const fs = require('fs');
 const cp = require('child_process');
 
@@ -139,9 +140,11 @@ const drive = async (src) => {
             + (missing.length ? (': ' + missing.join(', ')) : ''));
         ok(now.out.paths.size >= was.out.paths.size,
             'and the new menu reaches at least as much (' + was.out.paths.size + ' -> ' + now.out.paths.size + ')');
-        const wasTop = was.top.filter((r) => r && !r.header).length;
-        ok(topRows.length < wasTop, 'with fewer top-level rows than before ('
-            + wasTop + ' -> ' + topRows.length + ')');
+        // How many rows the menu HAD is deliberately not asserted against git. The commit
+        // that cut it from thirteen to nine has landed, so a 'fewer than last time' check
+        // would compare nine against nine from here on and fail on every commit that did
+        // not shrink it further, which is almost all of them. The cap is a property of the
+        // design and is asserted as one, at the top of this file.
     }
 
     console.log(fails ? ('\n' + fails + ' FAILED') : '\nall passed');

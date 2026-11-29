@@ -2144,6 +2144,14 @@ function (graph, genegraph_panel_layout) {
                             const __aaName = { A: 'Ala', R: 'Arg', N: 'Asn', D: 'Asp', C: 'Cys', E: 'Glu', Q: 'Gln', G: 'Gly', H: 'His', I: 'Ile', L: 'Leu', K: 'Lys', M: 'Met', F: 'Phe', P: 'Pro', S: 'Ser', T: 'Thr', W: 'Trp', Y: 'Tyr', V: 'Val' };
                             const __res = (__aaName[__pepHit.aa] || __pepHit.aa || '?') + ((+__pepHit.codon_index || 0) + 1)
                                 + (__pepHit.codon ? ' (' + __pepHit.codon + ')' : '');
+                            // HOW LONG THE PROTEIN IS, so the row that copies it can say so
+                            // before it is pressed rather than after. Read off the ORF the
+                            // canvas draws from, which is the same walk the copy itself makes.
+                            let __pepLen = 0;
+                            try {
+                                const __p0 = await exec('baja/bio/orfs/track-peptide.js', track);
+                                __pepLen = (__p0 && __p0.n) || 0;
+                            } catch (e) { __pepLen = 0; }
                             mergedMenu.items = [
                                 { label: __res, header: true },
                                 {
@@ -2152,6 +2160,37 @@ function (graph, genegraph_panel_layout) {
                                         const __before = track.orf && track.orf.sequence;
                                         try { graph.pushOntoHistory(); } catch (e) { }
                                         await exec('baja/bio/orfs/refresh-orf-after-mutation.js', track, graph, __before);
+                                    }
+                                },
+                                // THE WHOLE PROTEIN, not the residue that was clicked. Clicking
+                                // a letter is how you get to the peptide, and what you want from
+                                // there is almost always the sequence to paste somewhere else.
+                                // The count is in the label because it is the one thing worth
+                                // checking against before pasting into a fold or a search.
+                                {
+                                    label: 'Copy peptide sequence'
+                                        + (__pepLen ? ('  \u00b7  ' + __pepLen.toLocaleString() + ' aa') : ''),
+                                    click: async () => {
+                                        const say = (m) => { try { (graph.setResultMessage || graph.setMessage).call(graph, ' ' + m + ' '); } catch (e) { } };
+                                        let p = null;
+                                        try { p = await exec('baja/bio/orfs/track-peptide.js', track); } catch (e) { p = null; }
+                                        if (!p || !p.seq) {
+                                            // Named refusal. A copy that silently puts nothing
+                                            // on the clipboard is found out at the paste, by
+                                            // which point the reason is somewhere else.
+                                            say('Nothing was copied: ' + ((p && p.why) || 'the peptide could not be read')
+                                                + '.');
+                                            return;
+                                        }
+                                        const r = await exec('baja/lib/copy-text.js', p.seq, 'peptide');
+                                        if (!r || !r.ok) {
+                                            say('The ' + p.n.toLocaleString() + ' aa ' + (track.name || 'track')
+                                                + ' peptide could not be copied: ' + ((r && r.why) || 'the browser refused it')
+                                                + '. ' + (p.note || ''));
+                                            return;
+                                        }
+                                        say('Copied the ' + p.n.toLocaleString() + ' aa '
+                                            + (track.name || 'track') + ' peptide. ' + (p.note || ''));
                                     }
                                 },
                                 ...(mergedMenu.items.length ? [{ type: 'separator' }] : []),

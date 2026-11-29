@@ -2068,6 +2068,16 @@ if [[ $DO_API -eq 1 ]]; then
     "baja/manchester/menu/highlight-annotations-menu.js:TWO KINDS OF ROW" \
     "baja/manchester/menu/selected-sequence-menu.js:NINE ROWS, NOT THIRTEEN" \
     "baja/bio/mirna/mirna-sites.js:LOAD THE ANNOTATION CLASS"
+
+  # The peptide, copied off the residue menu.
+  #
+  # All-or-none: the row reads the protein through track-peptide.js and puts it on the
+  # clipboard through copy-text.js. The row without either of them is a button that throws;
+  # copy-text.js without the row is dead weight. They go together or not at all.
+  install_group "copy the whole peptide from the residue menu, and say whether it went" \
+    "baja/lib/copy-text.js:PUT TEXT ON THE CLIPBOARD, AND SAY WHETHER IT WENT" \
+    "baja/bio/orfs/track-peptide.js:THE WHOLE PROTEIN THIS TRACK DRAWS" \
+    "baja/manchester/menu/mouse-over-highlight.js:THE WHOLE PROTEIN, not the residue that was clicked"
 fi
 
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
