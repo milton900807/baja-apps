@@ -2080,7 +2080,29 @@ return new Promise(async (resolve, reject) => {
             if (Array.isArray(this.links) && this.links.length) {
                 for (const lk of this.links) {
                     try {
-                        if (!lk || !lk.track) continue;
+                        if (!lk) continue;
+
+                        // THE PARTNER IS LOOKED UP ON THE CANVAS, NOT TAKEN ON TRUST.
+                        //
+                        // `links` is an ordinary field on a layer and a layer is saved, so a
+                        // live Track stored on a link went into the document and came back
+                        // as a husk carrying whatever coordinates it had when it was saved.
+                        // The arrows then pointed at where that track used to be. A
+                        // reference is therefore a hint: it is used only if that very object
+                        // is still on the canvas, and otherwise the name is resolved against
+                        // the tracks that actually are.
+                        //
+                        // A name that is not on the canvas is a link honestly dropped rather
+                        // than drawn somewhere wrong -- the same rule track-link-layer.js
+                        // arrived at for the lines it saves.
+                        const __gene = (graph && (graph.__gene || graph)) || null;
+                        const __on = (__gene && Array.isArray(__gene.track)) ? __gene.track : null;
+                        let otrack = null;
+                        if (lk.track && (!__on || __on.indexOf(lk.track) >= 0)) otrack = lk.track;
+                        if (!otrack && __on && lk.toTrackName) {
+                            otrack = __on.find((t) => t && t.name === lk.toTrackName) || null;
+                        }
+                        if (!otrack) continue;
 
                         // THE FAR END HAS TO BE IN THE SAME SPACE AS THE NEAR ONE, and
                         // this is where it was not.
@@ -2116,10 +2138,28 @@ return new Promise(async (resolve, reject) => {
                         //      pixel. Nothing threw and nothing logged; the far end was
                         //      simply somewhere neither block was, and moving a track only
                         //      stopped the two spaces overlapping by luck.
-                        const olay = lk.toLayer;
+                        // The partner LAYER, found on the partner track the same way: by
+                        // identity when it is still there, by the name that was stored
+                        // otherwise. TrackLayer sanitises a name when it is given one, so
+                        // what was stored is the name the layer actually kept.
+                        let olay = null;
+                        const __lays = (otrack.track_layers || []);
+                        // When the track reference itself was good we are in the session that
+                        // made the link, so its layer reference is good too. Requiring the
+                        // layer to also be listed on the track was a second hurdle that threw
+                        // away a perfectly sound reference and sent a live link down the
+                        // fallback path, which is a different answer for no reason.
+                        if (lk.toLayer && otrack === lk.track) olay = lk.toLayer;
+                        if (!olay && lk.toLayer && __lays.indexOf(lk.toLayer) >= 0) olay = lk.toLayer;
+                        if (!olay && lk.toLayerName) {
+                            olay = __lays.find((l) => l && ('' + l.name) === lk.toLayerName) || null;
+                        }
+                        if (!olay && lk.toLayerType) {
+                            olay = __lays.find((l) => l && ('' + l.data_type) === lk.toLayerType) || null;
+                        }
                         const og = (olay && olay.tgraph) ? olay.tgraph
-                            : ((lk.track && lk.track.grid) ? lk.track.grid : null);
-                        const ot = og ? null : (lk.track && lk.track.tgraph);
+                            : (otrack.grid ? otrack.grid : null);
+                        const ot = og ? null : otrack.tgraph;
                         if (!og && !ot) continue;
                         const oX = og ? ((v) => og.X(v)) : ((v) => graph.X(ot.X(v)));
                         const oY = og ? ((v) => og.Y(v)) : ((v) => graph.Y(ot.Y(v)));

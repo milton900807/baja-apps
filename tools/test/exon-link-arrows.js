@@ -52,6 +52,7 @@ const mkCtx = () => ({
     canvas: { width: 1600, height: 900 }
 });
 
+let ML = null;
 (async () => {
     const TrackLayer = await load('baja/bio/track-layer.js');
     ok(typeof TrackLayer === 'function', 'the layer class loads');
@@ -160,7 +161,7 @@ const mkCtx = () => ({
         'which is a different number from the raw world coordinate');
 
     // ---- THE LINK CARRIES THE PARTNER LAYER -------------------------------------------------
-    const ML = await load('baja/bio/match-layer.js');
+    ML = await load('baja/bio/match-layer.js');
     const tA = { name: 'A', tgraph: mkTrackGrid(2), track_layers: [], addLayer(l) { this.track_layers.push(l); } };
     const tB = { name: 'B', tgraph: mkTrackGrid(6), track_layers: [], addLayer(l) { this.track_layers.push(l); } };
     const opt = { suffix: '_exons_matches', dataType: 'SEQSIM' };
@@ -170,6 +171,46 @@ const mkCtx = () => ({
     ok(n === 1, 'a link is made');
     ok(lA.links[0].toLayer === lB, 'and it carries the layer at the far end, not just the track');
     ok(lA.links[0].track === tB, 'alongside the track, which is still what says it has gone');
+
+    // ---- A LINK OUT OF A SAVED FILE POINTS AT THE LIVE TRACK, NOT A HUSK -----------------
+    //
+    // `links` is an ordinary field on a layer and a layer is saved, so a live Track stored
+    // on a link went INTO the document and came back carrying whatever coordinates it had
+    // when it was saved. The arrows then pointed at where that track used to be. This is
+    // that round trip: serialise the links, bring them back, and check the arrow lands on
+    // the track that is on the canvas now.
+    // Built by the real ML.link, because what keeps the live objects out of the file is how
+    // that function defines them -- a hand-written literal here would test the literal.
+    const S = build(2, 6);
+    S.layB.data_type = 'SEQSIM';
+    S.trackB.track_layers = [S.layB];
+    ML.link(S.layA, { name: 'A' }, S.trackB,
+        [{ n: 1, x1: 100, x2: 200, ox1: 900, ox2: 1000 }], { toLayer: S.layB });
+    const revived = JSON.parse(JSON.stringify(S.layA.links));
+    ok(revived[0].track === undefined,
+        'a round trip through the file leaves no live track on the link');
+    ok(revived[0].toTrackName === 'B', 'but the name of it survives');
+
+    // The canvas as it is NOW: the partner track has moved since the file was written.
+    const now = build(2, 14);
+    now.trackB.name = 'B';
+    now.layB.name = S.layB.name;
+    now.layB.data_type = 'SEQSIM';
+    const gene = { track: [{ name: 'A', track_layers: [now.layA] }, now.trackB] };
+    now.trackB.track_layers = [now.layB];
+    const ctxS = mkCtx();
+    now.layA.links = revived;
+    now.layA.__drawLinks(ctxS, Object.assign({}, graph, { __gene: gene, track: gene.track }));
+    ok(ctxS.curves.length === 1, 'the revived link still draws an arrow');
+    ok(Math.abs(ctxS.curves[0].y - now.layB.tgraph.Y(0.5)) < 0.01,
+        'landing on the track as it is now, not where the file said it was: ' + ctxS.curves[0].y);
+
+    // A partner that is no longer on the canvas is dropped, not drawn at a guess.
+    const ctxGone = mkCtx();
+    now.layA.__drawLinks(ctxGone, Object.assign({}, graph,
+        { __gene: { track: [{ name: 'A', track_layers: [now.layA] }] } }));
+    ok(ctxGone.curves.length === 0,
+        'and a partner that has left the canvas is dropped rather than drawn somewhere wrong');
 
     console.log(fails ? ('\n' + fails + ' FAILED') : '\nall passed');
     process.exit(fails ? 1 : 0);

@@ -78,18 +78,40 @@ function () {
             if (!fromLayer || !toTrack) return 0;
             const list = (blocks || []).filter((b) => b && isFinite(b.x1) && isFinite(b.x2)
                 && isFinite(b.ox1) && isFinite(b.ox2));
+            // NAMES ARE WHAT SURVIVE; THE OBJECTS ARE NOT SAVED.
+            //
+            // A layer is written to the document, and `links` is an ordinary field on it, so
+            // a live Track stored here went into the file: a whole object graph serialised
+            // into a layer, and on reopening it came back as a husk whose grid holds
+            // whatever coordinates it had when it was saved. The arrows then pointed at
+            // where that track used to be, which is the same failure
+            // baja/bio/compare/track-link-layer.js already went to some lengths to avoid --
+            // "track NAMES and coordinates ... a name that is not on the canvas when it
+            // reopens is a link that is honestly dropped rather than drawn somewhere wrong".
+            //
+            // So the names are plain fields and get saved; the live references are defined
+            // non-enumerable, which is what keeps them out of the file, and are treated at
+            // draw time as a hint to be checked rather than the truth.
+            const hide = (obj, k, v) => {
+                try { Object.defineProperty(obj, k, { value: v, writable: true, enumerable: false, configurable: true }); }
+                catch (e) { obj[k] = v; }
+            };
             fromLayer.links = list.map((b, i) => {
                 const n = (b.n != null) ? (b.n - 1) : i;
-                return {
+                const lk = {
                     x1: b.x1, x2: b.x2, y: (opt.y == null ? 0.5 : opt.y),
-                    track: toTrack, ox1: b.ox1, ox2: b.ox2, oy: (opt.oy == null ? 0.5 : opt.oy),
+                    ox1: b.ox1, ox2: b.ox2, oy: (opt.oy == null ? 0.5 : opt.oy),
                     // THE LAYER AT THE FAR END, not just the track it sits on. The arrow has
                     // to be drawn in one coordinate space, and a layer's grid is in canvas
                     // pixels while a track's is in world units; given only the track, the
                     // renderer had to read one as the other and the far end landed nowhere
                     // near the bar it was pointing at. The partner layer is what drew that
                     // bar, so it is what knows where it is.
-                    toLayer: opt.toLayer || null,
+                    // The layer's name AS STORED: TrackLayer sanitises what it is given, so
+                    // the requested name and the kept one are different strings.
+                    toTrackName: (toTrack && toTrack.name) || '',
+                    toLayerName: (opt.toLayer && opt.toLayer.name) || '',
+                    toLayerType: (opt.toLayer && opt.toLayer.data_type) || '',
                     color: b.color || color(n, !!b.inverted),
                     // An inverted pair is dashed as well as marked on the bars: the arrow is
                     // the thing being read at a glance, and a glance does not take in a small
@@ -97,6 +119,9 @@ function () {
                     dashed: !!b.inverted,
                     width: 1.6, head: 6
                 };
+                hide(lk, 'track', toTrack);
+                hide(lk, 'toLayer', opt.toLayer || null);
+                return lk;
             });
             return fromLayer.links.length;
         };
