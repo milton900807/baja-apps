@@ -340,6 +340,30 @@ function (graph, genegraph_panel_layout) {
             } catch (e) { return false; }
         };
 
+        // AND A CONTROL PAINTED ON THIS VERY CANVAS IS STILL A CONTROL.
+        //
+        // The two tests above find a control that is a DOM element, and one that lives on
+        // ANOTHER canvas. The toolbar across the top -- zoom in, zoom out, expand
+        // vertically -- is neither: it is painted on the MAIN canvas and hit-tested in
+        // screen pixels by the graph itself. To elementFromPoint it is the canvas we are
+        // standing on, so both tests say no and this handler went ahead and opened the menu
+        // for whatever was drawn underneath the button.
+        //
+        // The graph already knows where those buttons are; hitControlButton is the one
+        // definition of it and this asks that rather than keeping a second copy of the
+        // geometry, which would be a second answer to go stale. The graph object handed
+        // round here is sometimes the wrapper and sometimes the one inside it, so both are
+        // asked -- the same reason the arc stamps are looked for on both.
+        const onPaintedControl = (g, x, y) => {
+            if (!isFinite(x) || !isFinite(y)) return false;
+            for (const o of [g, (g && g.graph), (g && g.graph && g.graph.graph), (g && g.__gene)]) {
+                try {
+                    if (o && typeof o.hitControlButton === 'function' && o.hitControlButton(x, y)) return true;
+                } catch (e) { }
+            }
+            return false;
+        };
+
         const describe = (el) => el ? ((el.nodeName || '') + (el.id ? '#' + el.id : '') + (el.className && typeof el.className === 'string' ? '.' + el.className.split(' ')[0] : '')) : null;
         let lastHandledAt = 0;
 
@@ -374,6 +398,14 @@ function (graph, genegraph_panel_layout) {
                 }
                 const p = toCanvas(e, el);
                 rec.at_canvas_px = { x: Math.round(p.x), y: Math.round(p.y) };
+                // THE TOOLBAR FIRST, BEFORE ANY OF THE THINGS UNDER IT. The buttons are
+                // painted on this canvas, so nothing above could see them; they are asked
+                // for here, where the press is finally in the pixel space they are
+                // hit-tested in.
+                if (onPaintedControl(g, p.x, p.y)) {
+                    rec.control = 'toolbar';
+                    return;
+                }
                 // A SASHIMI ARC, ASKED BEFORE ANYTHING ABOUT MENUS.
                 //
                 // This is the second half of why pressing an arc did nothing. The gate
@@ -614,6 +646,25 @@ function (graph, genegraph_panel_layout) {
 
                 const p = toCanvas(e, el);
                 g.__pointerXY = { x: p.x, y: p.y, at: Date.now() };
+
+                // AND NOTHING LIGHTS UP UNDER THE TOOLBAR. The glow is this handler's
+                // promise that a press will land, so letting an arc light up beneath a
+                // button would be a promise it cannot keep: the press belongs to the
+                // button. Same reason, same test, as the press path above.
+                if (onPaintedControl(g, p.x, p.y)) {
+                    for (const o of [g, g && g.graph]) {
+                        try {
+                            if (!o) continue;
+                            if (o.__arcHover_transient_ || o.__cddHover_transient_) {
+                                o.__arcHover_transient_ = null;
+                                o.__cddHover_transient_ = null;
+                                if (g.wake) g.wake();
+                            }
+                        } catch (e3) { }
+                    }
+                    try { el.style.cursor = ''; } catch (e3) { }
+                    return;
+                }
 
                 // AN ARC UNDER THE POINTER LIGHTS UP. Until now nothing on screen said an
                 // arc could be pressed at all: it is a line among forty other lines, and

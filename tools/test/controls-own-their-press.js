@@ -37,7 +37,7 @@ const $ = (id) => document.getElementById(id);
 const src = fs.readFileSync('baja/manchester/menu/layer-row-press.js', 'utf8');
 const defs = src.slice(src.indexOf("const OWNS_PRESS = "),
     src.indexOf('const describe = (el) =>'));
-const api = new Function(defs + '\nreturn { OWNS_PRESS, CONTROL, isOtherCanvas };')();
+const api = new Function(defs + '\nreturn { OWNS_PRESS, CONTROL, isOtherCanvas, onPaintedControl };')();
 
 // The decision the press handler makes, in the order it makes it.
 const el = $('main'), box = el.parentElement;
@@ -64,6 +64,57 @@ const belongsToCanvas = (top) => {
     ok(belongsToCanvas($('ionicon')) === false,
        'and so does the icon INSIDE one, which is what elementFromPoint actually returns');
     ok(belongsToCanvas($('modal')) === false, 'a dialog still owns its own press');
+
+    // ---- AND THE ONE NEITHER RULE ABOVE CAN SEE ---------------------------------------------
+    //
+    // The toolbar across the top -- zoom in, zoom out, expand vertically -- is painted on
+    // the MAIN canvas and hit-tested in screen pixels by the graph itself. To
+    // elementFromPoint it is the canvas we are standing on, so belongsToCanvas says yes to
+    // every one of those buttons and the handler went on to open a menu for whatever was
+    // drawn underneath. Both rules above are about something being IN FRONT of the canvas;
+    // this one is not in front of anything.
+    const hits = [{ id: 'zoom_in', x0: 100, y0: 0, x1: 140, y1: 36 }];
+    const geneLike = { hitControlButton: (x, y) => (hits.find((d) => x >= d.x0 && x <= d.x1 && y >= d.y0 && y <= d.y1) || {}).id || null };
+
+    ok(api.onPaintedControl(geneLike, 120, 18) === true,
+       'a press on a button painted on the canvas is the button\'s');
+    ok(api.onPaintedControl(geneLike, 120, 400) === false,
+       'and one well below it is not');
+    ok(api.onPaintedControl(geneLike, 300, 18) === false,
+       'nor one beside it on the same row');
+
+    // THE GEOMETRY IS NOT COPIED. The graph already knows where its buttons are, and a
+    // second copy here would be a second answer to go stale. Asked on the wrapper and on
+    // the one inside it, because the object handed round is sometimes either.
+    ok(api.onPaintedControl({ graph: geneLike }, 120, 18) === true,
+       'found when the graph is one level in');
+    ok(api.onPaintedControl({ graph: { graph: geneLike } }, 120, 18) === true, 'or two');
+    ok(api.onPaintedControl({}, 120, 18) === false,
+       'and a graph with no buttons to ask about simply has none');
+    ok(api.onPaintedControl(geneLike, NaN, 18) === false, 'a press with no coordinates is not on anything');
+    ok(api.onPaintedControl({ hitControlButton: () => { throw new Error('nope'); } }, 1, 1) === false,
+       'and a graph that throws is not a press on a button');
+
+    // ---- THE RELEASE GOES WITH THE PRESS ----------------------------------------------------
+    //
+    // Even with the press handled, the mouse UP went on to open a context menu: every other
+    // early return in that handler sets __downMenuHandled and the toolbar branch did not.
+    // The button worked, which is why it read as the canvas being too eager rather than as
+    // this being missed.
+    //
+    // Read off gene.js. Driving mouseDownListener would mean standing up most of the
+    // editor, and the thing worth pinning is small and exact: that this branch sets the
+    // flag before it returns.
+    const gene = fs.readFileSync('flexigraph/gene.js', 'utf8');
+    const i = gene.indexOf('const hitBtn = this.hitControlButton(xs, ys);');
+    ok(i > 0, 'the toolbar branch is in the press handler');
+    const branch = gene.slice(i, i + 260);
+    ok(/__downMenuHandled = true/.test(branch),
+       'and it marks the press handled, so the release does not open a menu underneath');
+    ok(branch.indexOf('__downMenuHandled = true') < branch.indexOf('handleControlButton'),
+       'before running the button, so an await in there cannot let the up through first');
+    ok(/if \(this\.__downMenuHandled\) \{ this\.__downMenuHandled = false; return; \}/.test(gene),
+       'and the release is what reads that flag');
 
     // Listed by what they ARE, not by a class the toolbar happens to use today.
     for (const tag of ['a href="#"', 'input', 'select', 'textarea']) {

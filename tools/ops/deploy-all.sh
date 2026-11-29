@@ -2168,6 +2168,16 @@ if [[ $DO_API -eq 1 ]]; then
     "baja/bio/track-layer.js:EACH END LEAVES BY THE EDGE THAT FACES THE OTHER TRACK" \
     "baja/bio/match-layer.js:NO HEIGHT UNLESS ONE IS ASKED FOR"
 
+  # The toolbar takes its own presses, and the release with them.
+  #
+  # All-or-none: gene.js stops the mouse-up opening a menu under a button it just handled,
+  # and layer-row-press.js stops its own window listener doing the same from the other
+  # side. Either alone leaves half the presses still landing underneath, which looks like
+  # the fix did not work rather than like half of it shipped.
+  install_group "the top toolbar owns its presses and nothing under it is clicked" \
+    "flexigraph/gene.js:THE TOOLBAR TAKES THE PRESS, AND THE RELEASE WITH IT" \
+    "baja/manchester/menu/layer-row-press.js:AND A CONTROL PAINTED ON THIS VERY CANVAS IS STILL A CONTROL"
+
   # "left justify all": an operation the editor did not have.
   #
   # All-or-none: the capability is what a prompt finds and the module is what it runs.

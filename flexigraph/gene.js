@@ -5296,8 +5296,22 @@ function (progress, options) {
                         }
 
                         {
+                            // THE TOOLBAR TAKES THE PRESS, AND THE RELEASE WITH IT.
+                            //
+                            // Every other early return in this handler sets
+                            // __downMenuHandled, which is what tells the mouse-UP at the
+                            // bottom of this file not to go on and open a context menu. This
+                            // branch did not, so pressing a toolbar button zoomed AND then
+                            // opened the menu for whatever was painted under the button: a
+                            // CDD site, an exon, a variant. The button worked, which is why
+                            // it read as the canvas being too eager rather than as this
+                            // being missed.
                             const hitBtn = this.hitControlButton(xs, ys);
-                            if (hitBtn) { await this.handleControlButton(hitBtn); return; }
+                            if (hitBtn) {
+                                this.__downMenuHandled = true;
+                                await this.handleControlButton(hitBtn);
+                                return;
+                            }
                         }
 
                         // A LINE BETWEEN TWO TRACKS IS SOMETHING YOU CAN PRESS. It is drawn
