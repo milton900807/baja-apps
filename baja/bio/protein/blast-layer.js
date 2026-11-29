@@ -68,6 +68,7 @@ function (graph, track, rows, meta) {
                 (l) => !(l && ('' + l.data_type) === 'BLAST' && ('' + l.blast_db) === dbLabel));
         } catch (e) { }
 
+        // Built in the order the hits arrived, which is EBI's ranking by E value.
         const spans = [];
         for (const h of list) {
             const a = posOf(off + (+h.q_from || 0)), b = posOf(off + (+h.q_to || 0));
@@ -103,8 +104,27 @@ function (graph, track, rows, meta) {
         // as unlabelled slivers. This layer's content IS its labels.
         layer.labelZoomThreshold = 0;
         layer.avoidLabelOverlap = true;
-        layer.barHeightPx = 11;
-        layer.laneStep = 0.22;
+        // THE BAND IS 0 TO 1, AND NOTHING MAY LEAVE IT.
+        //
+        // A layer has its own tgraph with its own y range, set by the constructor above:
+        // (name, lo, 0, hi, 1) means y runs 0..1. The first version of this used the domain
+        // layer's ladder -- 0.50 with a 0.22 step -- which puts lane 3 at 1.16, outside the
+        // band. The domain layer gets away with that because a protein rarely has four
+        // overlapping domains. A BLAST against UniProtKB Human returns fifty hits and most
+        // of them span the WHOLE protein, so almost every one claimed a lane of its own and
+        // the bars climbed off the top of the track, which is exactly what they did.
+        //
+        // So the ladder fits the band by construction and the lane count is capped, rather
+        // than either being left to the data.
+        const BASE = 0.40, STEP = 0.14, MAX_LANES = 5;
+        layer.barHeightPx = 9;
+        layer.laneStep = STEP;
+        // TWO HITS MAY COVER THE SAME RESIDUES, and here they routinely do: a BLAST against
+        // a whole-proteome database returns many proteins aligning over the same stretch.
+        // addInterval drops a bar whose span matches one already stored unless this is set,
+        // so without it the ten best hits over the same domain would come out as one bar
+        // and nine silently missing results.
+        layer.allowStackedIntervals = true;
 
         // COLOUR CARRIES IDENTITY, on one hue so the bars read as one kind of thing and the
         // eye is comparing shade rather than guessing at a legend. Full identity is solid;
@@ -115,16 +135,27 @@ function (graph, track, rows, meta) {
             return 'hsla(209,72%,46%,' + (0.14 + 0.46 * (p / 100)).toFixed(3) + ')';
         };
 
-        spans.sort((p, q) => p.x1 - q.x1);
+        // BEST FIRST, AND ONLY WHAT FITS.
+        //
+        // EBI returns hits ordered by E value, so the order they arrive in IS the ranking,
+        // and keeping it means the lanes that exist hold the best hits rather than whichever
+        // happened to start furthest left. A hit that would need a sixth lane is not drawn:
+        // fifty near-identical full-length bars is a wall rather than a picture, and the
+        // ones left out are the weakest and are all still in the panel and the table.
+        //
+        // Leaving something out quietly would be the worse half of this, so both numbers
+        // are counted and said.
         const laneEnd = [];
-        const BASE = 0.50, STEP = 0.22;
+        let drawn = 0, skipped = 0;
         for (const sp of spans) {
             let lane = 0;
             while (lane < laneEnd.length && laneEnd[lane] > sp.x1) lane++;
+            if (lane >= MAX_LANES) { skipped++; continue; }
             laneEnd[lane] = sp.x2;
             const y = BASE + lane * STEP;
             try { layer.addInterval(sp.x1, sp.x2, y, sp.nm); } catch (e) { continue; }
             try { layer.setIntervalColor(sp.x1, sp.x2, y, sp.nm, shadeOf(sp.h.identity)); } catch (e) { }
+            drawn++;
         }
         if (!(layer.intervals || []).length) {
             say('The hits could not be drawn on ' + (t.name || 'the track') + '. The table has them.');
@@ -153,6 +184,12 @@ function (graph, track, rows, meta) {
         if (list.length > info.length) {
             info.push(['+' + (list.length - info.length) + ' more', 'Hover a bar for its accession.']);
         }
+        if (skipped) {
+            info.push([drawn + ' of ' + list.length + ' drawn',
+                'The other ' + skipped + ' overlap these and would have stacked off the top of '
+                + 'the track, so they are not drawn. They are the weakest by E value and are '
+                + 'all listed above and in the table.']);
+        }
         info.push(['bars', 'Each bar is one BLAST hit, drawn over the codons encoding the query '
             + 'residues its alignment covered. A hit that matches one domain and nothing else '
             + 'is a short bar, which is the thing a percentage in a table does not show.']);
@@ -168,6 +205,7 @@ function (graph, track, rows, meta) {
         layer.decor = {
             callout: {
                 text: 'UniProt BLAST: ' + list.length + ' hit' + (list.length === 1 ? '' : 's')
+                    + (skipped ? (' · ' + drawn + ' drawn') : '')
                     + ' · ' + dbLabel,
                 x0: lo, x1: hi, color: 'rgba(30,90,160,0.95)'
             },

@@ -125,6 +125,50 @@ const layerOf = (t) => (t.track_layers || []).find((l) => l && l.data_type === '
     ok(ys[0] !== ys[1], 'two hits that overlap are put in different lanes');
     ok(new Set(ys).size < 3, 'and one that does not share a lane with an earlier bar reuses it');
 
+    // ---- AND EVERY BAR STAYS INSIDE THE BAND ----------------------------------------------
+    //
+    // A layer has its OWN y range, set by its constructor: new TrackLayer(name, lo, 0, hi, 1)
+    // means 0..1. The first version of this file borrowed the domain layer's ladder, 0.50
+    // with a 0.22 step, which puts lane 3 at 1.16 -- outside it. The domain layer gets away
+    // with that because a protein rarely has four overlapping domains; a BLAST against
+    // UniProtKB Human returns fifty hits that nearly all span the whole protein, so almost
+    // every one took a lane of its own and the bars climbed off the top of the track.
+    //
+    // Fifty full-length hits is exactly that case, so it is the fixture.
+    const fifty = [];
+    for (let i = 0; i < 50; i++) fifty.push(hit('A' + i, 1, 33, 95 - i));
+    t = mkTrack(1);
+    L = await load('baja/bio/protein/blast-layer.js', graph, t, fifty, { database_label: 'UniProtKB Human' });
+    const inBand = (L.intervals || []).every((v) => v.y >= 0 && v.y <= 1);
+    ok(inBand, 'fifty overlapping hits all stay within the layer\'s 0..1 band');
+    ok(Math.max(...L.intervals.map((v) => v.y)) <= 1,
+        'the highest bar is still on the track: ' + Math.max(...L.intervals.map((v) => v.y)));
+    ok(L.intervals.length < fifty.length,
+        'and the ones that would not fit are not drawn rather than stacked off the top');
+    ok(new Set(L.intervals.map((v) => v.y)).size <= 5, 'at most five lanes');
+
+    // NOT DRAWING SOMETHING QUIETLY WOULD BE THE WORSE HALF. The count says both numbers.
+    ok(/50 hits/.test(L.decor.callout.text), 'the callout still says how many were found');
+    ok(/drawn/.test(L.decor.callout.text), 'and how many of them are on the track');
+    const skipRow = JSON.stringify(L.decor.help.rows);
+    ok(/of 50 drawn/.test(skipRow), 'the panel says the same');
+    ok(/weakest by E value/.test(skipRow), 'and which ones were left off');
+    ok(/in the table/.test(skipRow), 'and where they still are');
+
+    // The best hits are the ones kept: EBI returns them by E value and that order is held.
+    // The interval's label lives in `t`, which is also what makes two bars over the same
+    // span distinct -- addInterval drops a duplicate span unless the layer allows stacking.
+    ok((L.intervals || []).some((v) => /^A0\b/.test('' + (v.t || ''))),
+        'the hits kept are the first ones EBI returned');
+    ok((L.intervals || []).length > 1,
+        'and hits covering the SAME residues each get their own bar rather than collapsing');
+
+    // A handful of hits is drawn in full, with no note about skipping.
+    t = mkTrack(1);
+    L = await load('baja/bio/protein/blast-layer.js', graph, t, fifty.slice(0, 3), {});
+    ok(L.intervals.length === 3, 'three overlapping hits all fit');
+    ok(!/drawn/.test(L.decor.callout.text), 'and nothing is said about leaving any out');
+
     // ---- THE INFORMATION ------------------------------------------------------------------
     ok(L.decor && L.decor.callout && /3 hits/.test(L.decor.callout.text),
         'the layer is labelled with how many hits it holds');
