@@ -2103,6 +2103,16 @@ if [[ $DO_API -eq 1 ]]; then
     "baja/bio/protein/blast-view.js:THE HITS FROM A UNIPROT BLAST, AS A TABLE YOU CAN READ" \
     "baja/manchester/menu/mouse-over-highlight.js:BLAST THE PROTEIN AGAINST UNIPROT" \
     "baja/manchester/menu/selected-sequence-menu.js:WHAT IS THIS, AND WHAT ELSE LOOKS LIKE IT"
+
+  # The server indicator moves out of the way and gains a way out.
+  #
+  # All-or-none: core.js drives a badge that has to exist, and the badge is useless without
+  # the core change that feeds it. Install core.js alone and every slow call looks for a
+  # module that is not there; install the badge alone and nothing ever calls it, leaving the
+  # full-screen panel in place and the complaint unfixed.
+  install_group "the model indicator sits in the corner and can be left" \
+    "baja/lib/server-badge.js:WHAT THE SERVER IS DOING, OFF TO THE SIDE, WHILE YOU CARRY ON" \
+    "lib/core.js:A BADGE, NOT A PANEL"
 fi
 
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
