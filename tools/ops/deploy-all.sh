@@ -2131,6 +2131,19 @@ if [[ $DO_API -eq 1 ]]; then
   install_group "copy nucleotides, protein or fasta out of a selection" \
     "baja/lib/copy-text.js:PUT TEXT ON THE CLIPBOARD, AND SAY WHETHER IT WENT" \
     "baja/manchester/menu/selected-sequence-menu.js:COPY, AS A DRAWER"
+
+  # The BLAST hits land on the track, and polyA moves onto the Sequence menu.
+  #
+  # All-or-none, and protein-of-track.js is why: the BLAST layer and the CDD layer both
+  # read it now. Install the layer without it and every BLAST ends with hits that cannot be
+  # placed; install cdd-domain-layer.js without it and the domain layer stops drawing on
+  # every coding track, which is far worse than the thing being added.
+  install_group "blast hits as a layer, one residue mapper, polya on the sequence menu" \
+    "baja/bio/protein/protein-of-track.js:THE TRACK'S PROTEIN, AND WHERE EACH RESIDUE SITS" \
+    "baja/bio/protein/blast-layer.js:THE BLAST HITS, AS A LAYER ON THE TRACK" \
+    "baja/bio/protein/blast-uniprot.js:ON THE TRACK FIRST" \
+    "baja/bio/protein/cdd-domain-layer.js:ONE DEFINITION, in baja/bio/protein/protein-of-track.js" \
+    "baja/manchester/menu/selected-sequence-menu.js:POLYADENYLATION SIGNALS IN THE SELECTED BASES"
 fi
 
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------

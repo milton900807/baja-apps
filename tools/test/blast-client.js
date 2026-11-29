@@ -20,14 +20,18 @@ global.document = { createElement: () => ({ style: {}, setAttribute() { }, appen
 const core = fs.readFileSync('lib/core.js', 'utf8');
 const AF = Object.getPrototypeOf(async function () { }).constructor;
 
-let calls = [], viewed = null, picked = 'uniprotkb_swissprot', script = null;
+let calls = [], viewed = null, layered = null, picked = 'uniprotkb_swissprot', script = null;
+let viewOpens = true;
 const load = async (p, ...a) => {
     if (/blast-uniprot\.py$/.test(p)) {
         const cfg = JSON.parse(a[0]);
         calls.push(cfg);
         return script(cfg);
     }
-    if (/blast-view\.js$/.test(p)) { viewed = a[1]; return true; }
+    if (/blast-view\.js$/.test(p)) { viewed = a[1]; return viewOpens; }
+    // The layer has its own test (tools/test/blast-layer.js), which drives the real
+    // placement arithmetic. What matters HERE is what the client hands it.
+    if (/blast-layer\.js$/.test(p)) { layered = { track: a[1], rows: a[2], meta: a[3] }; return { intervals: [1] }; }
     if (/pick-list\.js$/.test(p)) {
         const o = a[0];
         setTimeout(() => { o.onPick(picked ? { ref: picked } : null); }, 0);
@@ -76,14 +80,15 @@ const finishes = (hits, after) => {
         return { status: 'FINISHED', hits: JSON.stringify(hits), query_len: 33, total: hits.length, note: '', error: '' };
     };
 };
-const reset = () => { calls = []; viewed = null; said.length = 0; };
+const reset = () => { calls = []; viewed = null; layered = null; viewOpens = true; said.length = 0; };
 const OPT = { pollMs: 1, waitMs: 4000 };
 
 (async () => {
     // ---- THE WHOLE PROTEIN, OFF THE ORF -------------------------------------------------
     reset();
     script = finishes([HIT], 3);
-    let rows = await load('baja/bio/protein/blast-uniprot.js', graph, mkTrack(), OPT);
+    const t0track = mkTrack();
+    let rows = await load('baja/bio/protein/blast-uniprot.js', graph, t0track, OPT);
     const start = calls.find((c) => c.action === 'start');
     ok(!!start, 'the job is submitted');
     ok(start.sequence === PROT, 'with the protein the canvas draws, not a translation of the bases');
@@ -96,9 +101,20 @@ const OPT = { pollMs: 1, waitMs: 4000 };
     ok(viewed && viewed.rows[0].acc === 'Q05193', 'and are handed to the view');
     ok(/UniProtKB\/Swiss-Prot/.test(viewed.subtitle || ''), 'which says which database was searched');
     ok(viewed.job === 'ncbiblast-X-1-p1m', 'and carries the job id, so the run can be found again');
-    ok(/Q05193/.test(last()) && /Dynamin-1/.test(last()), 'the summary names the best hit');
-    ok(/99\.2% over 415 aligned/.test(last()),
+    // The summary, not whichever message happens to be last: the layer speaks after it.
+    const summary = () => said.find((m) => /hit/.test(m) && /Swiss-Prot|Best:|No hit/.test(m)) || '';
+    ok(/Q05193/.test(summary()) && /Dynamin-1/.test(summary()), 'the summary names the best hit');
+    ok(/99\.2% over 415 aligned/.test(summary()),
         'with the identity AND what it is a percentage of, which the number alone never says');
+
+    // ---- AND IT GOES ON THE TRACK --------------------------------------------------------
+    // The layer is the result that stays; the table is gone the moment it is closed.
+    ok(layered && layered.rows.length === 1, 'the hits are handed to the layer');
+    ok(layered && layered.track === t0track, 'for the track that was searched');
+    ok(layered && layered.meta.database_label === 'UniProtKB/Swiss-Prot (reviewed)',
+        'with the database named, so the layer can say what it answered about');
+    ok(layered && layered.meta.job === 'ncbiblast-X-1-p1m', 'and the job, so the run can be found again');
+    ok(layered && !layered.meta.offset, 'a whole-protein search needs no residue offset');
     ok(anySaid(/running at EBI|queued/i), 'and it said what it was doing while it waited');
 
     // ---- A SELECTED RANGE ---------------------------------------------------------------
@@ -109,6 +125,19 @@ const OPT = { pollMs: 1, waitMs: 4000 };
     const s2 = calls.find((c) => c.action === 'start');
     ok(s2.sequence === PROT.slice(0, 17), 'a selected range searches only the residues in it');
     ok(s2.sequence.length < PROT.length, 'not the whole protein');
+    ok(layered && typeof layered.meta.offset === 'number',
+        'and the layer is told where in the protein that selection began');
+
+    // ---- A TABLE THAT WILL NOT OPEN IS SAID, NOT SWALLOWED --------------------------------
+    // The complaint this came from: a search that finishes and shows nothing is the one
+    // outcome with no way back to the cause.
+    reset();
+    script = finishes([HIT]);
+    viewOpens = false;
+    await load('baja/bio/protein/blast-uniprot.js', graph, mkTrack(), OPT);
+    ok(said.some((m) => /could not be opened/.test(m)), 'a table that will not open says so');
+    ok(said.some((m) => /BLAST layer/.test(m)), 'and names the layer that is holding the hits');
+    viewOpens = true;
 
     // A range that holds no coding residues is a refusal with a reason, not an empty search.
     reset();
@@ -153,7 +182,7 @@ const OPT = { pollMs: 1, waitMs: 4000 };
     const empty = await load('baja/bio/protein/blast-uniprot.js', graph, mkTrack(), OPT);
     ok(Array.isArray(empty) && empty.length === 0, 'an empty result is a result');
     ok(!!viewed, 'the view still opens');
-    ok(/not about the protein/.test(last()),
+    ok(said.some((m) => /not about the protein/.test(m)),
         'and the summary says a clean answer from one database is not a clean answer');
 
     // ---- EBI REFUSING -------------------------------------------------------------------

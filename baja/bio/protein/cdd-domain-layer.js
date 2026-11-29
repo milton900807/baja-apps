@@ -47,41 +47,14 @@ function (graph, genegraph_panel_layout, tracks, options) {
 
         // ---- the track's protein, and where each residue sits on the genome ---------------
         //
-        // Lifted from protein-domains.js, which learned the hard way that ONE of these three
-        // routes failing does not mean the track is non-coding: the exon-aware CDS is the best
-        // answer, the per-codon list is the fallback, and getProteinSequence is the last word.
-        // codonPos[i] is the genomic coordinate of residue i+1's codon, which is the only
-        // reason a protein-space hit can be drawn in genome space at all.
-        const proteinOf = (t) => {
-            try {
-                for (const a of (t.annotations || [])) { if (a && a.type === 'NMD') t.removeAnnotation(a); }
-                if (!(t.orf && t.orf.cdsi && t.orf.cdsi.length)) t.generateORF();
-            } catch (e) { }
-
-            let cds = null;
-            try { cds = t.getCDS(); } catch (e) { }
-            const ok = (c) => c && c.protein && ('' + c.protein).length >= 3
-                && Array.isArray(c.codonPos) && c.codonPos.length;
-            if (!ok(cds)) {
-                try {
-                    const cdsi = (t.orf && Array.isArray(t.orf.cdsi)) ? t.orf.cdsi : [];
-                    if (cdsi.length) {
-                        const prot = [], pos = [];
-                        for (const e of cdsi) {
-                            if (e && (e.ci === 0 || e.ci === '0')) { prot.push(e.aa || 'X'); pos.push(e.index); }
-                        }
-                        if (prot.length >= 3) cds = { protein: prot.join(''), codonPos: pos };
-                    }
-                } catch (e) { }
-            }
-            if (!ok(cds)) {
-                let p = '';
-                try { p = ('' + (t.getProteinSequence ? t.getProteinSequence() : '')).toString(); } catch (e) { }
-                if (p.length >= 3) cds = { protein: p, codonPos: (cds && cds.codonPos) || [] };
-            }
-            if (!cds || !cds.protein || ('' + cds.protein).length < 3) return null;
-            if (!Array.isArray(cds.codonPos) || !cds.codonPos.length) return null;   // nothing to map onto
-            return cds;
+        // ONE DEFINITION, in baja/bio/protein/protein-of-track.js. This used to be a copy
+        // of the routine in protein-domains.js, and a third copy was about to be written
+        // for the BLAST layer: three answers to "what is this track's protein and where
+        // does each residue sit", and the one that drifts is found by a bar drawn in the
+        // wrong place rather than by anything failing.
+        const proteinOf = async (t) => {
+            try { return await exec('baja/bio/protein/protein-of-track.js', t); }
+            catch (e) { return null; }
         };
 
         const hasLayer = (t, suffix) => {
@@ -208,7 +181,7 @@ function (graph, genegraph_panel_layout, tracks, options) {
 
             if (!o.redo && hasLayer(t, DOMAIN_SUFFIX)) { decorateExisting(t); already++; continue; }
 
-            const cds = proteinOf(t);
+            const cds = await proteinOf(t);
             if (!cds) { skipped++; continue; }          // no protein: not an error, just not this track
 
             const protein = '' + cds.protein;

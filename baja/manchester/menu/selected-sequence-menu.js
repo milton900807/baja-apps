@@ -462,6 +462,24 @@ function (graph, selectedTrack, genegraph_panel_layout) {
             go('Compare across a track, both strands...',
                 async () => compareAcross(null, { bothStrands: true })),
             go('Mutate from sequence...', async () => exec('baja/manchester/menu/mutation-from-track-sequence.js', graph, genegraph_panel_layout, true)),
+            // POLYADENYLATION SIGNALS IN THE SELECTED BASES.
+            //
+            // ON THE MESSAGE, WHICHEVER WAY THE GENE RUNS. The signal is a feature of the
+            // TRANSCRIPT, so on a minus-strand gene it lives on the reverse complement of
+            // what the track stores: a scan of the stored strand finds hexamers that are
+            // not signals and misses the ones that are. The scan turns the bases into the
+            // message first and maps every hit back, and the label says which strand it is
+            // about to read so that is visible before pressing rather than after.
+            //
+            // Two rows, not one with a question. The canonical pair covers about 73% of
+            // real human sites; adding the single-base variants reaches about 95% at
+            // several times the chance rate, and that trade is the thing being chosen
+            // between, so it is two rows that each say what they do.
+            go('Find polyA signals in ' + len.toLocaleString() + ' nt  \u00b7  '
+                + (minus ? 'minus strand' : 'plus strand') + '\u2026',
+                async () => exec('baja/bio/polya/polya-signals.js', graph, t, range, {})),
+            go('Find polyA signals, variant hexamers too\u2026',
+                async () => exec('baja/bio/polya/polya-signals.js', graph, t, range, { variants: true })),
             // WHAT IS THIS, AND WHAT ELSE LOOKS LIKE IT. The question that used to mean
             // copying the peptide out, finding the UniProt site and pasting it in. The
             // search runs at EMBL-EBI, which is where the UniProt site's own BLAST button

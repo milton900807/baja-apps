@@ -168,13 +168,67 @@ function (graph, track, opts) {
                 + (what || 'this track') + '. That is an answer about this database at this '
                 + 'E-value and not about the protein.'));
 
-        await exec('baja/bio/protein/blast-view.js', graph, {
-            title: 'BLAST · ' + (what || 'peptide'),
-            subtitle: seq.length.toLocaleString() + ' residues against ' + dbLabel
-                + (done.total ? (' · ' + done.total + ' hit' + (done.total === 1 ? '' : 's')) : ''),
-            rows: rows, queryLen: (done.query_len || seq.length), job: job,
-            database: db, database_label: dbLabel, note: done.note || ''
-        });
+        // ---- ON THE TRACK FIRST ---------------------------------------------------------
+        //
+        // The layer is the result that stays. An overlay answers "what is this protein" and
+        // is gone the moment it is closed; a layer puts each hit over the codons it aligns
+        // to, which is the half of the answer a table cannot carry, and it is still there
+        // tomorrow. It is also built BEFORE the table on purpose: if drawing the table
+        // fails, there is still something on screen rather than a search that finished and
+        // showed nothing.
+        //
+        // A BLAST OF A SELECTION NEEDS ITS OFFSET. The query was the residues of the
+        // selection, so hit positions are 1-based within it, and drawn as they stand every
+        // hit from a selected-span search would land at the start of the gene -- which
+        // looks like a result and is not one. The offset is the index of the selection's
+        // first residue in the whole protein, read from the same codon list the layer draws
+        // against, so the two cannot disagree about where residue 1 is.
+        let offset = 0;
+        if (O.range) {
+            try {
+                const cds = await exec('baja/bio/protein/protein-of-track.js', track);
+                const a0 = Math.min(+O.range.start, +O.range.end);
+                const b0 = Math.max(+O.range.start, +O.range.end);
+                if (cds && Array.isArray(cds.codonPos)) {
+                    const i = cds.codonPos.findIndex((x) => x >= a0 && x <= b0);
+                    if (i > 0) offset = i;
+                }
+            } catch (e) { offset = 0; }
+        }
+
+        let layer = null;
+        try {
+            layer = await exec('baja/bio/protein/blast-layer.js', graph, track, rows, {
+                database: db, database_label: dbLabel, job: job,
+                queryLen: (done.query_len || seq.length), offset: offset
+            });
+        } catch (e) {
+            result('The hits came back but could not be drawn on the track: '
+                + (e && e.message ? e.message : e));
+        }
+
+        // ---- AND THE TABLE ----------------------------------------------------------------
+        // Reported rather than awaited blindly. A search that finishes and shows nothing is
+        // the one outcome with no way back to the cause, so a view that will not open says
+        // so and names what else is holding the result.
+        let drew = false;
+        try {
+            drew = !!(await exec('baja/bio/protein/blast-view.js', graph, {
+                title: 'BLAST \u00b7 ' + (what || 'peptide'),
+                subtitle: seq.length.toLocaleString() + ' residues against ' + dbLabel
+                    + (done.total ? (' \u00b7 ' + done.total + ' hit' + (done.total === 1 ? '' : 's')) : ''),
+                rows: rows, queryLen: (done.query_len || seq.length), job: job,
+                database: db, database_label: dbLabel, note: done.note || ''
+            }));
+        } catch (e) { drew = false; }
+        if (!drew && rows.length) {
+            result((layer
+                ? ('The ' + rows.length + ' hits are on ' + ((track && track.name) || 'the track')
+                    + ' as a BLAST layer, but the table could not be opened')
+                : ('The BLAST found ' + rows.length + ' hit' + (rows.length === 1 ? '' : 's')
+                    + ', and neither the layer nor the table could be drawn'))
+                + '. Job ' + job + ' \u2014 EBI keeps its results for a few days.');
+        }
         return rows;
     })();
 }
