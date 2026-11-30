@@ -282,6 +282,20 @@ const scored = (name, rows, extra) => ({
         if (/splicing-profile/.test(pth)) {
             refused[0].psiRefusal = { why: 'MAPK8IP3 holds a spliced sequence (4,021 nt) in a '
                 + '92,110 nt genomic frame - no introns to score.', mode: 'psi', at: Date.now() };
+            // THE MILLISECOND TICKS OVER BEFORE THE LAUNCH RETURNS, deliberately.
+            //
+            // The refusal check asks whether psiRefusal is at least as recent as the start
+            // of the wait, so a refusal left by a previous run is not read as this one's.
+            // While that start was taken AFTER the launch returned, a refusal stamped
+            // during the launch could be a millisecond older than it, and this run's own
+            // refusal was discarded as stale: the report then sat out its full two-minute
+            // ceiling, which is the hang the refusal path exists to prevent.
+            //
+            // Without this pause the two Date.now() calls land in the same millisecond and
+            // the assertion passes whatever the code does. It passed thousands of times and
+            // failed once, in a suite run, which is the worst way to find a race.
+            const until = Date.now() + 4;
+            while (Date.now() < until) { /* hold the clock past a tick */ }
             return false;
         }
         return realExec3(pth, ...a);

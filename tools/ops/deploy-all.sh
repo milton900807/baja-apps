@@ -2266,6 +2266,14 @@ if [[ $DO_API -eq 1 ]]; then
   install_group "layers are drawn in the track's frame, not their data's" \
     "baja/bio/splicing/acceptor-competition-layer.js:THE LAYER'S X DOMAIN IS THE TRACK'S, NOT THE DATA'S" \
     "baja/bio/protein/blast-layer.js:THE LAYER'S X DOMAIN IS THE TRACK'S, NOT THE HITS'"
+
+  # ---- the exon stability report's refusal path, which raced -----------------------
+  #
+  # One file, but it must not ship without its marker: the fault is a two-minute hang on
+  # a track the run already refused, and it fires only when a millisecond ticks over
+  # between two calls, so a stale copy would look fine almost every time.
+  install_group "a refusal ends the stability report's wait, whatever the clock did" \
+    "baja/bio/splicing/exon-stability-report.js:THE CLOCK STARTS BEFORE THE LAUNCH, NOT AFTER IT"
 fi
 
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------

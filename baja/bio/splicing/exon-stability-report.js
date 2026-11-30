@@ -187,6 +187,21 @@ function (graph, genegraph_panel_layout, presetTracks, navigate) {
                     exec('baja/lib/work-status.js', 'Exon stability report · ' + nm
                         + ' · ' + (i + 1) + ' of ' + missing.length);
                 } catch (e) { }
+                // THE CLOCK STARTS BEFORE THE LAUNCH, NOT AFTER IT.
+                //
+                // The refusal check below asks whether psiRefusal is at least as recent as
+                // t0, so that a refusal left by a PREVIOUS run is not read as this one's.
+                // With t0 taken after the launch returned, a refusal stamped DURING the
+                // launch -- which is when splicing-profile.js stamps it, within a second --
+                // could be a millisecond older than t0, and this run's own refusal was then
+                // discarded as stale and the report sat out the full two minutes: exactly
+                // the hang the refusal path was written to prevent, firing only when the
+                // millisecond happened to tick over between the two calls. It passed
+                // thousands of times and failed once in a suite run.
+                //
+                // Taken before the launch, t0 is older than anything this run can stamp and
+                // still newer than anything a previous run left.
+                const t0 = Date.now();
                 try {
                     await exec('baja/bio/splicing/splicing-profile.js',
                         graph, genegraph_panel_layout, t, null, 'psi');
@@ -203,7 +218,6 @@ function (graph, genegraph_panel_layout, presetTracks, navigate) {
                 // Waiting the full two minutes for a layer that was never coming, and
                 // then reporting a bare "no result", threw away an answer the run had
                 // already given and made a known problem look like a hang.
-                const t0 = Date.now();
                 const got = await (async () => {
                     while (Date.now() - t0 < 120000) {
                         if (anyPsi(t)) return true;
