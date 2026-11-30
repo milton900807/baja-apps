@@ -286,17 +286,20 @@ const scored = (name, rows, extra) => ({
         }
         return realExec3(pth, ...a);
     };
+    // COMPILED FIRST, THEN TIMED. The clock used to start before reading the module and
+    // building it over lib/core.js, so the figure included compiling a large file and the
+    // assertion could fail on a loaded machine for a reason that has nothing to do with
+    // what it is about. What is being measured is the WAIT: a refusal has to come back at
+    // once instead of running out a two-minute poll.
+    const src3 = fs.readFileSync('baja/bio/splicing/exon-stability-report.js', 'utf8');
+    const run3 = await new AF('exec', 'args', core + '\nreturn (' + src3 + ')')(global.lion_engine.exec, {});
     const tStart = Date.now();
-    await (async () => {
-        const src = fs.readFileSync('baja/bio/splicing/exon-stability-report.js', 'utf8');
-        const f = await new AF('exec', 'args', core + '\nreturn (' + src + ')')(global.lion_engine.exec, {});
-        return f({ track: refused, getTracks: () => refused, setMessage() { },
-                   canvas: { width: 1200, height: 800 } }, {});
-    })();
+    await run3({ track: refused, getTracks: () => refused, setMessage() { },
+                 canvas: { width: 1200, height: 800 } }, {});
+    const tWait = Date.now() - tStart;
     global.lion_engine.exec = realExec3;
-    ok(Date.now() - tStart < 10000,
-       'a refusal ends the wait at once rather than running out the clock: '
-       + (Date.now() - tStart) + 'ms');
+    ok(tWait < 10000,
+       'a refusal ends the wait at once rather than running out the clock: ' + tWait + 'ms');
     ok(/spliced sequence/.test(opened.body),
        'and the reason reaches the report: ' + opened.body.replace(/<[^>]+>/g, ' ').slice(0, 140));
     ok(/no introns to score/.test(opened.body), 'in the run\u2019s own words');
