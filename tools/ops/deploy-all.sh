@@ -2190,6 +2190,21 @@ if [[ $DO_API -eq 1 ]]; then
   install_group "left justify the tracks, without moving anything up or down" \
     "baja/bio/align-tracks.js:LINE THE TRACKS UP DOWN THE LEFT" \
     "baja/manchester/menu/editor-capabilities.js:LINE THE TRACKS UP DOWN THE LEFT: every track is given"
+
+  # ---- how conserved one exon is, and which orthologs still have it ----------------
+  #
+  # All-or-none, and here that matters more than usual. The menu item is the only way in,
+  # exon-conservation.js is what it runs, and conservation-for.js is the cache both it and
+  # the prompt's own conservation capabilities now go through. Ship the menu without the
+  # module and the item dies on a missing file; ship exon-conservation.js without
+  # conservation-for.js and every press refetches a minute of Ensembl alignments; ship
+  # conservation-for.js without the edited capability list and there are two caches keyed
+  # differently, which is the quiet one -- the picture still draws, from the wrong answer.
+  install_group "how conserved this exon is, and loading an ortholog that has it" \
+    "baja/bio/exon-conservation.js:HOW CONSERVED IS THIS ONE EXON, AND WHICH ORTHOLOGS STILL HAVE IT" \
+    "baja/bio/conservation-for.js:THE ALIGNMENTS FOR ONE GENE, FETCHED ONCE" \
+    "baja/manchester/menu/menu-factory.js:HOW CONSERVED IS THIS EXON, AND WHICH ORTHOLOGS STILL HAVE IT" \
+    "baja/manchester/menu/editor-capabilities.js:LOOKED UP ONCE PER GENE, by baja/bio/conservation-for.js"
 fi
 
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------

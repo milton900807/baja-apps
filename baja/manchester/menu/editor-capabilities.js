@@ -164,30 +164,13 @@ function (graph, genegraph_panel_layout) {
             return out;
         };
 
-        // LOOKED UP ONCE PER GENE. The homology call takes the better part of a minute
-        // because Ensembl aligns each species when it is asked, and the map and the track
-        // trace want the same answer. Asking twice for the same gene is a minute of
-        // someone's time for nothing, so the last answer is kept and handed back.
-        const conservationFor = async (sym, species, kind, w) => {
-            try {
-                const c = window.__bajaConservationCache;
-                if (c && c.gene === sym && c.species === species && c.kind === kind && c.data) {
-                    try { if (w) w.step('Using the alignments already fetched for ' + sym + ' \u2026'); } catch (e) { }
-                    return c.data;
-                }
-            } catch (e) { }
-            let r = null;
-            try {
-                r = await exec('py/bio/homolog-conservation.py', sym, species, kind,
-                    JSON.stringify({ max_species: 12 }));
-            } catch (e) { r = { status: 'ERROR', error: ('' + (e && e.message ? e.message : e)) }; }
-            if (r && r.status === 'OK' && (r.species_rows || []).length) {
-                try {
-                    window.__bajaConservationCache = { gene: sym, species: species, kind: kind, data: r };
-                } catch (e) { }
-            }
-            return r;
-        };
+        // LOOKED UP ONCE PER GENE, by baja/bio/conservation-for.js. The homology call takes
+        // the better part of a minute because Ensembl aligns each species when it is asked,
+        // and three things want that same answer: the full-screen map, the trace on the
+        // track, and one exon measured against the rest of the protein. The cache that
+        // makes that one call used to live here, where only this file could reach it.
+        const conservationFor = async (sym, species, kind, w) =>
+            await exec('baja/bio/conservation-for.js', sym, species, kind, w);
 
         const paralogGene = (a) => {
             const said = ('' + ((a && a.gene) || '')).trim();

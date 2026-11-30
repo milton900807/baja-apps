@@ -766,6 +766,168 @@ function () {
                             },
 
                             {
+                                // HOW CONSERVED IS THIS EXON, AND WHICH ORTHOLOGS STILL HAVE IT.
+                                // One measurement answers both, which is why they are one item rather
+                                // than two: until the alignments are read there is no way to know which
+                                // ortholog has this exon, so a "load an ortholog with this exon" item on
+                                // its own would have had to guess or to offer the whole species list.
+                                //
+                                // baja/bio/exon-conservation.js reads Ensembl's own pairwise protein
+                                // alignments over this exon's codons. A MEASUREMENT, not a prediction --
+                                // and the rows say coverage separately from identity, because an exon
+                                // that is 5% identical and an exon that was 95% unaligned are opposite
+                                // facts that a single percentage would merge.
+                                label: 'Conservation across species',
+                                click: async (xwc, ywc) => {
+                                    // THE PANEL OPENS BEFORE THE WORK, like its neighbours: a floating
+                                    // menu ends its session ~80 ms after an item's click returns unless
+                                    // that item opened another menu, and an async click returns to the
+                                    // menu system the moment it first awaits. Ensembl aligns each species
+                                    // when it is asked, so this one waits the better part of a minute.
+                                    if (!selectedTrack) { graph.setMessage(' No track selected '); return; }
+                                    const esc = (t) => ('' + t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+                                    // __orderMenu moves any row whose label holds Back / Cancel / Close /
+                                    // Done to the bottom as navigation; a zero-width space keeps a
+                                    // sentence where it was written.
+                                    const plain = (t) => ('' + t).replace(/\b(back|cancel|close|done)\b/gi, (w2) => w2[0] + '\u200b' + w2.slice(1));
+                                    const exname = (annotation && annotation.name) || 'this exon';
+                                    const title = 'Conservation of ' + exname;
+                                    const back = { label: '\u2039 Back', click: () => { graph.showSideMenu(t); }, move: () => { } };
+                                    const close = { label: 'Close', click: () => { graph.showSideMenu(null); }, move: () => { } };
+                                    graph.showSideMenu([
+                                        { type: 'html', label: plain('Working\u2026'),
+                                          html: '<div style="padding:2px 0">Asking Ensembl for the orthologs and '
+                                              + 'their alignments. Each species is aligned when it is asked for, '
+                                              + 'so this usually takes half a minute.</div>' },
+                                        { type: 'separator' }, close
+                                    ], null, title);
+
+                                    let w = null;
+                                    try {
+                                        w = await exec('baja/lib/working.js', title,
+                                            'Asking Ensembl for the orthologs and their alignments.');
+                                    } catch (e) { w = null; }
+                                    let r = null, err = null;
+                                    // The thrown reason is kept rather than flattened: "could not measure
+                                    // this exon" sends a reader looking for a problem the module has
+                                    // already named.
+                                    try { r = await exec('baja/bio/exon-conservation.js', selectedTrack, annotation, { w: w }); }
+                                    catch (e) { r = null; err = ('' + (e && e.message ? e.message : e)); }
+                                    if (!r || !r.ok) {
+                                        const why = (r && r.reason) || err || 'This exon could not be measured.';
+                                        try { if (w) w.fail(why); } catch (e) { }
+                                        graph.showSideMenu([{ type: 'html', label: plain(why), html: esc(why) },
+                                            { type: 'separator' }, back, close], null, title);
+                                        return;
+                                    }
+                                    try { if (w) w.done(); } catch (e) { }
+
+                                    const pct = (x) => ((Math.round((+x || 0) * 1000) / 10).toFixed(1) + '%');
+                                    const colour = (r.delta > 0.02) ? '#15803d' : ((r.delta < -0.02) ? '#c0392b' : '#475569');
+                                    const verdict = (r.delta > 0.02) ? 'More conserved than the rest of the gene'
+                                        : ((r.delta < -0.02) ? 'Less conserved than the rest of the gene'
+                                            : 'As conserved as the rest of the gene');
+                                    const chip = '<span style="display:inline-block;padding:2px 9px;border-radius:10px;background:'
+                                        + colour + ';color:#fff;font-size:11.5px;font-weight:700">' + esc(verdict) + '</span>';
+                                    const head = chip + '<div style="margin-top:8px">' + esc(r.answer) + '</div>'
+                                        + '<div style="margin-top:6px;color:#9fc4d4">Exon: ' + pct(r.exon.identity)
+                                        + ' identical, ' + pct(r.exon.similarity) + ' identical or conservative. '
+                                        + 'Whole protein: ' + pct(r.whole.identity) + ' identical.</div>';
+
+                                    // LOAD THE ORTHOLOG, from the same row that says it has the exon.
+                                    // Through load-by-name.js, the one path the editor opens any gene by,
+                                    // so an ortholog loaded here is a track like any other and the exon
+                                    // matching and the comparison work on it at once. It opens that
+                                    // gene's transcript chooser, because which transcript is a question
+                                    // only the person can answer.
+                                    const loadRow = (sp) => {
+                                        const where = (sp.species_common && sp.species_common !== r.species)
+                                            ? sp.species_common : '';
+                                        const query = where ? (where + ' ' + sp.symbol) : sp.symbol;
+                                        const line = (sp.species_common || sp.species) + ' \u00b7 ' + (sp.symbol || '?')
+                                            + ' \u00b7 ' + pct(sp.exon_identity) + ' identical over '
+                                            + Math.round(sp.coverage * 100) + '% of the exon';
+                                        if (!sp.symbol || sp.loadable === false) {
+                                            return { type: 'html', label: plain(line + ' (no transcripts here)'),
+                                                html: esc(line) + '<div style="font-size:11px;color:#9fc4d4">'
+                                                    + 'no transcripts in this editor for '
+                                                    + esc(sp.species_common || sp.species || 'that species') + '</div>' };
+                                        }
+                                        return {
+                                            label: line,
+                                            click: async () => {
+                                                try { graph.showSideMenu(null); } catch (e) { }
+                                                try { graph.setMessage('Loading ' + query + ' \u2026', 10); } catch (e) { }
+                                                try {
+                                                    await exec('baja/manchester/menu/load-by-name.js', graph,
+                                                        genegraph_panel_layout, { name: query, kind: 'gene' });
+                                                } catch (e) {
+                                                    try { graph.setMessage('Could not load ' + query + ': '
+                                                        + (e && e.message ? e.message : e), 8); } catch (e2) { }
+                                                }
+                                            },
+                                            move: () => { }
+                                        };
+                                    };
+
+                                    const has = (r.species_rows || []).filter((x) => x.verdict === 'has it');
+                                    const part = (r.species_rows || []).filter((x) => x.verdict === 'partly aligned');
+                                    const gone = (r.species_rows || []).filter((x) => x.verdict === 'not aligned here');
+
+                                    const rowsOut = [
+                                        { type: 'html', label: plain(verdict + '. ' + r.answer), html: head },
+                                        { type: 'separator' },
+                                        {
+                                            // The trace is drawn by the same file the prompt draws it with,
+                                            // so the canvas and this panel cannot disagree.
+                                            label: 'Draw the trace on ' + (selectedTrack.name || 'the track'),
+                                            click: async () => {
+                                                const lo2 = Math.min(+annotation.xi, +annotation.xf);
+                                                const hi2 = Math.max(+annotation.xi, +annotation.xf);
+                                                try {
+                                                    await exec('baja/bio/conservation-layer.js', graph, selectedTrack,
+                                                        r.data, { start: lo2, end: hi2 });
+                                                } catch (e) {
+                                                    try { graph.setMessage('Could not draw the trace: '
+                                                        + (e && e.message ? e.message : e), 8); } catch (e2) { }
+                                                }
+                                            },
+                                            move: () => { }
+                                        },
+                                        { type: 'separator' }
+                                    ];
+                                    if (has.length) {
+                                        rowsOut.push({ label: 'Orthologs that have this exon \u2014 press to load',
+                                            header: true });
+                                        for (const sp of has) rowsOut.push(loadRow(sp));
+                                    }
+                                    if (part.length) {
+                                        rowsOut.push({ label: 'Only part of the exon aligns', header: true });
+                                        for (const sp of part) rowsOut.push(loadRow(sp));
+                                    }
+                                    if (gone.length) {
+                                        rowsOut.push({ label: 'Nothing aligned to this exon', header: true });
+                                        for (const sp of gone) rowsOut.push(loadRow(sp));
+                                    }
+                                    if (!has.length && !part.length) {
+                                        rowsOut.push({ type: 'html',
+                                            label: plain('No species aligned to this exon.'),
+                                            html: 'No species aligned to this exon. That is the result, not a '
+                                                + 'failure: it is what a recently gained or fast-diverging exon '
+                                                + 'looks like in a protein alignment.' });
+                                    }
+                                    rowsOut.push({ type: 'separator' });
+                                    rowsOut.push({ type: 'html', label: plain(r.note),
+                                        html: '<div style="font-size:11px;color:#9fc4d4">' + esc(r.note) + '</div>' });
+                                    rowsOut.push({ type: 'separator' });
+                                    rowsOut.push(back);
+                                    rowsOut.push(close);
+                                    graph.showSideMenu(rowsOut, null, title);
+                                },
+                                move: () => { log('') }
+                            },
+
+                            {
                                 // Opens its list at once, not on a timer: a floating menu (the one a click on
                                 // the exon opens) ends its session ~80 ms after an item's click returns unless
                                 // that item opened another menu, so a list opened 100 ms later landed in the
