@@ -27,6 +27,13 @@ ok(fn.length > 400, 'the handler is in gene.js');
 // A side-menu row is one line of fixed width and is cut off with an ellipsis, so the
 // sentence that carries the answer was the part that did not fit: "none of the 1 compound
 // could be expressed as an IDT ord…". The reasons are paragraphs and a list.
+ok(/compounds-idt\.csv/.test(fn), 'the file is a CSV');
+ok(/r\.csv \|\| r\.text/.test(fn), 'written from the column-titled text, not the bare pairs');
+ok(/Paste-ready/.test(flat) && /textarea/.test(fn),
+    'and the two paste-ready columns are in the window, for a vendor form');
+ok(/noted\.slice\(0, 8\)/.test(fn),
+    'a row the export had something to say about is said, not only written into the file');
+
 ok(/showModal\(\{ wid: 'html'/.test(fn),
     'the report opens as a modal window');
 ok(!/showSideMenu\(\[/.test(fn),
@@ -62,7 +69,7 @@ ok(/x\.name\) \+ ' \\u2014 ' \+ esc\(x\.why\)/.test(fn),
 ok(/miss - 12/.test(flat) && /more/.test(flat), 'and a long list says how many it did not show');
 
 // ---- THE FILE IS STILL WRITTEN WHEN THERE IS ONE ------------------------------------------------
-ok(/compounds-idt\.txt/.test(fn) && /URL\.createObjectURL/.test(fn),
+ok(/compounds-idt\.csv/.test(fn) && /URL\.createObjectURL/.test(fn),
     'a real result still downloads');
 ok(fn.indexOf('if (r.rows.length) {') < fn.indexOf('const miss'),
     'the download happens before the report, so the report describes what was written');

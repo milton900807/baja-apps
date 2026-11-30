@@ -59,6 +59,9 @@ function (compounds, opts) {
         let IDT = null;
         try { IDT = await exec('baja/chem/structure/idt/idt-format.js'); } catch (e) { IDT = null; }
 
+        const COMP = { A: 'T', T: 'A', C: 'G', G: 'C', N: 'N' };
+        const rc = (seq) => { let o = ''; for (let i = seq.length - 1; i >= 0; i--) o += (COMP[seq[i]] || 'N'); return o; };
+
         // One sequence of bases or nothing. Internal whitespace means two sequences in one
         // field, which is a data error rather than a long oligo.
         const bases = (v) => {
@@ -134,13 +137,101 @@ function (compounds, opts) {
             return bad ? { bad: bad } : { idt: out };
         };
 
+        // ONE ROW, AND EVERYTHING NEEDED TO CHECK IT.
+        //
+        // The two-column file is what pastes into a vendor form; the CSV beside it is what
+        // somebody reads before they send it. The target and the ordering strand are both in
+        // it, so an order can be checked against the site it is aimed at without going back
+        // to the canvas, and anywhere the two do not agree is said rather than implied.
+        const rowFor = (name, name_from, given, c, track, sq, synth, idt, source, respelled) => {
+            const notes = [];
+            const target = (sq && sq.target) || '';
+            if (respelled) {
+                notes.push('the bases are the synthesis sequence, not the ones its chain was '
+                    + 'built with');
+            }
+            if (sq && sq.synthesis_problem) notes.push(sq.synthesis_problem);
+            // THE STORED TARGET AGAINST THE TRACK UNDERNEATH IT.
+            //
+            // A compound pasted with its own target column sits on a track that may carry a
+            // variant at one of those positions, so the two can differ by a base. They are
+            // different molecules, and which allele was meant is the designer's call, not
+            // something to settle here -- so the row says that they differ and WHICH of the
+            // two the code it carries actually follows.
+            const claimed = bases(c.targetSequence || c.target_site || c.target_site_input_alphabet);
+            let onTrack = '';
+            try {
+                const a = +c.xi, b = +c.xf;
+                if (track && isFinite(a) && isFinite(b)) {
+                    const lo = Math.floor(Math.min(a, b)), hi = Math.ceil(Math.max(a, b));
+                    if (hi > lo) {
+                        if (typeof track.getSequenceRange === 'function') {
+                            onTrack = bases(track.getSequenceRange(lo, hi));
+                        }
+                        if (!onTrack && typeof track.sequence === 'string' && track.sequence.length >= hi) {
+                            onTrack = bases(track.sequence.slice(lo, hi));
+                        }
+                    }
+                }
+            } catch (e) { onTrack = ''; }
+            if (claimed && onTrack && claimed !== onTrack) {
+                const follows = (rc(onTrack) === synth) ? 'the TRACK'
+                    : ((rc(claimed) === synth) ? 'its STORED target' : 'neither of them');
+                let how;
+                if (claimed.length === onTrack.length) {
+                    let d = 0;
+                    for (let k = 0; k < claimed.length; k++) if (claimed[k] !== onTrack[k]) d++;
+                    how = 'at ' + d + ' base' + (d === 1 ? '' : 's');
+                } else {
+                    how = 'in length, ' + claimed.length + ' against ' + onTrack.length;
+                }
+                notes.push('its stored target differs from the track underneath it ' + how
+                    + ', and the code is the antisense of ' + follows);
+            }
+            if (name_from !== 'name') {
+                notes.push(given
+                    ? ('named from its ' + name_from + ': the name it carried was a sequence')
+                    : ('named from its ' + name_from + ': it had no name'));
+            }
+            return {
+                name: name, idt: idt, source: source, sequence: synth, respelled: !!respelled,
+                id: ('' + (c.id == null ? '' : c.id)).trim(),
+                track: (track && track.name) || '',
+                start: isFinite(+c.xi) ? Math.round(Math.min(+c.xi, +c.xf)) : '',
+                end: isFinite(+c.xf) ? Math.round(Math.max(+c.xi, +c.xf)) : '',
+                target: target,
+                type: ('' + (c.type == null ? '' : c.type)).trim(),
+                note: notes.join('; ')
+            };
+        };
+
         for (let i = 0; i < list.length; i++) {
             const item = list[i];
             const paired = item && !item.name && !item.structure && (item.oligo || item.ref);
             const c = paired ? (item.oligo || item.ref) : item;
             const track = paired ? (item.track || null) : (O.track || null);
             if (!c) continue;
-            const name = ('' + (c.name || c.id || ('compound ' + (i + 1)))).trim();
+
+            // A SEQUENCE IS NOT A NAME. Compounds placed from a pasted two-column list take
+            // the first column as their name, and that column is usually the TARGET -- so an
+            // order form came out reading "TTCAGTTTATCACTCAGAAT <tab> /52MOErA/...", a target
+            // sitting in the name column beside a code for its antisense, which reads as a
+            // mismatch between the two. Where the name is bare bases, something that can be
+            // traced back to a place on a track is used instead.
+            const given = ('' + (c.name == null ? '' : c.name)).trim();
+            const looksLikeSequence = given.length >= 8 && !/[^ACGTUNacgtun]/.test(given);
+            let name = given, name_from = 'name';
+            if (!given || looksLikeSequence) {
+                const id = ('' + (c.id == null ? '' : c.id)).trim();
+                const where = (track && track.name && isFinite(+c.xi) && isFinite(+c.xf))
+                    ? (('' + track.name).replace(/\s+/g, '_') + '_'
+                        + Math.round(Math.min(+c.xi, +c.xf)) + '-'
+                        + Math.round(Math.max(+c.xi, +c.xf)))
+                    : '';
+                if (id && !(id.length >= 8 && !/[^ACGTUNacgtun]/.test(id))) { name = id; name_from = 'id'; }
+                else if (where) { name = where; name_from = 'position'; }
+                else { name = 'compound ' + (i + 1); name_from = 'index'; }
+            }
 
             // THE ORDERING STRAND FIRST. Without it there is nothing to spell, and the
             // chemistry on its own would be spelled from whatever the chain happened to
@@ -203,8 +294,8 @@ function (compounds, opts) {
                 if (idt) {
                     const made = respell(idt, synth);
                     if (made.idt) {
-                        rows.push({ name: name, idt: made.idt, source: 'chain',
-                            sequence: synth, respelled: made.idt !== idt });
+                        rows.push(rowFor(name, name_from, given, c, track, sq, synth,
+                            made.idt, 'chain', made.idt !== idt));
                         continue;
                     }
                     // A LENGTH THAT DOES NOT MATCH IS TWO DIFFERENT MOLECULES. The chain says
@@ -239,8 +330,8 @@ function (compounds, opts) {
                 if (made.idt) {
                     const fixed = respell(made.idt, synth);
                     if (fixed.idt) {
-                        rows.push({ name: name, idt: fixed.idt, source: 'chemistry',
-                            sequence: synth, respelled: fixed.idt !== made.idt });
+                        rows.push(rowFor(name, name_from, given, c, track, sq, synth,
+                            fixed.idt, 'chemistry', fixed.idt !== made.idt));
                         continue;
                     }
                     skipped.push({ name: name, why: fixed.bad
@@ -272,7 +363,22 @@ function (compounds, opts) {
                     + 'than ordered by mistake.')
                 : 'Every compound is in the file.');
 
+        // THE CSV. Column titles, because a file of bare columns is read wrongly once and
+        // then trusted. Excel turns a bare sequence into something else if it can, so every
+        // field is quoted.
+        const COLUMNS = ['name', 'idt_code', 'synthesis_sequence', 'target_sequence', 'type',
+            'track', 'start', 'end', 'compound_id', 'code_from', 'notes'];
+        const cell = (v) => '"' + ('' + (v == null ? '' : v)).replace(/"/g, '""') + '"';
+        const csvRows = rows.map((r) => [r.name, r.idt, r.sequence, r.target, r.type, r.track,
+            r.start, r.end, r.id, r.source, r.note].map(cell).join(','));
+        // The refusals go in the same file rather than a second one: a compound that is NOT
+        // being ordered is the thing most worth seeing next to the ones that are.
+        const csvSkipped = skipped.map((x) => [x.name, '', '', '', '', '', '', '', '', '',
+            'NOT EXPORTED: ' + x.why].map(cell).join(','));
+
         return { ok: rows.length > 0 || skipped.length > 0, rows: rows, skipped: skipped,
+            columns: COLUMNS,
+            csv: [COLUMNS.map(cell).join(',')].concat(csvRows, csvSkipped).join('\n'),
             text: rows.map((r) => r.name + '\t' + r.idt).join('\n'), note: note };
     })();
 }

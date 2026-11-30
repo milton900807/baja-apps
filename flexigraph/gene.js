@@ -12788,18 +12788,25 @@ pattern, GGGG | Required`
                                 panel('IDT codes', esc((r && r.reason) || 'The IDT export could not run.'));
                                 return;
                             }
+                            // THE FILE IS A CSV WITH COLUMN TITLES. A file of bare columns
+                            // is read wrongly once and then trusted, and this one carries the
+                            // target beside the strand being ordered so the two can be checked
+                            // against each other. The paste-ready two columns are in the
+                            // window instead, where they can be copied straight into a vendor
+                            // form without a round trip through a file.
                             if (r.rows.length) {
-                                const blob = new Blob([r.text + '\n'], { type: 'text/plain' });
+                                const blob = new Blob([(r.csv || r.text) + '\n'],
+                                    { type: 'text/csv;charset=utf-8;' });
                                 const a = document.createElement('a');
                                 a.href = URL.createObjectURL(blob);
-                                a.download = 'compounds-idt.txt';
+                                a.download = 'compounds-idt.csv';
                                 document.body.appendChild(a); a.click();
                                 setTimeout(() => { try { URL.revokeObjectURL(a.href); a.remove(); } catch (e) { } }, 0);
                             }
                             const miss = (r.skipped || []).length;
                             const head = r.rows.length
                                 ? ('<b>' + r.rows.length + ' compound' + (r.rows.length === 1 ? '' : 's')
-                                    + ' written to compounds-idt.txt.</b>')
+                                    + ' written to compounds-idt.csv.</b>')
                                 : ('<b>No file was written: none of the ' + refs.length + ' compound'
                                     + (refs.length === 1 ? ' could' : 's could') + ' be expressed as '
                                     + 'an IDT order.</b>');
@@ -12815,7 +12822,33 @@ pattern, GGGG | Required`
                                 + 'A code that leaves a modification out is a VALID order for an '
                                 + 'unmodified oligo, so a compound whose chemistry cannot be written '
                                 + 'in full is left out rather than guessed at.</div>';
-                            panel('IDT codes', head + why + note);
+                            // ANYTHING THE EXPORT HAD TO SAY ABOUT A ROW IT DID WRITE. A row
+                            // whose stored target disagrees with the track under it is still
+                            // ordered -- the track is the site -- but which allele was meant
+                            // is the designer's call and cannot be made here.
+                            const noted = r.rows.filter((x) => x.note);
+                            const flags = noted.length
+                                ? ('<div style="margin-top:10px">' + noted.length + ' of the '
+                                    + 'written compound' + (r.rows.length === 1 ? '' : 's')
+                                    + ' carried something worth saying:</div>'
+                                    + '<ul style="margin:6px 0 0 16px;padding:0">'
+                                    + noted.slice(0, 8).map((x) => '<li style="margin:3px 0">'
+                                        + esc(x.name) + ' \u2014 ' + esc(x.note) + '</li>').join('')
+                                    + (noted.length > 8 ? ('<li style="margin:3px 0">+'
+                                        + (noted.length - 8) + ' more, all of them in the CSV</li>') : '')
+                                    + '</ul>')
+                                : '';
+                            const paste = r.rows.length
+                                ? ('<div style="margin-top:12px;font-size:12px;color:#152a3f">'
+                                    + 'Paste-ready, name and code per line:</div>'
+                                    + '<textarea readonly onclick="this.select()" '
+                                    + 'style="width:100%;height:120px;box-sizing:border-box;'
+                                    + 'margin-top:4px;resize:vertical;font:11px/1.45 '
+                                    + '\'SFMono-Regular\',Consolas,Menlo,monospace;white-space:pre;'
+                                    + 'border:1px solid #ccd;border-radius:8px;padding:8px;'
+                                    + 'background:#fbfcff;color:#111">' + esc(r.text) + '</textarea>')
+                                : '';
+                            panel('IDT codes', head + why + flags + paste + note);
                         } catch (e) {
                             panel('IDT codes', 'The IDT export failed: ' + esc(e && e.message ? e.message : e));
                         }

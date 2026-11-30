@@ -218,6 +218,58 @@ const withOrder = (o) => Object.assign({ synthesisSequence: ORDER }, o);
     ok(r.rows.length === 1 && r.rows[0].source === 'chain',
         'the older spelling is unaffected: ' + JSON.stringify(r.rows[0] || r.skipped[0]));
 
+    // ---- A SEQUENCE IS NOT A NAME ---------------------------------------------------------
+    //
+    // A compound pasted from a two-column list takes the first column as its name, and that
+    // column is the TARGET. The order form then read "TTCAGTTTATCACTCAGAAT <tab> /52MOErA/..."
+    // -- a target in the name column beside a code for its antisense, which reads as the two
+    // disagreeing when they are simply different strands.
+    const tr = { name: 'SPTLC2', sequence: 'GGGG' + TARGET + 'GGGG' };
+    r = await run([{ oligo: { name: TARGET, notation: PLAIN, xi: 4, xf: 22 }, track: tr }]);
+    ok(r.rows.length === 1, 'it still exports: ' + JSON.stringify(r.skipped));
+    ok(r.rows[0].name !== TARGET, 'the name column is not the target sequence: ' + r.rows[0].name);
+    ok(r.rows[0].name === 'SPTLC2_4-22',
+        'it is somewhere the compound can be traced back to: ' + r.rows[0].name);
+    ok(/was a sequence/.test(r.rows[0].note), 'and it says so: ' + r.rows[0].note);
+    // A real name is left exactly as it is.
+    r = await run([{ oligo: { name: 'ASO-17', notation: PLAIN, xi: 4, xf: 22 }, track: tr }]);
+    ok(r.rows[0].name === 'ASO-17', 'a real name is untouched: ' + r.rows[0].name);
+
+    // ---- A STORED TARGET THAT DISAGREES WITH THE TRACK IS SAID OUT LOUD ---------------------
+    //
+    // The track under a compound can carry a variant, so the strand derived from the track
+    // and the strand implied by a pasted target column differ by a base. The code is the
+    // antisense of the TRACK; which allele was meant is the designer's call.
+    const variant = TARGET.slice(0, 12) + (TARGET[12] === 'A' ? 'G' : 'A') + TARGET.slice(13);
+    r = await run([{ oligo: { name: 'ASO-18', notation: PLAIN, xi: 4, xf: 22,
+        targetSequence: variant }, track: tr }]);
+    ok(r.rows.length === 1, 'it is still exported: ' + JSON.stringify(r.skipped));
+    ok(/differs from the track underneath it at 1 base/.test(r.rows[0].note),
+        'with the disagreement counted: ' + r.rows[0].note);
+    ok(/the code is the antisense of its STORED target/.test(r.rows[0].note),
+        'and which of the two the code actually follows, rather than assuming: '
+        + r.rows[0].note);
+
+    // ---- THE CSV HAS TITLES ------------------------------------------------------------------
+    r = await run([
+        { oligo: { name: 'ASO-19', notation: PLAIN, xi: 4, xf: 22 }, track: tr },
+        { oligo: { name: 'no-chem', xi: 4, xf: 22 }, track: tr }
+    ]);
+    const lines = r.csv.split('\n');
+    ok(/^"name","idt_code","synthesis_sequence","target_sequence"/.test(lines[0]),
+        'the first line is the column titles: ' + lines[0].slice(0, 60));
+    ok(lines.length === 3, 'one line per compound under it: ' + lines.length);
+    ok(lines[1].indexOf('"' + ORDER + '"') > 0 && lines[1].indexOf('"' + TARGET + '"') > 0,
+        'the order and the target it is aimed at are both in the row, to be checked '
+        + 'against each other');
+    ok(/NOT EXPORTED/.test(lines[2]),
+        'and a refused compound is in the same file rather than only in a panel: '
+        + lines[2].slice(0, 70));
+    ok(r.text.split('\n').length === 1 && r.text.indexOf('\t') > 0,
+        'the paste-ready two columns are still there for a vendor form');
+    ok(r.columns.length === lines[0].split('","').length,
+        'the titles and the cells are the same width');
+
     // ---- NOTHING TO EXPORT -------------------------------------------------------------------
     r = await run([]);
     ok(!r.ok && /no compounds/i.test(r.reason), 'an empty selection says so: ' + r.reason);
