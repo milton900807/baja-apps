@@ -2190,6 +2190,32 @@ if [[ $DO_API -eq 1 ]]; then
   install_group "left justify the tracks, without moving anything up or down" \
     "baja/bio/align-tracks.js:LINE THE TRACKS UP DOWN THE LEFT" \
     "baja/manchester/menu/editor-capabilities.js:LINE THE TRACKS UP DOWN THE LEFT: every track is given"
+
+  # Exon -> Models -> "BajaCLIP: RBPs that hold this exon in or out". For one exon, the
+  # proteins predicted to sit where the ENCODE knockdowns say they move exons, and which
+  # way. The directions are a table measured once (tools/research/rbp-splice) and shipped
+  # in bajaclip-lib; the binding is BajaCLIP's.
+  #
+  # All-or-none, because each piece is a dead end without the next. The menu entry opens
+  # rbp-direction.js; that posts to rbp-direction.py; that imports bajaclip.direction, which
+  # reads the table through weights/__init__.py and loads the model through scan.py's new
+  # `name` argument. Any one of them on a box without the others is a menu entry that ends
+  # in a missing file or an ImportError.
+  #
+  # THE v3 WEIGHTS DO NOT RIDE ALONG. *.pt is not in git, so bajaclip_v3.pt reaches the
+  # server by being copied into py/bajaclip-lib/bajaclip/weights/. Until it is, the tool
+  # still answers: it scores with the bundled v1 model and says on the menu that it did,
+  # because the directions were measured with v3 and a silent substitute would not be the
+  # same claim. Nothing else on the box changes either way; load_model() with no name is
+  # the v1 path it always was.
+  install_group "BajaCLIP on an exon: which RBPs hold it in or push it out" \
+    "baja/bio/splicing/exon-ai-models.js:WHAT HOLDS THIS EXON IN, OR PUSHES IT OUT" \
+    "baja/bio/rbp/rbp-direction.js:WHICH PROTEINS HOLD THIS EXON IN, AND WHICH PUSH IT OUT" \
+    "py/bio/rbp/rbp-direction.py:THE DIRECTION IS MEASURED AND THE BINDING IS PREDICTED" \
+    "py/bajaclip-lib/bajaclip/direction.py:AND IT HAS TO BE THE ARRANGEMENT, NOT THE COMPOSITION" \
+    "py/bajaclip-lib/bajaclip/scan.py:WHICH MODEL IS ASKED FOR BY NAME, AND A MISSING ONE IS NOT SUBSTITUTED" \
+    "py/bajaclip-lib/bajaclip/weights/__init__.py:A SECOND MODEL IS NAMED HERE BUT DOES NOT RIDE ALONG" \
+    "py/bajaclip-lib/bajaclip/weights/direction_map.v3.tsv:core_splicing_factor"
 fi
 
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------

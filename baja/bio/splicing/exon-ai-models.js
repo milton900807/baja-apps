@@ -283,6 +283,30 @@ function (graph, genegraph_panel_layout, selectedTrack, annotation) {
             },
 
             {
+                // WHAT HOLDS THIS EXON IN, OR PUSHES IT OUT (baja/bio/rbp/rbp-direction.js).
+                // BajaCLIP's other entry points start from a stretch of sequence or from
+                // one protein. This one starts from the exon: it reads the five regions
+                // around it and lists the proteins predicted to sit where the ENCODE
+                // knockdowns say they move exons, with the direction they move them in.
+                // It belongs on this menu, not on the selected-sequence one, because which
+                // side is upstream and where the neighbouring exons are is the question.
+                label: 'BajaCLIP \u00b7 RBPs that hold this exon in or out',
+                click: async () => {
+                    if (!selectedTrack) {
+                        graph.setMessage(" No track selected ");
+                        return;
+                    }
+                    try { graph.showSideMenu(null); } catch (e) { }
+                    Promise.resolve(exec('baja/bio/rbp/rbp-direction.js',
+                        graph, genegraph_panel_layout, selectedTrack, annotation))
+                        .catch((e) => {
+                            try { graph.setMessage(' BajaCLIP: ' + (e && e.message ? e.message : e) + ' '); } catch (e2) { }
+                        });
+                },
+                move: () => log('')
+            },
+
+            {
                 label: 'Phylon',
 
                 click: async (xwc, ywc) => {
