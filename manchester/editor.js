@@ -1035,6 +1035,23 @@ function (path, config) {
                                                         window['env']['apiUrl'], graph, genegraph_panel_layout, s);
                                                     return;
                                                 }
+                                                // A SYNTHESIS QUOTE IS NOT PROSE AND IS NOT A SEQUENCE, and it
+                                                // used to fall through every branch here and do nothing. Its
+                                                // oligos are written in a chemistry notation --
+                                                // (moeT)*(5Me-moeC)(moeT)... -- which no run of ACGT matches
+                                                // and which paste-to-tracks.js, reading for accessions and
+                                                // prose, has nothing to say about.
+                                                //
+                                                // ASKED BEFORE paste-to-tracks.js, because a quote often names
+                                                // a gene in its descriptions and would otherwise come back
+                                                // offering to load that gene while ignoring the ninety-six
+                                                // oligos that are the actual content of the page. It returns
+                                                // false when it finds no oligo run, so anything else carries on
+                                                // down to the handlers below unchanged.
+                                                const oligoPaste = await exec('baja/data/paste-oligos.js',
+                                                    graph, genegraph_panel_layout, s, {});
+                                                if (oligoPaste && oligoPaste.ok) return;
+
                                                 if (s.length > 200 && !looksLikeSequence(s)) {
                                                     await exec('baja/data/paste-to-tracks.js',
                                                         window['env']['apiUrl'], graph, genegraph_panel_layout, s);

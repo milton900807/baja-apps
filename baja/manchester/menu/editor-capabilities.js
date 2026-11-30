@@ -5281,6 +5281,82 @@ function (graph, genegraph_panel_layout) {
             },
 
             {
+                // THE SAME COMPOUND TWICE. Running a walk twice, pasting a plate twice or
+                // loading a design already on the board piles compounds into the same places,
+                // and nothing on the canvas says which of two bars drawn on top of each other
+                // is which. "find duplicate compounds" and "remove duplicate compounds" were
+                // both turned down as not something the editor can do.
+                //
+                // ONE CAPABILITY, TWO ACTIONS, because find and remove are the same walk and
+                // what remove takes out has to be exactly what find showed. Splitting them
+                // into two capabilities is two chances for the definitions to drift.
+                name: 'duplicate_compounds',
+                summary: 'FIND OR REMOVE DUPLICATE COMPOUNDS on the canvas: the same oligo '
+                    + 'placed twice on the same track, over the same span, with the same '
+                    + 'sequence and type. Answers \u201cfind duplicate compounds\u201d, '
+                    + '\u201cremove duplicate compounds\u201d, \u201care any of these '
+                    + 'compounds duplicated\u201d, \u201cdedupe the oligos\u201d, '
+                    + '\u201chow many copies are on here\u201d. The same oligo against two '
+                    + 'DIFFERENT transcripts is left alone, and so are two chemistries over '
+                    + 'one site: both are things a design means to have.',
+                needs: 'compounds',
+                params: {
+                    action: {
+                        type: 'enum', values: ['find', 'remove'], default: 'find',
+                        about: 'find lists them and changes nothing; remove deletes every copy '
+                            + 'after the first. Use find unless the request says to remove, '
+                            + 'delete, clean up or dedupe'
+                    }
+                },
+                run: async (a) => {
+                    const act = (('' + ((a && a.action) || 'find')).toLowerCase() === 'remove')
+                        ? 'remove' : 'find';
+                    let r = null;
+                    try { r = await exec('baja/bio/duplicate-compounds.js', graph, { action: act }); }
+                    catch (e) { r = { ok: false, reason: ('' + (e && e.message ? e.message : e)) }; }
+                    if (!r || !r.ok) { result((r && r.reason) || 'The compounds could not be read.'); return r; }
+
+                    // THE GROUPS ARE SHOWN, NOT JUST COUNTED. "47 duplicates removed" with no
+                    // list is a number nobody can check, and this one deletes things.
+                    const rows = [];
+                    for (const g of r.groups.slice(0, 40)) {
+                        rows.push([g.trackName + ' ' + g.span[0] + '\u2013' + g.span[1],
+                            g.count + ' copies'
+                            + (g.sequence ? (' \u00b7 ' + g.sequence.slice(0, 40)) : '')
+                            + (g.names_differ ? (' \u00b7 named ' + g.names.join(', ')) : '')]);
+                    }
+                    if (r.groups.length > rows.length) {
+                        rows.push(['+' + (r.groups.length - rows.length) + ' more places', '']);
+                    }
+                    if (!rows.length) rows.push(['none', r.headline]);
+                    try {
+                        await exec('baja/bio/decor-help.js', { decor: { help: {
+                            title: (act === 'remove' ? 'Duplicate compounds removed'
+                                : 'Duplicate compounds'),
+                            rows: [['answer', r.headline]].concat(rows),
+                            note: r.note } } }, graph);
+                    } catch (e) { }
+                    result(r.headline);
+                    return r;
+                },
+                preview: (a) => {
+                    const act = (('' + ((a && a.action) || 'find')).toLowerCase() === 'remove')
+                        ? 'remove' : 'find';
+                    return (act === 'remove'
+                        ? 'DELETE every compound that repeats another on the same track, span, '
+                            + 'sequence and type, keeping the first of each'
+                        : 'list the compounds that repeat another on the same track, span, '
+                            + 'sequence and type, changing nothing');
+                },
+                argBlocker: () => {
+                    let n = 0;
+                    for (const t of tracks()) n += ((t && t.oligos) || []).length;
+                    if (!n) return 'there are no compounds on the canvas to check';
+                    return '';
+                }
+            },
+
+            {
                 // WHAT COMPETES WITH AN ACCEPTOR, OVER WHATEVER EXONS ARE IN FRONT OF YOU.
                 // The exon menu asks this of one exon at a time, which is the wrong unit for
                 // the question people actually arrive with: not "is exon 16 contested" but

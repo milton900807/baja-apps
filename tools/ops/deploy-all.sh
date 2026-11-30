@@ -2312,6 +2312,25 @@ if [[ $DO_API -eq 1 ]]; then
     "py/bajaclip-lib/bajaclip/scan.py:WHICH MODEL IS ASKED FOR BY NAME, AND A MISSING ONE IS NOT SUBSTITUTED" \
     "py/bajaclip-lib/bajaclip/weights/__init__.py:A SECOND MODEL IS NAMED HERE BUT DOES NOT RIDE ALONG" \
     "py/bajaclip-lib/bajaclip/weights/direction_map.v3.tsv:core_splicing_factor"
+  # ---- a pasted synthesis quote, read and mapped onto the tracks -------------------
+  #
+  # All-or-none across four files. The paste branch in manchester/editor.js is the only
+  # way in, paste-oligos.js is what it calls, and that calls the parser and the mapper.
+  # editor.js shipped alone would call a file that is not there, on every paste.
+  install_group "read a pasted synthesis quote and map its oligos to the tracks" \
+    "baja/chem/oligo-notation.js:THE BASES ARE NEVER READ BY A MODEL" \
+    "baja/chem/map-oligos-to-tracks.js:AN ASO IS ANTISENSE, which is the whole of the geometry" \
+    "baja/data/paste-oligos.js:THE TRIAGE IS A JUDGMENT, THE BASES ARE NOT" \
+    "manchester/editor.js:A SYNTHESIS QUOTE IS NOT PROSE AND IS NOT A SEQUENCE"
+
+  # ---- find or remove duplicate compounds ------------------------------------------
+  #
+  # All-or-none: the capability is what a prompt finds and the module is what it runs,
+  # and this one DELETES compounds, so a registered capability whose module is missing
+  # would turn a typed request into a crash rather than a refusal.
+  install_group "find or remove duplicate compounds" \
+    "baja/bio/duplicate-compounds.js:COMPOUNDS THAT ARE THE SAME COMPOUND TWICE" \
+    "baja/manchester/menu/editor-capabilities.js:THE SAME COMPOUND TWICE. Running a walk twice"
 fi
 
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
