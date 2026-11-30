@@ -2349,6 +2349,14 @@ if [[ $DO_API -eq 1 ]]; then
   install_group "compound arrows stand down once the compound can be seen" \
     "flexigraph/gene-draw.js:THE NUMBER WAS ANSWERING THE WRONG QUESTION" \
     "flexigraph/oligo.js:THE SAME NUMBER AS THE ARROW'S, and it has to be"
+
+  # ---- a mapped sequence is zoomed to, or offered when it landed in more than one --
+  #
+  # One file, but the marker matters: without it a stale copy keeps reporting a genomic
+  # coordinate and moving nothing, which is indistinguishable from the feature working
+  # on a track where the hit happens to be in view already.
+  install_group "zoom to a mapped sequence, or pick from the places it mapped" \
+    "baja/manchester/menu/paste-sequence-map.js:A MAPPED COMPOUND YOU CANNOT SEE IS HALF AN ANSWER"
 fi
 
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------

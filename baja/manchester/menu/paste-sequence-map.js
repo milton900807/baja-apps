@@ -305,6 +305,85 @@ function (graph, genegraph_panel_layout, sequence) {
         // This replaced a single pass at edit distance 1 that asked the user how far to
         // widen only after it had already missed, which both hid the exact/inexact
         // distinction and put a prompt in the way of the common case.
+        // ---- GOING TO A HIT ---------------------------------------------------------------
+        //
+        // FRAMED BY THE EDITOR'S OWN FRAMING, not by arithmetic worked out here.
+        // editor-capabilities.js's frameRange waits out any running animation, frames at
+        // least a readable number of bases however short the target is, and keeps the
+        // track's y range: a second implementation lands somewhere subtly different, which
+        // is exactly the kind of difference nobody reports and everybody notices.
+        const goToPlaced = async (p) => {
+            if (!p || !p.track || !p.compound) return false;
+            const c = p.compound;
+            const lo = Math.min(+c.xi, +(c.xf != null ? c.xf : c.xi));
+            const hi = Math.max(+c.xi, +(c.xf != null ? c.xf : c.xi));
+            if (!isFinite(lo) || !isFinite(hi)) return false;
+            try {
+                const CAP = await exec('baja/manchester/menu/editor-capabilities.js',
+                    graph, (typeof genegraph_panel_layout !== 'undefined') ? genegraph_panel_layout : null);
+                if (CAP && CAP.frameRange) {
+                    await CAP.frameRange(p.track, lo, hi);
+                    try { graph.selectedTrack = p.track; } catch (e) { }
+                    try { if (graph.wake) graph.wake(); } catch (e) { }
+                    return true;
+                }
+            } catch (e) { }
+            return false;
+        };
+
+        const zoomToPlaced = async (list) => {
+            const hits = (list || []).filter((p) => p && p.track && p.compound);
+            if (!hits.length) return;
+            if (hits.length === 1) { await goToPlaced(hits[0]); return; }
+
+            // MORE THAN ONE HIT IS A FINDING, NOT A PROBLEM. The same sequence on two tracks
+            // is the comparison someone pasted it to make, so the list says what separates
+            // them -- the track, the mismatches, the orientation, the position -- rather
+            // than picking the first and moving the view somewhere unexplained.
+            const esc = (t) => ('' + (t == null ? '' : t)).replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            const rows = hits.map((p, i) => {
+                const c = p.compound;
+                const ed = isFinite(c.editDistance) ? c.editDistance : null;
+                const where = isFinite(c.matchStart) ? ('@' + Math.round(c.matchStart)) : '';
+                const label = (p.track.name || 'track')
+                    + ' \u00b7 ' + (ed === 0 ? 'exact' : (ed == null ? '?' : (ed + ' mismatch' + (ed === 1 ? '' : 'es'))))
+                    + ((c.orientation && c.orientation !== 'Forward')
+                        ? (' \u00b7 ' + ('' + c.orientation).toLowerCase()) : '')
+                    + (where ? (' \u00b7 ' + where) : '');
+                return {
+                    label: 'Zoom to ' + label,
+                    click: async () => {
+                        try { graph.showSideMenu(null); } catch (e) { }
+                        const went = await goToPlaced(p);
+                        if (!went) { try { graph.setMessage(' Could not move the view to that hit. '); } catch (e) { } }
+                    },
+                    move: () => { }
+                };
+            });
+            const best = hits.reduce((m, p) => Math.min(m,
+                isFinite(p.compound.editDistance) ? p.compound.editDistance : 99), 99);
+            try {
+                graph.showSideMenu([
+                    { type: 'html', label: hits.length + ' places this sequence maps',
+                      html: '<div>' + esc(seq.length + ' nt mapped onto ' + hits.length
+                          + ' tracks' + (isFinite(best) ? (', best ' + (best === 0 ? 'exact'
+                              : (best + ' mismatch' + (best === 1 ? '' : 'es')))) : '') + '.')
+                          + '</div><div style="font-size:11px;color:#9fc4d4;margin-top:6px">'
+                          + 'All of them are placed on their tracks already. Pick one to look at it.'
+                          + '</div>' },
+                    { type: 'separator' },
+                    ...rows,
+                    { type: 'separator' },
+                    { label: 'Close', click: () => { try { graph.showSideMenu(null); } catch (e) { } }, move: () => { } }
+                ], null, 'Where it mapped');
+            } catch (e) {
+                // No menu to offer it in: going to the best hit beats going nowhere, and the
+                // message above already says every place it landed.
+                await goToPlaced(hits[0]);
+            }
+        };
+
         const ED_LADDER = [0, 1, 2];
         const nTracks = (graph.track || []).length;
         if (!nTracks) {
@@ -334,6 +413,16 @@ function (graph, genegraph_panel_layout, sequence) {
                 + ' — ' + placed.map(describePlaced).join(', ')
                 + '.  [searched ' + params + '; tried edit distance '
                 + ED_LADDER.slice(0, ED_LADDER.indexOf(hitEd) + 1).join(', ') + '] ');
+            // A MAPPED COMPOUND YOU CANNOT SEE IS HALF AN ANSWER. The message says where it
+            // landed, in genomic coordinates, and leaves the finding of it to whoever reads
+            // the number: on a 64 kb track at a zoom that fits the gene, an 18-mer is a
+            // fraction of a pixel. The point of mapping a sequence is to look at where it
+            // mapped.
+            //
+            // ONE HIT GOES STRAIGHT THERE. More than one is a choice nobody can make from a
+            // sentence, so the choice is offered: every hit, what it cost in mismatches and
+            // which way round it sits, and the view moves on the one that is picked.
+            try { await zoomToPlaced(placed); } catch (e) { }
             restoreHover();
             return;
         }
