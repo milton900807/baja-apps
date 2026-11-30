@@ -465,6 +465,14 @@ function (path, config) {
         };
 
         draw();
+        // ARRIVING TO OPEN ONE. The home screen's "Projects already under way" sends
+        // config.open rather than keeping its own list of what exists: two lists of the same
+        // files, in two places, is two answers to the same question. An empty project is
+        // already drawn behind the picker, so closing it leaves a usable screen rather than
+        // nothing.
+        if (!docPath && config && config.open) {
+            openProjects();
+        }
         if (docPath && !doc.name) {
             alarm('That project could not be read, so this is a new one. Nothing has been overwritten: '
                 + 'saving writes a file named after whatever you call it.');

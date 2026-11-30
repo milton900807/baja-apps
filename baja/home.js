@@ -151,6 +151,26 @@ function () {
             + '<span style="display:block;font:13px Arial;color:#6b8793;margin-top:4px;">Open one to edit it, see what it has '
             + 'raised, or pull in donations.</span></button></div>';
 
+        // PROJECT: the work itself, as opposed to the apps the work is done in.
+        //
+        // A project is a design, a workbook of costs, some data and a set of files, and until
+        // there was somewhere to put them together the only way in was to pick an app and
+        // remember which file in it belonged to what. This door is the other way round:
+        // start from the project, and open the apps from inside it.
+        //
+        // Two ways in, the same two Funds has: a new one, and the ones already under way.
+        const PROJECT = '<div style="display:flex;gap:14px;flex-wrap:wrap;">'
+            + '<button data-proj="new" class="baja-home-proj" style="flex:1 1 300px;cursor:pointer;text-align:left;border:1px solid #7c3aed;'
+            + 'background:#7c3aed;color:#fff;border-radius:12px;padding:16px 18px;">'
+            + '<span style="display:block;font:800 16px Arial;">Start a project</span>'
+            + '<span style="display:block;font:13px Arial;opacity:.93;margin-top:4px;">Name it, then point it at the design '
+            + 'it IS, the workbook its costs are in, and whatever else belongs to it.</span></button>'
+            + '<button data-proj="mine" class="baja-home-proj" style="flex:1 1 300px;cursor:pointer;text-align:left;border:1px solid #cfdbe2;'
+            + 'background:#fff;border-radius:12px;padding:16px 18px;">'
+            + '<span style="display:block;font:800 16px Arial;color:#12242c;">Projects already under way</span>'
+            + '<span style="display:block;font:13px Arial;color:#6b8793;margin-top:4px;">Open one to see its files, mark a '
+            + 'primary design, or carry on where it was left.</span></button></div>';
+
         // An app marked `tools` is listed under Tools rather than Design. Every tile keeps its
         // index in APPS, which is what its data-app hook opens.
         const DESIGN = '<div style="display:flex;gap:12px;flex-wrap:wrap;">'
@@ -214,6 +234,7 @@ function () {
             + '<div style="font:14px Arial;color:#6b8793;margin:6px 0 20px;word-break:break-word;">' + esc(who) + '</div>'
             + '<div style="display:flex;gap:14px;flex-wrap:wrap;">'
             + door('funds', 'Funds', 'Raise money for a rare disease', '#16a34a')
+            + door('project', 'Project', 'The work itself: its design, its costs, its files', '#7c3aed')
             + door('design', 'Design', 'The tools for designing a therapy', '#0f6e7a')
             + door('tools', 'Tools', 'Files, project planning, analytics and more', '#5b7d86')
             + '</div>'
@@ -225,6 +246,7 @@ function () {
         // it is also the first thing a screen reader reaches.
         const SUB = {
             funds: { title: 'Funds', line: 'Raise money for a rare disease', body: () => FUNDS },
+            project: { title: 'Project', line: 'The work itself: its design, its costs, its files', body: () => PROJECT },
             design: { title: 'Design', line: 'The tools for designing a therapy', body: () => DESIGN },
             tools: { title: 'Tools', line: 'Files, project planning, analytics and more', body: () => TOOLS },
         };
@@ -310,7 +332,9 @@ function () {
                 b.style.boxShadow = on ? '0 4px 18px rgba(16,40,56,0.16)' : '0 3px 14px rgba(16,40,56,0.09)';
             }
             const el = panelEl();
-            const want = openDoor === 'funds' ? FUNDS : (openDoor === 'design' ? DESIGN : (openDoor === 'tools' ? TOOLS : ''));
+            const want = openDoor === 'funds' ? FUNDS
+                : (openDoor === 'project' ? PROJECT
+                    : (openDoor === 'design' ? DESIGN : (openDoor === 'tools' ? TOOLS : '')));
             if (el.innerHTML !== want) el.innerHTML = want;
             el.style.display = openDoor ? '' : 'none';
             if (openDoor) place();
@@ -350,6 +374,8 @@ function () {
                 if (a) return act(() => h.app(+a.getAttribute('data-app')));
                 const f = t.closest('[data-fund]');
                 if (f) return act(() => h.fund(f.getAttribute('data-fund')));
+                const pj = t.closest('[data-proj]');
+                if (pj) return act(() => h.proj(pj.getAttribute('data-proj')));
                 if (!t.closest('#' + PANEL_ID)) h.away();
             };
             // Non-passive: useCapture leaves `passive` to the browser, and a capture
@@ -394,6 +420,15 @@ function () {
             fund: async (w) => {
                 if (w === 'new') await leaveFor('fundraise/console', '/app/fundraise/console', null, 'Fundraising');
                 else await leaveFor('fundraise/admin', '/app/fundraise/admin', null, 'your campaigns');
+            },
+            // A NEW PROJECT AND AN EXISTING ONE ARE THE SAME SCREEN. The console opens empty
+            // for a new project and opens its own file picker when it is told to, rather than
+            // this page keeping a second list of what exists: two lists of the same files,
+            // kept in two places, is two answers to the same question.
+            proj: async (w) => {
+                const cfg = (w === 'mine') ? { open: true } : null;
+                await leaveFor('project/console', '/app/project/console', ['', cfg],
+                    w === 'mine' ? 'your projects' : 'a new project');
             },
             away: () => { if (!phone && openDoor) { openDoor = ''; paint(); } },
             moved: () => { if (openDoor) place(); },

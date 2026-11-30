@@ -107,5 +107,32 @@ ok(/Still to come/.test(con), 'the sections that are not built yet are named');
 ok(/fundraise\/plan-editor\.js and plan-view\.js/.test(con),
     'with where they will come from, which is code that already exists');
 
+// ---- THE WAY IN IS THE HOME SCREEN ----------------------------------------------------------
+//
+// A project is the work itself, as opposed to the apps the work is done in. Until there was a
+// door for it, the only way in was to pick an app and remember which file in it belonged to
+// what. The door is the other way round: start from the project, open the apps from inside it.
+const home = fs.readFileSync('baja/home.js', 'utf8');
+ok(/door\('project', 'Project'/.test(home), 'there is a Project door beside Funds and Design');
+ok(/data-proj="new"/.test(home) && /data-proj="mine"/.test(home),
+    'with the same two ways in Funds has: a new one, and the ones already under way');
+ok(/const pj = t\.closest\('\[data-proj\]'\)/.test(home),
+    'and the press dispatch answers them, which is what the other hooks go through');
+ok(/proj: async \(w\) =>/.test(home), 'the handler is there');
+ok(/openDoor === 'project' \? PROJECT/.test(home),
+    'the desktop panel knows what to draw');
+ok(/project: \{ title: 'Project'/.test(home),
+    'and so does the phone, where a door is a page of its own');
+
+// TWO LISTS OF THE SAME FILES, IN TWO PLACES, IS TWO ANSWERS. "Projects already under way"
+// does not keep its own list: it opens the console and tells it to ask.
+ok(/\{ open: true \}/.test(home), 'opening an existing one passes a flag, not a list');
+ok(!/\.project/.test(home.slice(home.indexOf('const PROJECT'), home.indexOf('// An app marked'))),
+    'the home screen never reads the projects folder itself');
+ok(/if \(!docPath && config && config\.open\)/.test(con),
+    'and the console answers it by opening its own picker');
+ok(/An empty project is/.test(con),
+    'behind an empty project, so closing the picker leaves a usable screen');
+
 console.log(fails ? ('\n' + fails + ' FAILED') : '\nall good');
 process.exit(fails ? 1 : 0);

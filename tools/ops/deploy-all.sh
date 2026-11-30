@@ -2495,6 +2495,17 @@ if [[ $DO_API -eq 1 ]]; then
   # console-shell.js is the look both consoles wear. The vocabulary grew in fundraising
   # while that was the only console and none of it is about fundraising; a second copy
   # would have drifted by the first time either was touched.
+  # ---- the Project door on the home screen -----------------------------------------
+  #
+  # A project is the work itself, as opposed to the apps the work is done in. Until
+  # there was a door for it the only way in was to pick an app and remember which file
+  # in it belonged to what. "Projects already under way" passes a flag rather than
+  # keeping its own list of what exists: two lists of the same files, in two places, is
+  # two answers to the same question.
+  install_group "start a project from the home screen" \
+    "baja/home.js:PROJECT: the work itself, as opposed to the apps" \
+    "project/console.js:ARRIVING TO OPEN ONE"
+
   install_group "the Project Manager, and one console shell under both consoles" \
     "baja/ui/console-shell.js:THE CONSOLE SHELL: the look every full-screen console" \
     "project/console.js:THE PROJECT MANAGER." \
