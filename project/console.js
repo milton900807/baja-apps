@@ -418,20 +418,31 @@ function (path, config) {
         };
 
         // ---- the other head buttons -------------------------------------------------------------------
+        // WHICH PROJECTS EXIST IS ITS OWN SCREEN, not a file browser. Asking "which file?"
+        // of somebody who wants to know which PROJECTS there are is the wrong question, and
+        // it answers with every file in the account. project/projects-screen.js reads the
+        // projects and lists them: name, state, how many files, when it was last saved.
         const openProjects = async () => {
-            // My projects is My Files looking at the projects folder: a second list of the
-            // same files, kept somewhere else, would be a second answer to what exists.
+            const wasHidden = wrap.style.display;
             try {
-                const picked = await exec('project/pick-file.js',
-                    { hide: wrap, title: 'Open a project', root: '/' + user });
-                if (picked && picked.path && /\.project$/i.test(picked.path)) {
+                wrap.style.display = 'none';
+                const picked = await exec('project/projects-screen.js', {});
+                wrap.style.display = wasHidden;
+                if (!picked) return;
+                if (picked.create) {
+                    // "Start a project" from that screen means a NEW one, and this console
+                    // with nothing in it is already that. Nothing to do but come back to it.
+                    return;
+                }
+                if (picked.path) {
                     try { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); } catch (e) { }
                     try { window.history.pushState({}, '', '/app/project/console?path=' + encodeURIComponent(picked.path)); } catch (e) { }
                     exec('project/console', picked.path);
-                } else if (picked && picked.path) {
-                    alarm('That is not a project file.');
                 }
-            } catch (e) { alarm('Could not open My Files: ' + (e && e.message ? e.message : e)); }
+            } catch (e) {
+                wrap.style.display = wasHidden;
+                alarm('Could not list your projects: ' + (e && e.message ? e.message : e));
+            }
         };
 
         $('pc-save').onclick = () => save();

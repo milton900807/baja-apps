@@ -139,15 +139,31 @@ ok(/openDoor === 'project' \? PROJECT/.test(home),
 ok(/project: \{ title: 'Project'/.test(home),
     'and so does the phone, where a door is a page of its own');
 
-// TWO LISTS OF THE SAME FILES, IN TWO PLACES, IS TWO ANSWERS. "Projects already under way"
-// does not keep its own list: it opens the console and tells it to ask.
-ok(/\{ open: true \}/.test(home), 'opening an existing one passes a flag, not a list');
+// WHICH PROJECTS EXIST IS ITS OWN SCREEN. Asking "which file?" of somebody who wants to know
+// which PROJECTS there are is the wrong question, and a file browser answers it with every
+// file in the account.
+ok(/exec\('project\/projects-screen\.js'/.test(home),
+    '"already under way" opens the list of projects');
 ok(!/\.project/.test(home.slice(home.indexOf('const PROJECT'), home.indexOf('// An app marked'))),
-    'the home screen never reads the projects folder itself');
-ok(/if \(!docPath && config && config\.open\)/.test(con),
-    'and the console answers it by opening its own picker');
-ok(/An empty project is/.test(con),
-    'behind an empty project, so closing the picker leaves a usable screen');
+    'and the home screen never reads the projects folder itself');
+ok(/exec\('project\/projects-screen\.js'/.test(con),
+    'so does the console, rather than carrying a second list');
+
+const list = fs.readFileSync('project/projects-screen.js', 'utf8');
+ok(/get-nodes/.test(list), 'the list is read from the endpoint the file browser itself lists from');
+ok(/const projectsFor = async/.test(list),
+    'and every place a project can be is one function, because that is what groups widen');
+ok(/A group's folder joins this list/.test(list), 'which is said, so the next hand knows where to add one');
+// A project that exists and cannot be parsed is exactly the one somebody needs to get at.
+ok(/broken: !ok/.test(list) && /could not be read/.test(list),
+    'a project whose file will not parse is still listed, and says so');
+ok(/Promise\.all/.test(list),
+    'the details are read in parallel: twenty projects is not twenty waits');
+ok(/rows\.sort/.test(list), 'most recently saved first, which is the one being come back to');
+ok(/No projects yet/.test(list), 'and an empty account is told what a project is for');
+// Back from the list means back to where it was opened from, not a blank page.
+ok(/await exec\('baja\/home\.js'\)/.test(home), 'going back from the list returns to the home screen');
+ok(/wrap\.style\.display = wasHidden/.test(con), 'and to the console when it was opened from there');
 
 console.log(fails ? ('\n' + fails + ' FAILED') : '\nall good');
 process.exit(fails ? 1 : 0);

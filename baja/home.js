@@ -421,14 +421,27 @@ function () {
                 if (w === 'new') await leaveFor('fundraise/console', '/app/fundraise/console', null, 'Fundraising');
                 else await leaveFor('fundraise/admin', '/app/fundraise/admin', null, 'your campaigns');
             },
-            // A NEW PROJECT AND AN EXISTING ONE ARE THE SAME SCREEN. The console opens empty
-            // for a new project and opens its own file picker when it is told to, rather than
-            // this page keeping a second list of what exists: two lists of the same files,
-            // kept in two places, is two answers to the same question.
+            // A NEW PROJECT GOES STRAIGHT TO THE CONSOLE. Looking for one that exists goes to
+            // the list, which is a screen of its own: this page keeps no list of what exists,
+            // because two lists of the same files, in two places, is two answers to the same
+            // question.
             proj: async (w) => {
-                const cfg = (w === 'mine') ? { open: true } : null;
-                await leaveFor('project/console', '/app/project/console', ['', cfg],
-                    w === 'mine' ? 'your projects' : 'a new project');
+                if (w === 'mine') {
+                    openDoor = ''; gone();
+                    window.__bajaHomeHandlers = null;
+                    const picked = await exec('project/projects-screen.js', {});
+                    // Back from that screen with nothing chosen means back HERE, not a blank
+                    // page: it was opened from this one and is the only way back to it.
+                    if (!picked) { await exec('baja/home.js'); return; }
+                    if (picked.path) {
+                        await open('project/console', '/app/project/console?path='
+                            + encodeURIComponent(picked.path), ['', null], 'a project');
+                        return;
+                    }
+                    await open('project/console', '/app/project/console', ['', null], 'a new project');
+                    return;
+                }
+                await leaveFor('project/console', '/app/project/console', ['', null], 'a new project');
             },
             away: () => { if (!phone && openDoor) { openDoor = ''; paint(); } },
             moved: () => { if (openDoor) place(); },

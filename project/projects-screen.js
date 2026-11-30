@@ -1,0 +1,207 @@
+function (opts) {
+
+    // THE PROJECTS A PERSON CAN OPEN.
+    //
+    //   const picked = await exec('project/projects-screen.js', {});
+    //   // -> { path, name } for the one chosen, or null if they went back
+    //
+    // A LIST, DRAWN HERE, NOT A FILE BROWSER. Choosing a project went through the Angular
+    // file browser twice and came back unusable both times: a dialog sizes itself around its
+    // content, and a browser handed no width reports a grid of icons with no names under
+    // them. Even working it was the wrong question -- it asked "which file?" of somebody who
+    // wanted to know which PROJECTS there are, and answered with every file in the account.
+    //
+    // So this reads the projects and draws them: name, what state it is in, how many files it
+    // holds, when it was last saved. It is the same fixed overlay the console is drawn as,
+    // which is the one approach in this application that has worked on the first try.
+    //
+    // WHERE THE LIST COMES FROM is one function, projectsFor(), because that is the thing
+    // groups will widen. Today a person can open the projects in their own folder; once a
+    // project can belong to a group, the group's folder is another place to look, and it
+    // should be one change here rather than a second list somewhere else.
+    //
+    // Resolves { path, name }, or null for "back" / "start a new one" (which the caller then
+    // handles, because creating a project is the console's job, not this screen's).
+
+    return new Promise(async (resolve) => {
+        const O = opts || {};
+        const S = await exec('baja/ui/console-shell.js');
+        const esc = S.esc;
+        const host = (window['env'] && window['env']['apiUrl']) || window.location.origin;
+        const user = ('' + ((typeof getUser === 'function' ? getUser() : '') || '')).trim();
+        const ID = 'baja-projects-screen';
+        let done = false;
+
+        const finish = (v) => {
+            if (done) return;
+            done = true;
+            try { const el = document.getElementById(ID); if (el && el.parentNode) el.parentNode.removeChild(el); } catch (e) { }
+            resolve(v || null);
+        };
+
+        if (!user) {
+            S.signInFirst({
+                id: ID, title: 'Projects',
+                line: 'Sign in to see your projects. They are saved in your own files, so this '
+                    + 'screen needs an account.'
+            });
+            // Nothing to wait for: there is no list to pick from and no way to make one.
+            setTimeout(() => finish(null), 0);
+            return;
+        }
+
+        // ---- reading -----------------------------------------------------------------------
+        const read = async (p) => {
+            const ask = async (q) => await POSTJSON({ path: q, key: 'user', user: user }, host + '/load-file');
+            let rs = await ask((function () { try { return decodeURIComponent(p); } catch (e) { return p; } })());
+            if (rs && rs.shared_from) {
+                let q = '' + rs.shared_from;
+                if (!q.startsWith('/')) q = '/' + q;
+                rs = await ask(q);
+            }
+            return rs;
+        };
+
+        // The files in one folder. /get-nodes is what the file browser itself lists from, so
+        // this is the same view of a folder the rest of the application has.
+        const nodesIn = async (folder) => {
+            try {
+                const url = host + '/get-nodes?key=user&path=' + encodeURIComponent(folder);
+                const rs = await GETJSON(url, { 'x-user-id': user });
+                const vals = (rs && (rs.values || rs.nodes)) || [];
+                return Array.isArray(vals) ? vals : [];
+            } catch (e) { return []; }
+        };
+
+        // EVERY PLACE A PROJECT CAN BE, in one function. Today: the account's own projects
+        // folder. A group's folder joins this list and nothing else changes.
+        const projectsFor = async (who) => {
+            const out = [];
+            const seen = {};
+            const folders = ['/' + who + '/projects', '/' + who];
+            for (const f of folders) {
+                for (const n of await nodesIn(f)) {
+                    if (n && n.isFolder) continue;
+                    const nm = '' + ((n && n.name) || '');
+                    if (!/\.project$/i.test(nm)) continue;
+                    const p = '' + ((n && n.path) || '');
+                    if (!p || seen[p]) continue;
+                    seen[p] = true;
+                    out.push({ path: p, file: nm });
+                }
+            }
+            return out;
+        };
+
+        // ---- the screen ----------------------------------------------------------------------
+        const A = (id, label, kind) => S.btn(id, label, kind);
+        const wrap = S.frame({
+            id: ID,
+            title: 'Projects',
+            blurb: 'Everything you can open. A project points at the design it is, the workbook '
+                + 'its costs are in, and the rest of its files.',
+            user: user,
+            menu: [{ key: 'back', label: 'Back' }],
+            actions: A('ps-new', 'Start a project', 'go') + A('ps-back', 'Back')
+        });
+        document.body.appendChild(wrap);
+        try { document.title = 'Projects'; } catch (e) { }
+        for (const ev of ['keydown', 'keyup', 'paste', 'cut', 'copy', 'input']) {
+            wrap.addEventListener(ev, (e) => { try { e.stopPropagation(); } catch (e2) { } });
+        }
+        const body = wrap.querySelector('.cs-body');
+        const $ = (id) => wrap.querySelector('#' + id);
+        S.wireMenu(wrap, ID, (k) => { if (k === 'back') finish(null); });
+        $('ps-back').onclick = () => finish(null);
+        $('ps-new').onclick = () => finish({ create: true });
+        wrap.addEventListener('keydown', (e) => { if (e && e.key === 'Escape') finish(null); });
+
+        const show = (inner) => {
+            body.innerHTML = '<div style="flex:1 1 560px;max-width:900px;">' + inner + '</div>';
+        };
+
+        show(S.sec('Looking', { first: true })
+            + '<div style="margin-top:12px;font:13px system-ui;color:' + S.C.dim + ';">Reading your files…</div>');
+
+        // ---- the list ---------------------------------------------------------------------------
+        const found = await projectsFor(user);
+
+        // Each project's own details. Read in parallel: a person with twenty projects should
+        // not wait for twenty round trips one after another. A file that will not read is
+        // still listed, under its file name, because a project that exists and cannot be
+        // parsed is exactly the one somebody needs to get at.
+        const rows = await Promise.all(found.map(async (f) => {
+            let doc = null;
+            try {
+                const rs = await read(f.path);
+                const raw = rs && (rs.value != null ? rs.value : rs.data);
+                if (raw) doc = (typeof raw === 'string') ? JSON.parse(raw) : raw;
+            } catch (e) { doc = null; }
+            const ok = !!(doc && doc.kind === 'project');
+            return {
+                path: f.path,
+                file: f.file,
+                name: (ok && ('' + (doc.name || '')).trim()) || f.file.replace(/\.project$/i, ''),
+                status: ok ? ('' + (doc.status || '')) : '',
+                files: ok ? ((doc.files || []).length) : 0,
+                primary: ok ? ('' + (doc.primary || '')) : '',
+                updated: ok ? ('' + (doc.updated || '')) : '',
+                broken: !ok
+            };
+        }));
+
+        // Most recently saved first: the one somebody is coming back to is almost always the
+        // one they left. Anything with no date sorts under them rather than on top.
+        rows.sort((a, b) => ('' + b.updated).localeCompare('' + a.updated));
+
+        const when = (iso) => {
+            const t = ('' + (iso || '')).trim();
+            if (!t) return '';
+            try {
+                const d = new Date(t);
+                if (isNaN(+d)) return '';
+                return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+            } catch (e) { return ''; }
+        };
+
+        const row = (r, i) => '<button type="button" class="ps-row" data-i="' + i + '" '
+            + 'style="display:block;width:100%;text-align:left;cursor:pointer;margin-top:8px;'
+            + 'padding:13px 15px;border-radius:10px;background:rgba(255,255,255,0.03);'
+            + 'border:1px solid rgba(255,255,255,0.10);color:inherit;font:inherit;">'
+            + '<div style="display:flex;gap:12px;align-items:baseline;">'
+            + '<span style="font:600 15px system-ui;">' + esc(r.name) + '</span>'
+            + (r.status ? ('<span style="font:600 10.5px system-ui;letter-spacing:.06em;'
+                + 'text-transform:uppercase;color:' + S.C.accent + ';">' + esc(r.status) + '</span>') : '')
+            + (r.broken ? ('<span style="font:600 10.5px system-ui;color:' + S.C.bad
+                + ';">could not be read</span>') : '')
+            + '<span style="margin-left:auto;font:12px system-ui;color:' + S.C.dim + ';">'
+            + esc(when(r.updated)) + '</span></div>'
+            + '<div style="margin-top:4px;font:12px system-ui;color:' + S.C.dim + ';">'
+            + (r.broken
+                ? esc(r.file)
+                : (r.files + ' file' + (r.files === 1 ? '' : 's')
+                    + (r.primary ? (' · primary: ' + esc((r.primary.split('/').pop() || ''))) : '')))
+            + '</div></button>';
+
+        if (!rows.length) {
+            show(S.sec('No projects yet', { first: true })
+                + '<div style="margin-top:12px;padding:16px;border-radius:10px;border:1px dashed '
+                + 'rgba(159,195,214,0.3);font:13px/1.65 system-ui;color:' + S.C.dim + ';max-width:62ch;">'
+                + 'A project is the work itself: it points at the design it IS, the workbook its '
+                + 'costs are in, and whatever else belongs to it, and the files stay editable '
+                + 'where they already live. Press <b>Start a project</b> above to make the '
+                + 'first one.</div>');
+            return;
+        }
+
+        show(S.sec(rows.length + (rows.length === 1 ? ' project' : ' projects'), { first: true })
+            + '<div id="ps-list">' + rows.map(row).join('') + '</div>');
+
+        for (const el of wrap.querySelectorAll('.ps-row')) {
+            el.onclick = () => {
+                const r = rows[+el.getAttribute('data-i')];
+                if (r) finish({ path: r.path, name: r.name });
+            };
+        }
+    });
+}
