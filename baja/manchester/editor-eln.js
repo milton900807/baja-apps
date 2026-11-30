@@ -1457,16 +1457,62 @@ function (lib_id, file_id) {
 
             }
 
+            // SHARE OPENS THE SHARING DIALOG.
+            //
+            // It used to print a URL into an infoPrompt: the owner's own path, under the
+            // owner's own user name. That link opens for nobody else -- no copy is made, no
+            // access is granted, no email is sent -- so the one thing it looked like it did
+            // was the one thing it did not do. Whoever was sent it got a sign-in page or a
+            // file-not-found.
+            //
+            // manchester/design-share.js is the dialog the Genome Viewer and the design
+            // strategies already use, and it does both of the things sharing can mean: a
+            // public view-only link, or a copy and an email for each named person. It takes
+            // the project rather than a design here, and a public link opens the editor.
+            //
+            // WHAT IS SHARED IS WHAT IS SAVED. The alternative is re-serializing the live
+            // graph, and the save routine does that by nulling the canvas and the mouse
+            // listeners and then putting them back -- not something to do behind a dialog the
+            // user may simply close. So the saved file is read, and the dialog says plainly
+            // that unsaved changes are not in it.
             file_items.push({
                 'label': 'Share', 'ionfunction': createIonFunction(async () => {
-                    let host_ = window['env']['appHost']
-                    let tp = path;
-                    if (path.startsWith('/myfiles/')) {
-                        tp = path.substring(9)
+                    try {
+                        const openShare = await exec('manchester/design-share.js');
+                        let tp = path;
+                        if (tp.startsWith('/myfiles/')) tp = tp.substring(9);
+                        const base = (('' + tp).split('/').pop() || 'project').replace(/\.baja$/i, '');
+                        openShare(null, base, {
+                            what: 'project',
+                            ext: '.baja',
+                            viewer: 'manchester/editor',
+                            note: 'The project is shared as it was last saved.',
+                            textOf: async () => {
+                                const api = window['env']['apiUrl'];
+                                const ask = async (p_) => await POSTJSON(
+                                    { path: p_, key: 'user', user: getUser() }, api + '/load-file');
+                                let rs = await ask((function () {
+                                    try { return decodeURIComponent(path); } catch (e) { return path; }
+                                })());
+                                // A share pointer: a light file holding the real path.
+                                if (rs && rs.shared_from) {
+                                    let q = '' + rs.shared_from;
+                                    if (!q.startsWith('/')) q = '/' + q;
+                                    rs = await ask(q);
+                                }
+                                const v = rs && (rs.value != null ? rs.value : rs.data);
+                                if (!v) {
+                                    throw new Error('the saved project could not be read'
+                                        + ((rs && (rs.error || rs.status)) ? (': ' + (rs.error || rs.status)) : '')
+                                        + '. Save it first, then share.');
+                                }
+                                return v;
+                            }
+                        });
+                    } catch (e) {
+                        try { graph.setError('Could not open sharing: ' + e, 8); }
+                        catch (e2) { try { infoPrompt('Could not open sharing: ' + e); } catch (e3) { } }
                     }
-
-                    infoPrompt("Share link: " + `${host_}/app/manchester/editor?path=/${getUser()}/${tp}`)
-
                 })
             })
 

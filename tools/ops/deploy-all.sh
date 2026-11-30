@@ -2482,6 +2482,19 @@ if [[ $DO_API -eq 1 ]]; then
   install_group "the IDT order file spells the ordering strand" \
     "manchester/io/download-hub.js:THE LETTERS ARE THE ORDERING STRAND"
 
+  # ---- Share opens the sharing dialog ---------------------------------------------
+  #
+  # The editor's Share printed a URL into an infoPrompt: the owner's own path under the
+  # owner's own user name. No copy, no access granted, no email -- it opened for nobody
+  # but the person who already had the file. manchester/design-share.js is the dialog
+  # the Genome Viewer and the design strategies already use, and it now takes a project:
+  # a public view-only link, or a copy and an email per named person. What is shared is
+  # what is SAVED, read back with /load-file, because re-serializing the live graph means
+  # nulling the canvas and the listeners the way the save routine does.
+  install_group "the editor Share button opens the sharing dialog" \
+    "baja/manchester/editor-eln.js:SHARE OPENS THE SHARING DIALOG" \
+    "manchester/design-share.js:ONE SHARING DIALOG"
+
   # ---- the modal's text was navy on navy ------------------------------------------
   install_group "the export report is legible on the dark panel" \
     "flexigraph/gene.js:LIGHT TEXT: THE MODAL IS NAVY"

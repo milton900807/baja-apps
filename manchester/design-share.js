@@ -4,17 +4,37 @@ function () {
     //                   it, opened view-only by anyone through manchester/viewer.js;
     //   with people     a copy for each address through /share-with, which emails a link that
     //                   opens in the Design Viewer after sign-in.
-    // Returns open(doc, name): a dialog offering both, for a document already built.
-    return (doc, name) => {
+    // Returns open(doc, name, opts): a dialog offering both, for a document already built.
+    //
+    // opts, for sharing something that is NOT an LOH design doc:
+    //   what     the noun in the heading and the prose: 'project', 'genome', ...
+    //   ext      the file extension the copy is saved under ('.baja')
+    //   viewer   the app a public link opens ('manchester/editor'); the default is the
+    //            Design Viewer, which can only read a design
+    //   textOf   an async function returning the content to share, instead of the doc being
+    //            JSON-stringified. A project is a saved file of its own and re-serializing
+    //            the live graph would mean reaching into the editor's canvas and listeners,
+    //            which is what the save routine does to it and then has to undo. Reading what
+    //            is saved shares what is saved, and nothing on screen is touched.
+    //   note     one line under the heading, for anything the sharer should know first --
+    //            that a project is shared as it was last saved, for instance.
+    //
+    // ONE SHARING DIALOG. The editor's Share wrote a link into an infoPrompt: a URL to the
+    // owner's own path, which opens for nobody else, with no copy made and no email sent. A
+    // second dialog built beside this one would have been a second set of answers to who can
+    // see what.
+    return (doc, name, opts) => {
+        const O = opts || {};
         const host_ = window['env']['apiUrl'];
         const user = ('' + ((typeof getUser === 'function' ? getUser() : '') || '')).trim();
         const esc = (t) => ('' + (t == null ? '' : t)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
         const body = (r) => (r && r.error && typeof r.error === 'object') ? r.error : r;
         // The same dialog shares a design strategy (.design) and a mutational matrix (.mutmax):
         // the extension comes from the name it is given, and only the wording follows it.
-        const ext = /\.mutmax$/i.test('' + (name || '')) ? '.mutmax' : '.design';
-        const what = ext === '.mutmax' ? 'mutational matrix' : 'design strategy';
-        let fileName = ('' + (name || 'LOH_design_strategy')).replace(/[\\/]+/g, '_').replace(/\.(design|mutmax)$/i, '').trim() || 'LOH_design_strategy';
+        const ext = O.ext || (/\.mutmax$/i.test('' + (name || '')) ? '.mutmax' : '.design');
+        const what = O.what || (ext === '.mutmax' ? 'mutational matrix' : 'design strategy');
+        const viewerApp = O.viewer || 'manchester/viewer';
+        let fileName = ('' + (name || 'LOH_design_strategy')).replace(/[\\/]+/g, '_').replace(/\.(design|mutmax|baja)$/i, '').trim() || 'LOH_design_strategy';
         fileName += ext;
 
         try { const old = document.getElementById('baja-design-share'); if (old && old.parentNode) old.parentNode.removeChild(old); } catch (e) { }
@@ -27,7 +47,9 @@ function () {
         wrap.innerHTML = '<div style="position:absolute;top:70px;left:50%;transform:translateX(-50%);width:min(560px,94vw);max-height:calc(100vh - 100px);overflow:auto;'
             + 'background:#0b2545;color:#fff;border:1px solid rgba(255,255,255,0.14);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,0.45);padding:18px;">'
             + '<div style="font:700 16px Arial;margin-bottom:4px;">Share this ' + what + '</div>'
-            + '<div style="font:12px Arial;color:#9fb3c8;margin-bottom:14px;">' + esc(fileName) + '</div>'
+            + '<div style="font:12px Arial;color:#9fb3c8;margin-bottom:14px;">' + esc(fileName)
+            + (O.note ? ('<div style="margin-top:6px;color:#fcd34d;">' + esc(O.note) + '</div>') : '')
+            + '</div>'
             + '<div style="font:700 13px Arial;margin-bottom:6px;">A public link</div>'
             + '<div style="font:12px Arial;color:#9fb3c8;margin-bottom:8px;">Anyone with the link can view it, without signing in.</div>'
             + btn('ds-public', 'Create a public link', false)
@@ -52,18 +74,29 @@ function () {
             $('ds-public').disabled = true; $('ds-send').disabled = true;
             return;
         }
-        const text = JSON.stringify(doc);
+        // THE CONTENT, FETCHED WHEN IT IS NEEDED. A project is read from the server and that
+        // is a request; doing it to open a dialog the user may close again is a request for
+        // nothing. It is also the step most likely to fail -- an unsaved project, a path that
+        // has moved -- and a failure has somewhere to be said once a button has been pressed.
+        let __text = null;
+        const contentOf = async () => {
+            if (__text != null) return __text;
+            __text = O.textOf ? await O.textOf() : JSON.stringify(doc);
+            if (!__text) throw new Error('there is nothing saved to share');
+            return __text;
+        };
 
         $('ds-public').onclick = async () => {
             const out = $('ds-public-out');
             $('ds-public').disabled = true;
             out.textContent = 'Creating the link...';
             try {
+                const text = await contentOf();
                 const rs = await POSTJSON({ name: fileName, key: 'user', user: user, spath: 'public', value: text }, host_ + '/save-user-data');
                 if (!rs || !(rs.status === 'saved' || rs.path)) throw new Error((rs && (rs.status || rs.error)) || 'the copy could not be saved');
                 try { await POSTJSON({ name: '.share', key: 'user', user: user, spath: 'public', value: 'public\n/public' }, host_ + '/save-user-data'); } catch (e) { }
                 const sharedPath = ('' + (rs.path || '')).replace(/\/{2,}/g, '/');
-                let link = window.location.origin + '/app/manchester/viewer?path=' + encodeURIComponent(sharedPath);
+                let link = window.location.origin + '/app/' + viewerApp + '?path=' + encodeURIComponent(sharedPath);
                 try { const al = await POSTJSON({ path: sharedPath }, host_ + '/share-alias'); if (al && al.code) link = window.location.origin + '/s/' + al.code; } catch (e) { }
                 let copied = false;
                 try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(link); copied = true; } } catch (e) { }
@@ -79,6 +112,14 @@ function () {
             const message = ('' + ($('ds-msg').value || '')).trim();
             const b = $('ds-send');
             b.disabled = true; b.textContent = 'Sharing...';
+            let text = '';
+            try { text = await contentOf(); }
+            catch (e) {
+                $('ds-status').innerHTML = '<span style="color:#fca5a5;">Nothing was shared: '
+                    + esc(e && e.message ? e.message : e) + '</span>';
+                b.disabled = false; b.textContent = 'Share';
+                return;
+            }
             $('ds-status').textContent = 'Saving a copy for ' + (addrs.length === 1 ? addrs[0] : addrs.length + ' people') + '...';
             let firstLink = '';
             for (const to of addrs) {
