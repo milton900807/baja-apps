@@ -142,6 +142,34 @@ const PLUS_PROFILE = {
         'an unscored annotated acceptor is said out loud: ' + r.headline);
     ok(!r.rows.some((x) => x.isAuthentic), 'and no other row is mislabelled as the acceptor');
 
+    // ---- TWO SATURATED SITES ARE NOT A RANKING -------------------------------------------
+    // The real case that made this readable: a 0.9998 acceptor with a 0.9993 site 160 nt
+    // upstream. Rank 1 of 4 and "level with a competing site" read as a contradiction, and
+    // neither said WHICH site. A gap of 0.0005 between two scores crowded against 1.0 is not
+    // something the model resolves, and the verdict now says that rather than awarding a
+    // rank on it.
+    STUB['baja/bio/splicing/ag-scan.js'] = plusScan;
+    STUB['baja/bio/splicing/sites-profile.js'] = async () => ({
+        ok: true, donor: [], acceptor: [[998, 0.9998], [838, 0.9993], [746, 0.0872], [1246, 0.0843]]
+    });
+    r = await run({ name: 'STMN2', strand: 1 }, PLUS_EXON, { window: 300 });
+    ok(r.ok && r.authentic.rank === 1, 'the acceptor still ranks first: ' + r.authentic.rank);
+    ok(/top of the model/i.test(r.verdict), 'but the verdict says they are both at the top: ' + r.verdict);
+    ok(/160 nt upstream/.test(r.verdict), 'and names the site and its distance: ' + r.verdict);
+    ok(r.lines.some((l) => /not a gap the model can be read as resolving/i.test(l)),
+        'and a line says the ranking between them means nothing');
+    ok(r.lines.some((l) => /TWO strong acceptors/.test(l)),
+        'while saying what it does mean: two strong acceptors here');
+
+    // A clear win still reads as a clear win, so the wording above is not applied to
+    // everything: 0.95 against 0.22 is a real difference the model does resolve.
+    STUB['baja/bio/splicing/sites-profile.js'] = async () => ({
+        ok: true, donor: [], acceptor: [[998, 0.95], [838, 0.22]]
+    });
+    r = await run({ name: 'STMN2', strand: 1 }, PLUS_EXON, { window: 300 });
+    ok(/strongest site in the window/i.test(r.verdict) && !/top of the model/i.test(r.verdict),
+        'a real margin is still called a win: ' + r.verdict);
+
     // ---- BOTH BASES OF ONE AG ARE ONE SITE -----------------------------------------------
     // The model scores positions, so 998 and 999 -- the A and the G of the same acceptor --
     // can both come back. Counting the second as a competitor makes the site a rival to

@@ -2214,7 +2214,29 @@ if [[ $DO_API -eq 1 ]]; then
   # change, so a stale cached copy of either file cannot pass the served-check.
   install_group "what competes with an exon acceptor, scored across a window" \
     "baja/bio/splicing/acceptor-competition.js:WHAT ELSE COULD BE THE ACCEPTOR, WITHIN A WINDOW OF THE ONE THAT IS" \
+    "baja/bio/splicing/acceptor-competition-view.js:THE COMPETITION, FULL SCREEN AND DRAWN" \
     "baja/manchester/menu/menu-factory.js:competing with it while it is intact, by score"
+
+  # The verdict wording and the picture ship together on purpose. The old verdict read
+  # "level with a competing site" above "rank 1 of 4" and named no site; the module now
+  # names the site and its distance and refuses to rank two saturated scores, and the menu
+  # opens the drawing instead of the list. Either half alone leaves the contradiction on
+  # screen, so both markers are phrases written for this change.
+  install_group "the acceptor competition, drawn full screen and said in words" \
+    "baja/bio/splicing/acceptor-competition.js:THE VERDICT HAS TO SAY WHICH SITE AND HOW FAR" \
+    "baja/manchester/menu/menu-factory.js:FULL SCREEN, NOT A SIDE PANEL"
+
+  # ---- the same question from a prompt, over whatever exons are in front of you ----
+  #
+  # All-or-none, and the capability is the half that fails loudest if it ships alone: a
+  # registered capability whose module is missing turns a typed request into a crash
+  # rather than a refusal. The sweep and its view go together for the same reason the
+  # single-exon pair does.
+  install_group "acceptor competition from a prompt, across the visible exons" \
+    "baja/bio/splicing/acceptor-competition-sweep.js:THE SAME QUESTION ASKED OF MANY EXONS AT ONCE" \
+    "baja/bio/splicing/acceptor-competition-sweep-view.js:WHICH EXON IS THE CONTESTED ONE, as a list you can open" \
+    "baja/manchester/menu/editor-capabilities.js:WHAT COMPETES WITH AN ACCEPTOR, OVER WHATEVER EXONS ARE IN FRONT OF YOU" \
+    "baja/manchester/menu/editor-capabilities.js:VISIBLE MEANS ON THE CANVAS RIGHT NOW, tested rather than assumed"
 fi
 
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------

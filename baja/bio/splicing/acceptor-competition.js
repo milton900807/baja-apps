@@ -181,12 +181,30 @@ function (track, exon, opts) {
         };
 
         const margin = (mine && rival) ? +(mine.score - rival.score).toFixed(4) : null;
+
+        // THE VERDICT HAS TO SAY WHICH SITE AND HOW FAR, or it is not readable. "Level with
+        // a competing site" on a row that also says "rank 1 of 4" looked like a
+        // contradiction: rank 1 says it wins and level says it does not, and neither named
+        // the site being talked about.
+        //
+        // AND A MARGIN BETWEEN TWO SATURATED SCORES IS NOT A RANKING. The model crowds its
+        // strong sites against 1.0, so a real acceptor at 0.9998 and another at 0.9993 are
+        // 0.0005 apart -- a gap the model cannot be read as resolving, on which this used to
+        // award a rank and call the matter settled. Two sites up there are two sites up
+        // there, and that is the finding: the exon's 5' end is the kind that can move.
+        const where = rival ? (Math.abs(rival.distance).toLocaleString() + ' nt '
+            + (rival.distance < 0 ? 'upstream' : 'downstream')) : '';
+        const bothTop = !!(mine && rival && mine.score >= 0.9 && rival.score >= 0.9);
+        const tied = !!(mine && rival && Math.abs(margin) < 0.01);
         const verdict = !mine ? 'the annotated acceptor was not scored'
             : (!rival ? 'nothing else scored nearby'
-                : (margin > 0.2 ? 'clearly the strongest site in the window'
-                    : (margin > 0.05 ? 'ahead, but not by much'
-                        : (margin >= -0.05 ? 'level with a competing site'
-                            : 'OUTSCORED by a nearby site'))));
+                : ((bothTop && tied)
+                    ? ('two sites at the top of the model\u2019s range, ' + where + ' apart')
+                    : (tied ? ('too close to separate from a site ' + where)
+                        : (margin > 0.2 ? 'clearly the strongest site in the window'
+                            : (margin > 0.05 ? ('ahead of a site ' + where + ', but not by much')
+                                : (margin > 0 ? ('barely ahead of a site ' + where)
+                                    : ('OUTSCORED by a site ' + where)))))));
 
         const sgn = (v) => (v > 0 ? '+' : '') + v.toLocaleString();
         const lines = [];
@@ -199,6 +217,13 @@ function (track, exon, opts) {
         } else {
             lines.push('The annotated acceptor is not among the positions the model scored, so '
                 + 'it has no score to compare: the ranking below is of the other sites only.');
+        }
+        if (bothTop && tied) {
+            lines.push('Both this acceptor and the site ' + where + ' sit at the top of the '
+                + 'model\u2019s range and are ' + Math.abs(margin) + ' apart. That is not a gap '
+                + 'the model can be read as resolving, so the ranking between them means '
+                + 'nothing: what it says is that there are TWO strong acceptors here, which '
+                + 'is the condition for the 5\u2032 end to move.');
         }
         if (rival) {
             lines.push('The strongest other site is ' + rival.score + ', '

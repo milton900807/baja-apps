@@ -203,6 +203,110 @@ function (graph, genegraph_panel_layout) {
         };
         const selTracks = () => tracks().filter(hasSel);
         const rangeOf = (t) => ({ start: Math.floor(t.markstart), end: Math.ceil(t.markend) });
+
+        // WHICH EXONS A SWEEP MEANS. "visible", "all", "selected", or one named.
+        const exonPick = (said) => {
+            const w = ('' + (said == null ? '' : said)).toLowerCase().trim();
+            if (!w) return 'visible';
+            // A PARAMETER'S DEFAULT ARRIVES AS ITS OWN PROSE: an optional param left unset
+            // comes through as the sentence describing the default, so "the exons visible on
+            // the canvas" has to read as visible rather than as an exon called that.
+            if (/\ball\b|every|whole|entire/.test(w)) return 'all';
+            if (/\bselect/.test(w)) return 'selected';
+            if (/visible|on screen|onscreen|in view|showing|canvas/.test(w)) return 'visible';
+            return 'named';
+        };
+
+        const exonsOfTrack = (t) => {
+            let ex = [];
+            // An empty getExons() is not the same as a missing one, and branching on which
+            // METHOD exists rather than on what it RETURNED is what made a five-exon track
+            // report that it had none (acceptor-candidates.js hit this on STMN2).
+            try { ex = (t.getExons && t.getExons()) || []; } catch (e) { ex = []; }
+            if (!ex.length) {
+                try {
+                    ex = (t.annotations || []).filter((a) => a
+                        && /^exon$/i.test('' + (a.type || '')));
+                } catch (e) { ex = []; }
+            }
+            return ex.filter((a) => a && isFinite(+a.xi) && isFinite(+a.xf));
+        };
+
+        // VISIBLE MEANS ON THE CANVAS RIGHT NOW, tested rather than assumed. A track draws
+        // base b at graph.X(t.tgraph.X(b)), so an exon is visible when that pixel span
+        // overlaps the canvas. Taking the track's whole extent instead -- "it is open,
+        // therefore it is visible" -- would sweep eighteen exons when two are on screen,
+        // which is a minute of model time and the wrong answer to the question asked.
+        const visibleExons = (t) => {
+            const all = exonsOfTrack(t);
+            let cw = 0;
+            try { cw = (graph.canvas && graph.canvas.width) || 0; } catch (e) { cw = 0; }
+            const g = t && t.tgraph;
+            if (!cw || !g || typeof g.X !== 'function' || typeof graph.X !== 'function') return null;
+            const px = (b) => { try { return graph.X(g.X(b)); } catch (e) { return NaN; } };
+            const out = [];
+            for (const a of all) {
+                const p1 = px(Math.min(+a.xi, +a.xf)), p2 = px(Math.max(+a.xi, +a.xf));
+                if (!isFinite(p1) || !isFinite(p2)) continue;
+                if (Math.max(p1, p2) >= 0 && Math.min(p1, p2) <= cw) out.push(a);
+            }
+            return out;
+        };
+
+        // The exons a sweep runs over, and -- when there are none -- a sentence saying why
+        // that names the choice the caller made rather than reporting an empty list.
+        const exonsForSweep = (t, pick, said) => {
+            const all = exonsOfTrack(t);
+            const who = (t && t.name) || 'that track';
+            if (!all.length) {
+                return { list: [], why: who + ' has no exon annotations, so there is no acceptor to score.' };
+            }
+            if (pick === 'all') return { list: all, why: '' };
+            if (pick === 'named') {
+                const w = ('' + (said || '')).toLowerCase().trim();
+                const byName = all.filter((a) => ('' + (a.name || '')).toLowerCase().indexOf(w) >= 0);
+                if (byName.length) return { list: byName, why: '' };
+                // "exon 16" means the sixteenth in transcript order, which is how the editor
+                // numbers them everywhere else.
+                const n = /(\d+)/.exec(w);
+                if (n) {
+                    const plus = +(t.strand != null ? t.strand : 1) >= 0;
+                    const ordered = all.slice().sort((x, y) => plus
+                        ? (Math.min(+x.xi, +x.xf) - Math.min(+y.xi, +y.xf))
+                        : (Math.max(+y.xi, +y.xf) - Math.max(+x.xi, +x.xf)));
+                    const one = ordered[+n[1] - 1];
+                    if (one) return { list: [one], why: '' };
+                    return { list: [], why: who + ' has ' + all.length + ' exons, so there is no exon ' + n[1] + '.' };
+                }
+                return { list: [], why: 'no exon of ' + who + ' matches \u201c' + said + '\u201d.' };
+            }
+            if (pick === 'selected') {
+                if (!hasSel(t)) {
+                    return { list: [], why: 'nothing is selected on ' + who
+                        + ', so there are no selected exons to score. Select a stretch, or ask '
+                        + 'for the visible exons.' };
+                }
+                const r = rangeOf(t);
+                const lo = Math.min(r.start, r.end), hi = Math.max(r.start, r.end);
+                const inSel = all.filter((a) => Math.max(+a.xi, +a.xf) >= lo && Math.min(+a.xi, +a.xf) <= hi);
+                if (!inSel.length) {
+                    return { list: [], why: 'the selection on ' + who + ' holds no exon.' };
+                }
+                return { list: inSel, why: '' };
+            }
+            const vis = visibleExons(t);
+            if (vis === null) {
+                // THE CANVAS COULD NOT BE ASKED, which is not the same as nothing being
+                // visible. Falling through to every exon and saying so beats refusing a
+                // question the user can see the answer to on their own screen.
+                return { list: all, why: '' };
+            }
+            if (!vis.length) {
+                return { list: [], why: 'no exon of ' + who + ' is on screen. Zoom out, or ask '
+                    + 'for all of its exons.' };
+            }
+            return { list: vis, why: '' };
+        };
         // The track a single-track operation runs on: the one carrying a selection, else the
         // one the user last selected, else the only one there is. Null when that is genuinely
         // ambiguous, which the preview then says rather than picking for them.
@@ -5172,6 +5276,124 @@ function (graph, genegraph_panel_layout) {
                         }
                     } catch (e) { }
                     if (!st.sequence) return (st.name || 'that track') + ' has no sequence to splice';
+                    return '';
+                }
+            },
+
+            {
+                // WHAT COMPETES WITH AN ACCEPTOR, OVER WHATEVER EXONS ARE IN FRONT OF YOU.
+                // The exon menu asks this of one exon at a time, which is the wrong unit for
+                // the question people actually arrive with: not "is exon 16 contested" but
+                // "which of these exons is the contested one". That is a sweep and a ranking,
+                // and it only makes sense from a prompt, where "the visible ones" or "all of
+                // them" can be said in a few words.
+                name: 'acceptor_competition',
+                summary: 'FOR EACH EXON, WHAT ELSE COULD BE ITS 3\u2032 SPLICE SITE: every '
+                    + 'acceptor-strength position within a window of the exon\u2019s own '
+                    + 'acceptor, ranked, with the annotated acceptor among them, and the exons '
+                    + 'sorted by how closely contested they are. Answers \u201cwhich exons have '
+                    + 'a competing acceptor\u201d, \u201cacceptor competition on the visible '
+                    + 'exons\u201d, \u201cis this exon\u2019s acceptor contested\u201d, '
+                    + '\u201cwhat else could splice here\u201d, \u201cscan the acceptors around '
+                    + 'these exons\u201d. SITE STRENGTH, NOT PSI: it scores how much a position '
+                    + 'looks like a splice site, not what fraction of transcripts used it. Use '
+                    + 'redirect_acceptor for what happens when an acceptor is destroyed; this '
+                    + 'one is about what competes with it while it is intact.',
+                needs: 'track',
+                params: {
+                    track: {
+                        type: 'string',
+                        // A MODEL READING THE CATALOGUE TREATS A MISSING DEFAULT AS A REASON
+                        // TO REFUSE, so an optional parameter that does not say what happens
+                        // without it turns into "the request doesn't specify a track".
+                        default: 'the selected track, or the only one open',
+                        about: 'the track to sweep, by name as canvas_now gives it. Omit it when '
+                            + 'there is only one track or one is selected'
+                    },
+                    exons: {
+                        type: 'string', default: 'the exons visible on the canvas',
+                        about: 'which exons to measure: \u201cvisible\u201d for the ones on '
+                            + 'screen, \u201call\u201d for every exon of the track, '
+                            + '\u201cselected\u201d for the ones under the current selection, '
+                            + 'or an exon name or number for just that one'
+                    },
+                    window: {
+                        type: 'number', default: 300,
+                        about: 'how many bases either side of each acceptor to look, in '
+                            + 'nucleotides. 100 for immediate rivals, 1000 to reach further out'
+                    }
+                },
+                run: async (a) => {
+                    const t = (a && a.track) ? matchTrack(a.track) : (oneSelTrack() || oneTrack());
+                    if (!t) { result('Which track? Name it, or click one first.'); return; }
+                    const W = Math.max(10, Math.round(+((a && a.window) || 300)) || 300);
+                    const pick = exonPick(a && a.exons);
+                    const chosen = exonsForSweep(t, pick, a && a.exons);
+                    if (!chosen.list.length) { result(chosen.why); return chosen; }
+
+                    let w = null;
+                    try {
+                        w = await exec('baja/lib/working.js',
+                            'Acceptor competition on ' + (t.name || 'the track'),
+                            'Scoring the splice sites of the track, then reading a \u00b1'
+                            + W.toLocaleString() + ' nt window around '
+                            + chosen.list.length + ' acceptor'
+                            + (chosen.list.length === 1 ? '' : 's') + '.');
+                    } catch (e) { w = null; }
+
+                    // ONE EXON STILL GETS THE PICTURE. Ranking a list of one is not an answer,
+                    // and the drawing is what the single-exon question wanted in the first
+                    // place, so the sweep is skipped rather than wrapped around it.
+                    if (chosen.list.length === 1) {
+                        let r = null;
+                        try { r = await exec('baja/bio/splicing/acceptor-competition.js', t, chosen.list[0], { window: W, top: 24 }); }
+                        catch (e) { r = { ok: false, reason: ('' + (e && e.message ? e.message : e)) }; }
+                        if (!r || !r.ok) {
+                            const why = (r && r.reason) || 'that acceptor could not be scored';
+                            try { if (w) w.fail(why); } catch (e) { }
+                            result(why); return r;
+                        }
+                        try { if (w) w.done(); } catch (e) { }
+                        await exec('baja/bio/splicing/acceptor-competition-view.js', graph, t, chosen.list[0], r);
+                        result(r.headline);
+                        return r;
+                    }
+
+                    let sw = null;
+                    try { sw = await exec('baja/bio/splicing/acceptor-competition-sweep.js', t, chosen.list, { window: W }); }
+                    catch (e) { sw = { ok: false, reason: ('' + (e && e.message ? e.message : e)) }; }
+                    if (!sw || !sw.ok) {
+                        const why = (sw && sw.reason) || 'the acceptors could not be scored';
+                        try { if (w) w.fail(why); } catch (e) { }
+                        result(why); return sw;
+                    }
+                    try { if (w) w.done(); } catch (e) { }
+                    await exec('baja/bio/splicing/acceptor-competition-sweep-view.js', graph, t, sw);
+                    result(sw.headline);
+                    return sw;
+                },
+                preview: (a) => {
+                    const t = (a && a.track) ? matchTrack(a.track) : (oneSelTrack() || oneTrack());
+                    const W = Math.max(10, Math.round(+((a && a.window) || 300)) || 300);
+                    if (!t) return 'score the acceptors competing with each exon';
+                    const chosen = exonsForSweep(t, exonPick(a && a.exons), a && a.exons);
+                    return 'score every acceptor within \u00b1' + W.toLocaleString() + ' nt of '
+                        + (chosen.list.length === 1
+                            ? ('the acceptor of ' + ((chosen.list[0] && chosen.list[0].name) || 'that exon'))
+                            : (chosen.list.length + ' exon acceptors on ' + (t.name || 'the track')))
+                        + ', and rank what competes with them';
+                },
+                argBlocker: (a) => {
+                    const t = (a && a.track) ? matchTrack(a.track) : (oneSelTrack() || oneTrack());
+                    if (!t) {
+                        return (a && a.track)
+                            ? ('no single track matches \u201c' + a.track + '\u201d: open tracks are '
+                                + tracks().map((x) => x.name || '(unnamed)').join(', '))
+                            : 'say which track to score: there is more than one open';
+                    }
+                    if (!t.sequence) return (t.name || 'that track') + ' has no sequence, so its splice sites cannot be scored';
+                    const chosen = exonsForSweep(t, exonPick(a && a.exons), a && a.exons);
+                    if (!chosen.list.length) return chosen.why;
                     return '';
                 }
             },
