@@ -1,0 +1,142 @@
+// EVERY OLIGO THE PASTE READ, ON ONE PAGE, WITH A WAY TO GO AND LOOK AT EACH.
+//
+//     node tools/test/paste-oligos-view.js
+//
+// A quote carries a hundred and sixty-nine oligos. The side panel that reported them held
+// a couple of dozen rows, said "+145 more", and offered no way to reach any of them: the
+// compounds were on the track and finding one meant knowing its coordinate.
+//
+// The failure worth guarding against is a page that shows only what went well. Four
+// outcomes are four different facts, and a plate that was mostly unplaced must not read as
+// a complete answer:
+//   placed / already there / sense (not placed) / unmatched
+const fs = require('fs');
+const { JSDOM } = require('jsdom');
+
+let fails = 0;
+const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
+
+const dom = new JSDOM('<!doctype html><html><body></body></html>');
+global.window = dom.window; global.document = dom.window.document;
+global.window.env = { apiUrl: '' };
+
+const core = fs.readFileSync('lib/core.js', 'utf8');
+const AF = Object.getPrototypeOf(async function () { }).constructor;
+let STUB = {}, framed = null;
+const load = async (p, ...a) => {
+    if (Object.prototype.hasOwnProperty.call(STUB, p)) return STUB[p](...a);
+    const src = fs.readFileSync(p, 'utf8');
+    try {
+        const f = await new AF('exec', 'args', core + '\nreturn (' + src + ')')(load, {});
+        return (typeof f === 'function') ? f(...a) : f;
+    } catch (e) {
+        if (!/Unexpected token/.test('' + (e && e.message))) throw e;
+        return await new AF('exec', 'args', core + '\n' + src)(load, {});
+    }
+};
+global.lion_engine = { exec: (p, ...a) => load(p, ...a), createIonFunction: (f) => f, getIonFunction: (r) => r };
+
+STUB['baja/manchester/menu/editor-capabilities.js'] = async () => ({
+    frameRange: async (track, lo, hi) => { framed = { track: track && track.name, lo, hi }; }
+});
+
+const oligo = (bases, pattern) => ({
+    bases: bases, length: bases.length, chemistry: "2'-O-MOE / DNA",
+    gapmer: pattern ? { pattern: pattern, wing5: "2'-O-MOE", gap: 'DNA', wing3: "2'-O-MOE" } : null,
+    backbone: '11 of 17 linkages are marked phosphorothioate'
+});
+
+const A = oligo('TCTTAAGGAAGATATCAT', '5-8-5');   // placed
+const B = oligo('CTTTTTAGACAGCCTTAT', '5-8-5');   // already there
+const C = oligo('ACTCTTTTTAGACAGCCT', '5-8-5');   // sense only
+const D = oligo('AACTCTTTTTAGACAGCC', '5-8-5');   // unmatched
+
+const trackA = { name: 'SPTLC2_mRNA' };
+const RESULT = {
+    ok: true,
+    oligos: [A, B, C, D],
+    hits: [
+        { oligo: A, bases: A.bases, track: trackA, trackName: 'SPTLC2_mRNA', start: 1000, end: 1017, orientation: 'antisense' },
+        { oligo: B, bases: B.bases, track: trackA, trackName: 'SPTLC2_mRNA', start: 2000, end: 2017, orientation: 'antisense' },
+        { oligo: C, bases: C.bases, track: trackA, trackName: 'SPTLC2_mRNA', start: 3000, end: 3017, orientation: 'sense' }
+    ],
+    unmatched: [D],
+    placed: [{ track: 'SPTLC2_mRNA', lo: 1000, hi: 1017, bases: A.bases }],
+    skippedExisting: 1, senseNotPlaced: 1,
+    parsed: { unknown: ['(LNA-N)'] },
+    mapped: { tracks: 1, note: 'n' }
+};
+
+const open = (res) => load('baja/data/paste-oligos-view.js',
+    { setMessage() { }, wake() { } }, null, res || RESULT);
+
+(async () => {
+    let pop = await open();
+    ok(pop && pop.el, 'the page opens');
+    const t = pop.el.textContent;
+    const trs = Array.from(pop.el.querySelectorAll('tr')).slice(1);
+    ok(trs.length === 4, 'one row per oligo, all four of them: ' + trs.length);
+
+    // ---- EVERY OLIGO IS ON IT, NOT THE FIRST TWO DOZEN --------------------------------------
+    for (const o of [A, B, C, D]) {
+        ok(t.indexOf(o.bases) >= 0, 'the page carries ' + o.bases);
+    }
+    ok(!/\+\d+ more/.test(t), 'and nothing is elided behind a "+N more"');
+
+    // ---- FOUR OUTCOMES, EACH NAMED ------------------------------------------------------------
+    // A page showing only the placed ones would read as a complete answer to a plate that
+    // was mostly unplaced.
+    ok(/placed/.test(t), 'placed is named');
+    ok(/already there/.test(t), 'so is already there');
+    ok(/sense/.test(t), 'so is a sense match');
+    ok(/unmatched/.test(t), 'and so is an oligo that matched nothing');
+    ok(/1 placed as antisense compounds/.test(t) || /1 placed/.test(t),
+        'and the header counts them: ' + t.slice(t.indexOf('oligos read'), t.indexOf('oligos read') + 160));
+
+    // ---- A BUTTON ONLY WHERE THERE IS SOMEWHERE TO GO -----------------------------------------
+    const buttons = Array.from(pop.el.querySelectorAll('button[data-id="go"]'));
+    ok(buttons.length === 3,
+        'three rows have somewhere to go; the unmatched one has no button: ' + buttons.length);
+
+    // ---- AND IT GOES THERE, THROUGH THE EDITOR'S OWN FRAMING ------------------------------------
+    framed = null;
+    buttons[0].dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+    await new Promise((res) => setTimeout(res, 20));
+    ok(framed && framed.track === 'SPTLC2_mRNA' && framed.lo === 1000 && framed.hi === 1017,
+        'pressing it frames that oligo on its track: ' + JSON.stringify(framed));
+
+    // ---- CLOSED BEFORE THE MOVE ------------------------------------------------------------------
+    // The page covers the canvas: framing a compound behind a full-screen panel is a move
+    // nobody can see, and Escape is not an answer to a view that has already changed.
+    ok(document.querySelectorAll('#baja-pasted-oligos').length === 0,
+        'and the page closes so the move is visible');
+
+    // ---- THE SENSE ROW GOES TO ITS HIT TOO --------------------------------------------------------
+    // It was not placed as a compound, but it IS somewhere on the track, and that is the
+    // thing someone will want to look at to decide what it is.
+    pop = await open();
+    const bs = Array.from(pop.el.querySelectorAll('button[data-id="go"]'));
+    framed = null;
+    bs[2].dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+    await new Promise((res) => setTimeout(res, 20));
+    ok(framed && framed.lo === 3000, 'the sense match can be gone to as well: ' + JSON.stringify(framed));
+
+    // ---- WHAT THE NOTATION COULD NOT READ IS ON THE PAGE ---------------------------------------------
+    pop = await open();
+    ok(/\(LNA-N\)/.test(pop.el.textContent),
+        'an unrecognised token is shown, since any oligo holding one is short or missing');
+
+    // ---- IT DOES NOT STACK ----------------------------------------------------------------------------
+    const again = await open();
+    ok(document.querySelectorAll('#baja-pasted-oligos').length === 1,
+        'opening it again replaces the one that was up');
+    again.destroy();
+    ok(document.querySelectorAll('#baja-pasted-oligos').length === 0, 'and it closes cleanly');
+
+    // ---- A REFUSED RESULT DRAWS NOTHING ----------------------------------------------------------------
+    const none = await open({ ok: false });
+    ok(none === null, 'a result that is not ok draws no page, for the caller to report');
+
+    console.log(fails ? ('\n' + fails + ' FAILED') : '\nall good');
+    process.exit(fails ? 1 : 0);
+})();

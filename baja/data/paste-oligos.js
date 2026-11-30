@@ -124,6 +124,23 @@ function (graph, genegraph_panel_layout, text, opts) {
             try { if (graph.wake) graph.wake(); } catch (e) { }
         }
 
+        // THE RESULT IS A PAGE, NOT A PANEL. A quote carries a hundred and sixty-nine
+        // oligos; the side panel held a couple of dozen rows, said "+145 more", and gave no
+        // way to reach any of them. baja/data/paste-oligos-view.js lists every one with
+        // where it mapped and a button that goes there.
+        //
+        // The panel below remains the fallback rather than being deleted: with no page to
+        // open -- a headless run, a surface with no DOM -- a short summary beats silence
+        // about a hundred compounds that were just placed on the board.
+        const out = { ok: true, oligos: oligos, hits: hits, unmatched: unmatched,
+            placed: placed, skippedExisting: skippedExisting, senseNotPlaced: senseHits.length,
+            parsed: parsed, mapped: mapped };
+
+        let page = null;
+        try { page = await exec('baja/data/paste-oligos-view.js', graph, genegraph_panel_layout, out); }
+        catch (e) { page = null; }
+        if (page) { out.page = true; return out; }
+
         const shape = (o) => (o.gapmer
             ? (o.gapmer.pattern + ' ' + o.gapmer.wing5 + '/DNA')
             : (o.chemistry || ''));
@@ -177,8 +194,6 @@ function (graph, genegraph_panel_layout, text, opts) {
                     + 'map these against.' } } }, graph);
         } catch (e) { say(oligos.length + ' oligos read from the paste'); }
 
-        return { ok: true, oligos: oligos, hits: hits, unmatched: unmatched,
-            placed: placed, skippedExisting: skippedExisting, senseNotPlaced: senseHits.length,
-            parsed: parsed, mapped: mapped };
+        return out;
     })();
 }

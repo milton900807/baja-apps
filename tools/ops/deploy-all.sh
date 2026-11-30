@@ -2320,7 +2320,8 @@ if [[ $DO_API -eq 1 ]]; then
   install_group "read a pasted synthesis quote and map its oligos to the tracks" \
     "baja/chem/oligo-notation.js:THE BASES ARE NEVER READ BY A MODEL" \
     "baja/chem/map-oligos-to-tracks.js:AN ASO IS ANTISENSE, which is the whole of the geometry" \
-    "baja/data/paste-oligos.js:PLACED AS ANTISENSE COMPOUNDS" \
+    "baja/data/paste-oligos.js:THE RESULT IS A PAGE, NOT A PANEL" \
+    "baja/data/paste-oligos-view.js:EVERY OLIGO THE PASTE READ, AND A WAY TO GO AND LOOK AT EACH ONE" \
     "manchester/editor.js:A SYNTHESIS QUOTE IS NOT PROSE AND IS NOT A SEQUENCE"
 
   # ---- find or remove duplicate compounds ------------------------------------------
