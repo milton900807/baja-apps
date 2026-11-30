@@ -28,3 +28,22 @@ RBPs is in `bajaclip/weights/reliable_rbps.tsv` (or `BAJACLIP_RELIABLE`).
 
 Model provenance: `bajaclip_predict.v1` from the BajaCLIP Predict bundle
 (`~/ml/beta/rbp_gene_scan_bundle_*`). Research use only.
+
+## bajaclip_v3 and the direction table
+
+`load_model(name="bajaclip_v3")` loads a retrained checkpoint: the same network, 200 nt
+of sequence around a 64-nt core, 168 RBPs. It was trained on ENCODE eCLIP peaks read in
+transcript orientation, with other proteins' sites and unbound flanking sequence as
+negatives, so that a head has to tell its protein from the others and not just bound
+sequence from unbound. On held-out chromosomes it separates a protein's sites from other
+proteins' sites at AUROC 0.84, against 0.68 for the earlier 64-nt model on the same
+windows.
+
+Its weights are not in git (`*.pt` is ignored). Copy `bajaclip_v3.pt` into
+`bajaclip/weights/`; until then `load_model(name="bajaclip_v3")` raises
+`FileNotFoundError` and nothing else changes.
+
+`bajaclip.direction` answers a different question from the scan: for one exon, which
+proteins are predicted to sit where the ENCODE knockdowns say they hold an exon in or
+push it out. The table behind it, `weights/direction_map.v3.tsv`, and the scripts that
+produced it are described in `tools/research/rbp-splice/README.md`.

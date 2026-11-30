@@ -20,10 +20,25 @@ from bajaclip.config import resolve_checkpoint, reliable_table
 __all__ = ["load_model", "load_reliable", "resolve_rbps", "windows", "scan_sequence"]
 
 
-def load_model(ckpt=None, device="auto"):
-    """Load BajaCLIP from the bundled (or overridden) checkpoint."""
+def load_model(ckpt=None, device="auto", name="bajaclip_predict.v1"):
+    """Load BajaCLIP from the bundled (or overridden) checkpoint.
+
+    WHICH MODEL IS ASKED FOR BY NAME, AND A MISSING ONE IS NOT SUBSTITUTED. `name` picks
+    among the checkpoints weights/__init__.py knows about. An explicit ckpt or
+    BAJACLIP_CKPT still wins for the default model, as before, but not for a named one:
+    BAJACLIP_CKPT pointing at v1 must not answer a request for v3, because the two read
+    different window widths and their scores are not interchangeable.
+    """
     from bajaclip.model import BajaCLIP
-    return BajaCLIP(str(resolve_checkpoint(ckpt)), device=device)
+    if ckpt is None and name != "bajaclip_predict.v1":
+        from bajaclip.weights import bundled
+        path = bundled(name)
+        if path is None:
+            raise FileNotFoundError(
+                f"the '{name}' weights are not installed here (copy {name}.pt into "
+                f"bajaclip/weights/); they are not in git")
+        return BajaCLIP(str(path), device=device)
+    return BajaCLIP(str(resolve_checkpoint(ckpt, name)), device=device)
 
 
 def load_reliable():
