@@ -141,7 +141,7 @@ function (graph, genegraph_panel_layout, result) {
             // worse than no button.
             + (count('unmatched')
                 ? (BTN('mm1', 'Retry the ' + num(count('unmatched')) + ' unmatched at 1 mismatch', true)
-                    + BTN('mm2', 'at 2'))
+                    + BTN('mm2', 'at 2') + BTN('mm3', 'at 3'))
                 : '')
             + BTN('close', 'Close') + '</div>'
             + '<div style="background:#07202f;border-radius:9px;padding:12px;">'
@@ -254,7 +254,11 @@ function (graph, genegraph_panel_layout, result) {
             if (!b) return;
             const id = b.getAttribute('data-id');
             if (id === 'close') { close(); return; }
-            const mm = (id === 'mm1') ? 1 : ((id === 'mm2') ? 2 : 0);
+            // THREE IS THE WIDEST THIS OFFERS, and the ceiling is in the searcher rather
+            // than here: a tolerance that climbs with the probe length stops being a search
+            // and becomes a list of everything. What three costs is not hidden -- the chance
+            // rate comes back with the result and lands on the page.
+            const mm = /^mm([123])$/.test(id) ? +(/^mm([123])$/.exec(id)[1]) : 0;
             if (mm) {
                 // THE RETRY IS FOR THE UNMATCHED ONES ONLY. Re-running everything would
                 // re-place oligos that already have an exact home, at a looser tolerance,

@@ -231,6 +231,26 @@ const open = (res) => load('baja/data/paste-oligos-view.js',
     ok(/expected by chance alone/.test(t2),
         'with the chance rate the looser search reported');
 
+    // ---- UP TO THREE ----------------------------------------------------------------------------
+    // Three is the widest offered. What it costs is not hidden: the chance rate comes back
+    // with the result and lands on the page, which is where the decision about whether a
+    // three-mismatch hit means anything actually gets made.
+    pop = await open();
+    for (const n of [1, 2, 3]) {
+        ok(pop.el.querySelectorAll('button[data-id="mm' + n + '"]').length === 1,
+            'a retry at ' + n + ' is offered');
+    }
+    ok(pop.el.querySelectorAll('button[data-id="mm4"]').length === 0,
+        'and four is not, since a tolerance that keeps climbing stops being a search');
+    askedWith = null;
+    pop.el.querySelector('button[data-id="mm3"]')
+        .dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+    await new Promise((res) => setTimeout(res, 30));
+    ok(askedWith && askedWith.mm === 3, 'and the third button asks for three: ' + (askedWith || {}).mm);
+    try { document.querySelector('#baja-pasted-oligos')
+        .querySelector('button[data-id="close"]')
+        .dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })); } catch (e) { }
+
     // With nothing unmatched there is nothing to loosen, so no button at all.
     const allPlaced = JSON.parse(JSON.stringify({ ...RESULT, oligos: [A], hits: [], unmatched: [] }));
     allPlaced.oligos = [A];

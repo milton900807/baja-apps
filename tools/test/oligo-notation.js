@@ -174,6 +174,36 @@ const parse = (t, o) => load('baja/chem/oligo-notation.js', t, o || {});
     ok(m.hits.length === 1 && m.hits[0].mismatches === 2,
         'and are at a tolerance of two: ' + JSON.stringify(m.hits.map((h) => h.mismatches)));
 
+    // ---- THREE IS THE CEILING, AND IT IS IN THE SEARCHER ----------------------------------
+    // The tolerance is clamped where the search happens, not where a button is drawn, so a
+    // caller asking for five gets three rather than a scan that returns most of the track.
+    const off3 = rcOf(oligo.bases).split('');
+    off3[2] = (off3[2] === 'A') ? 'C' : 'A';
+    off3[8] = (off3[8] === 'G') ? 'T' : 'G';
+    off3[15] = (off3[15] === 'C') ? 'A' : 'C';
+    const near3 = { track: [{ name: 'nearly3', xi: 0, sequence: 'GGGG' + off3.join('') + 'GGGG' }] };
+    m = await load('baja/chem/map-oligos-to-tracks.js', near3, [oligo], { mismatches: 3 });
+    ok(m.hits.length === 1 && m.hits[0].mismatches === 3,
+        'three substitutions are found at a tolerance of three: '
+        + JSON.stringify(m.hits.map((h) => h.mismatches)));
+    m = await load('baja/chem/map-oligos-to-tracks.js', near3, [oligo], { mismatches: 9 });
+    ok(m.mismatches === 3, 'and a caller asking for more is clamped to three: ' + m.mismatches);
+
+    // THE CHANCE RATE CLIMBS STEEPLY WITH THE TOLERANCE, which is the whole reason it is
+    // reported: the number is what decides whether a three-mismatch hit means anything.
+    // Measured on a track the size of a real one -- on a 26-base fixture every rate rounds
+    // to zero and the assertion passes whatever the code does.
+    let big = '';
+    for (let i = 0; i < 50000; i++) big += 'ACGT'[(i * 7919) % 4];
+    const bigTrack = { track: [{ name: 'big', xi: 0, sequence: big }] };
+    const rateAt = async (k) => (await load('baja/chem/map-oligos-to-tracks.js',
+        bigTrack, [oligo], { mismatches: k })).expected_by_chance;
+    const r0 = await rateAt(0), r1 = await rateAt(1), r3 = await rateAt(3);
+    ok(r3 > r1 && r1 > r0,
+        'each extra substitution expects more chance hits: ' + r0 + ' -> ' + r1 + ' -> ' + r3);
+    ok(r3 > 10 * r1,
+        'and three is far worse than one, not a little worse: ' + r1 + ' vs ' + r3);
+
     // ---- NO SEQUENCE ON THE BOARD ------------------------------------------------------------
     m = await load('baja/chem/map-oligos-to-tracks.js', { track: [{ name: 'empty' }] }, [oligo], {});
     ok(!m.ok && /no track on the canvas carries a sequence/i.test(m.reason),

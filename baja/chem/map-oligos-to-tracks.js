@@ -203,7 +203,12 @@ function (graph, oligos, opts) {
             : '';
         return {
             ok: true, hits: hits, unmatched: unmatched, tracks: tracks.length,
-            mismatches: MM, expected_by_chance: +expected.toFixed(3),
+            mismatches: MM,
+            // SIGNIFICANT FIGURES, NOT DECIMAL PLACES. An exact 18-mer on a 50 kb track
+            // expects about 1.4e-6 chance hits, and three decimals reports that as 0 --
+            // which reads as "none, ever" rather than "vanishingly few", and makes the
+            // climb from exact to three substitutions invisible at the bottom end.
+            expected_by_chance: +expected.toPrecision(3),
             note: hits.length
                 ? (hits.length + ' exact placement' + (hits.length === 1 ? '' : 's') + ' across '
                     + tracks.length + ' track' + (tracks.length === 1 ? '' : 's') + ': '
