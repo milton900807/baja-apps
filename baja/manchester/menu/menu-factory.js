@@ -1121,6 +1121,115 @@ function () {
                                 }
                             },
                             {
+                                // REMOVE THE DONOR AND THE EXON RUNS ON INTO THE NEXT ONE.
+                                //
+                                // The 5' splice site is the GT at the start of the intron, just
+                                // after this exon's last base. Take it out and that intron is no
+                                // longer removed: this exon, the intron and the next exon become
+                                // one continuous stretch of mRNA. The mirror of Redirect acceptor
+                                // above, at the other end of the exon.
+                                //
+                                // RETENTION IS ONE OUTCOME OF THREE and the panel says so: a
+                                // destroyed donor can also send the spliceosome to a cryptic
+                                // donor further along, or make the exon skip. This is the
+                                // retention arm; Predict effect of removing is the skipping arm.
+                                label: 'Remove donor (merge with next exon)',
+                                click: async (xwc, ywc) => {
+                                    // THE PANEL OPENS BEFORE THE WORK: a floating menu ends its
+                                    // session ~80 ms after an item's click returns unless that
+                                    // item opened another menu, and an async click returns the
+                                    // moment it first awaits.
+                                    if (!selectedTrack) { graph.setMessage(' No track selected '); return; }
+                                    const esc = (t2) => ('' + t2).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+                                    // __orderMenu moves any row whose label holds Back / Cancel /
+                                    // Close / Done to the bottom as navigation; a zero-width space
+                                    // keeps a sentence where it was written.
+                                    const plain = (t2) => ('' + t2).replace(/\b(back|cancel|close|done)\b/gi, (w2) => w2[0] + '\u200b' + w2.slice(1));
+                                    const title = 'Remove the donor of ' + ((annotation && annotation.name) || 'this exon');
+                                    const back = { label: '\u2039 Back', click: () => { graph.showSideMenu(t); }, move: () => { } };
+                                    const close = { label: 'Close', click: () => { graph.showSideMenu(null); }, move: () => { } };
+                                    graph.showSideMenu([
+                                        { type: 'html', label: plain('Working\u2026'),
+                                          html: '<div style="padding:2px 0">Working out what retaining '
+                                              + 'this intron would do\u2026</div>' },
+                                        { type: 'separator' }, close
+                                    ], null, title);
+
+                                    let r = null, err = null;
+                                    try { r = await exec('baja/bio/splicing/donor-merge.js', selectedTrack, annotation, {}); }
+                                    catch (e) { r = null; err = ('' + (e && e.message ? e.message : e)); }
+                                    if (!r || !r.ok) {
+                                        const why = (r && r.reason) || err || 'This donor could not be assessed.';
+                                        graph.showSideMenu([{ type: 'html', label: plain(why), html: esc(why) },
+                                            { type: 'separator' }, back, close], null, title);
+                                        return;
+                                    }
+                                    const colour = {
+                                        'nmd': '#c0392b',
+                                        'nmd-maybe-escape': '#d97706',
+                                        'nonstop': '#c0392b',
+                                        'escapes': '#15803d'
+                                    }[r.nmd] || '#475569';
+                                    const chip = '<span style="display:inline-block;padding:2px 9px;'
+                                        + 'border-radius:10px;background:' + colour + ';color:#fff;'
+                                        + 'font-size:11.5px;font-weight:700">' + esc(r.nmdWord) + '</span>';
+                                    const frame = '<span style="display:inline-block;margin-left:6px;'
+                                        + 'padding:2px 9px;border-radius:10px;background:'
+                                        + (r.frame.inFrame ? '#15803d' : '#c0392b')
+                                        + ';color:#fff;font-size:11.5px;font-weight:700">'
+                                        + (r.frame.inFrame ? 'in frame' : 'frameshift') + '</span>';
+                                    const body = chip + frame
+                                        + '<div style="margin-top:8px;font-weight:600">' + esc(r.headline) + '</div>'
+                                        + (r.donor.intact ? '' : ('<div style="margin-top:6px;color:#d97706">'
+                                            + 'The annotated donor reads ' + esc(r.donor.reads)
+                                            + ', not GT, on the sequence loaded.</div>'));
+                                    const notes = '<ul style="margin:0 0 0 16px;padding:0">'
+                                        + r.lines.map((l) => '<li style="margin:3px 0">' + esc(l) + '</li>').join('')
+                                        + '</ul>';
+                                    const foot = '<div style="font-size:11px;color:#9fc4d4">' + esc(r.note) + '</div>';
+
+                                    const applyWith = (mutate) => async () => {
+                                        let out = null;
+                                        try {
+                                            out = await exec('baja/bio/splicing/apply-donor-merge.js',
+                                                selectedTrack, annotation, r,
+                                                { mutate: !!mutate, graph: graph });
+                                        } catch (e) { out = { ok: false, reason: ('' + (e && e.message ? e.message : e)) }; }
+                                        if (!out || !out.ok) {
+                                            const why = (out && out.reason) || 'The merge could not be applied.';
+                                            graph.showSideMenu([{ type: 'html', label: plain(why), html: esc(why) },
+                                                { type: 'separator' }, back, close], null, title);
+                                            return;
+                                        }
+                                        // THE EXON IS GONE AS IT WAS, so there is nothing to go Back
+                                        // to: the menu this came from describes a transcript that no
+                                        // longer exists. The result stands on its own and closes.
+                                        graph.showSideMenu([
+                                            { type: 'html', label: plain(out.message), html: esc(out.message) },
+                                            { type: 'separator' }, close
+                                        ], null, title);
+                                    };
+
+                                    graph.showSideMenu([
+                                        { type: 'html', label: plain(r.nmdWord + '. ' + r.headline), html: body },
+                                        { type: 'separator' },
+                                        { type: 'html', label: plain(r.lines.join(' ')), html: notes },
+                                        { type: 'html', label: 'A prediction, not a measurement.', html: foot },
+                                        { type: 'separator' },
+                                        { label: 'Merge the exons', emphasis: 'danger',
+                                          click: applyWith(false), move: () => { } },
+                                        // The oligo case and the mutant case are different
+                                        // experiments: an oligo occupies the site and leaves the
+                                        // sequence alone, so mutating is the explicit choice.
+                                        { label: 'Merge and mutate the donor GT', emphasis: 'danger',
+                                          click: applyWith(true), move: () => { } },
+                                        back,
+                                        close
+                                    ], null, title);
+                                },
+                                move: () => { log('') }
+                            },
+                            {
                                 // ACCEPTOR COMPETITION: WHAT ELSE COULD BE THIS EXON'S 3' SPLICE SITE.
                                 // A site's own score says little; its score against its neighbours says
                                 // whether it holds. A 0.4 acceptor with nothing above 0.1 near it is used

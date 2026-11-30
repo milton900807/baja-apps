@@ -2274,6 +2274,18 @@ if [[ $DO_API -eq 1 ]]; then
   # between two calls, so a stale copy would look fine almost every time.
   install_group "a refusal ends the stability report's wait, whatever the clock did" \
     "baja/bio/splicing/exon-stability-report.js:THE CLOCK STARTS BEFORE THE LAUNCH, NOT AFTER IT"
+
+  # ---- remove the donor and the exon runs on into the next one ---------------------
+  #
+  # All-or-none across three files: the menu item is the only way in, donor-merge.js is
+  # the analysis behind it and apply-donor-merge.js makes the change. The menu without
+  # the modules is a press that ends in a missing file; the apply without the analysis
+  # has no plan to apply, and that one edits the track, so a half-installed group would
+  # be worse than none.
+  install_group "remove a donor and merge the exon with the next one" \
+    "baja/bio/splicing/donor-merge.js:REMOVE THE DONOR AND THE EXON RUNS ON INTO THE NEXT ONE" \
+    "baja/bio/splicing/apply-donor-merge.js:APPLY the donor removal" \
+    "baja/manchester/menu/menu-factory.js:Remove donor (merge with next exon)"
 fi
 
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
