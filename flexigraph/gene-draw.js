@@ -613,7 +613,21 @@ function () {
             // compound's span, so it follows the zoom rather than a zoom level guessed at.
             // flexigraph/oligo.js uses the same threshold to decide when the per-compound
             // sequence label may come back, so the two swap over at the same moment.
-            const COMPOUND_VISIBLE_PX = 40;
+            //
+            // THE NUMBER WAS ANSWERING THE WRONG QUESTION. 40 px is roughly the width at
+            // which a compound's SEQUENCE LABEL becomes readable, and that was taken for the
+            // width at which the compound itself becomes visible. They are not the same
+            // width. A tiled design drawn as a ladder of 25 px rungs is plainly there -- you
+            // can see every compound in the stack -- and every one of them still carried an
+            // arrow announcing a compound the eye had already found, which is the state this
+            // was written to avoid.
+            //
+            // So this is the width at which a compound is a mark you can SEE: a dozen
+            // pixels, not a readable label. oligo.js carries the same constant for the same
+            // swap-over, and tools/test/compound-marks.js fails if the two ever differ --
+            // they have to change together or a zoom band appears with no arrow and no
+            // label, which is the one combination nobody asked for.
+            const COMPOUND_VISIBLE_PX = 12;
             if (isFinite(__ax) && isFinite(__bx) && Math.abs(__bx - __ax) >= COMPOUND_VISIBLE_PX) return;
 
             // ONE ARROW PER PLACE. The registry lives on the track's graph and resets itself:

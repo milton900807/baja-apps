@@ -2331,6 +2331,24 @@ if [[ $DO_API -eq 1 ]]; then
   install_group "find or remove duplicate compounds" \
     "baja/bio/duplicate-compounds.js:COMPOUNDS THAT ARE THE SAME COMPOUND TWICE" \
     "baja/manchester/menu/editor-capabilities.js:THE SAME COMPOUND TWICE. Running a walk twice"
+
+  # ---- a track's name tab owns its own press, and says so under the pointer --------
+  #
+  # All-or-none. track.js paints the hover light from a flag layer-row-press.js sets, so
+  # the renderer alone is a light that never comes on and the handler alone is a press
+  # that is taken from what is underneath with nothing to show for it.
+  install_group "the track name tab owns its press and lights under the pointer" \
+    "baja/bio/track.js:UNDER THE POINTER, THE TAB SAYS SO" \
+    "baja/manchester/menu/layer-row-press.js:A TRACK'S NAME TAB IS A BUTTON TOO"
+
+  # ---- compound location arrows stand down once the compound is visible ------------
+  #
+  # All-or-none, and here that is the point: gene-draw.js decides when the arrow goes and
+  # oligo.js decides when the sequence label comes back, at the same width on purpose.
+  # Ship one without the other and a zoom band appears with no arrow and no label.
+  install_group "compound arrows stand down once the compound can be seen" \
+    "flexigraph/gene-draw.js:THE NUMBER WAS ANSWERING THE WRONG QUESTION" \
+    "flexigraph/oligo.js:THE SAME NUMBER AS THE ARROW'S, and it has to be"
 fi
 
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------

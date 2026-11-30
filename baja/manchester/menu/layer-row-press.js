@@ -364,6 +364,48 @@ function (graph, genegraph_panel_layout) {
             return false;
         };
 
+        // A TRACK'S NAME TAB IS A BUTTON TOO, and it owns its own pixels. Pressing it opens
+        // the track's menu (mouse-over-highlight.js remembers the press and builds the menu
+        // on the release), but nothing stopped whatever is drawn underneath from taking the
+        // same press: a tab sits over the left end of the track, which is where arcs, layer
+        // rows and domain blocks also are, so a press aimed at the name could select a
+        // feature under it instead. The toolbar had exactly this fault and is fixed exactly
+        // this way, a few lines up.
+        //
+        // The rectangle is stamped by track.js each frame (this.__nameTab), so a tab that
+        // has scrolled away or belongs to a hidden track cannot catch anything.
+        const onNameTab = (g, x, y) => {
+            if (!isFinite(x) || !isFinite(y)) return null;
+            for (const o of [g, (g && g.graph), (g && g.graph && g.graph.graph), (g && g.__gene)]) {
+                const ts = (o && o.track) || [];
+                // Topmost first: tracks are drawn in order, so a later one is over an
+                // earlier one and owns the overlap.
+                for (let i = ts.length - 1; i >= 0; i--) {
+                    const t = ts[i], r = t && t.__nameTab;
+                    if (!r) continue;
+                    if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return t;
+                }
+                if (ts.length) break;
+            }
+            return null;
+        };
+
+        // The hover light for that tab. Set on the GRAPH the renderer is handed, not on the
+        // gene object these handlers hold: track.draw() is given the graph (gene.js:
+        // tk.draw(this.graph)), so a flag set here on the gene is invisible to the painter --
+        // the trap the corner grip's hover light fell into first time round.
+        const setNameHot = (g, t) => {
+            let changed = false;
+            for (const o of [g, (g && g.graph), (g && g.graph && g.graph.graph), (g && g.__gene)]) {
+                try {
+                    if (!o) continue;
+                    if (o.__nameTabHot !== t) { o.__nameTabHot = t; changed = true; }
+                } catch (e) { }
+            }
+            if (changed) { try { if (g && g.wake) g.wake(); } catch (e) { } }
+            return changed;
+        };
+
         const describe = (el) => el ? ((el.nodeName || '') + (el.id ? '#' + el.id : '') + (el.className && typeof el.className === 'string' ? '.' + el.className.split(' ')[0] : '')) : null;
         let lastHandledAt = 0;
 
@@ -404,6 +446,16 @@ function (graph, genegraph_panel_layout) {
                 // hit-tested in.
                 if (onPaintedControl(g, p.x, p.y)) {
                     rec.control = 'toolbar';
+                    return;
+                }
+                // THE NAME TAB, FOR THE SAME REASON AND IN THE SAME PLACE. The press is left
+                // for mouse-over-highlight.js to remember and act on at the release -- this
+                // handler only stops anything UNDER the tab from taking it first, which is
+                // what it was doing.
+                const __nameT = onNameTab(g, p.x, p.y);
+                if (__nameT) {
+                    rec.control = 'name-tab';
+                    rec.track = __nameT.name || '(unnamed)';
                     return;
                 }
                 // A SASHIMI ARC, ASKED BEFORE ANYTHING ABOUT MENUS.
@@ -651,6 +703,25 @@ function (graph, genegraph_panel_layout) {
                 // promise that a press will land, so letting an arc light up beneath a
                 // button would be a promise it cannot keep: the press belongs to the
                 // button. Same reason, same test, as the press path above.
+                // THE NAME TAB LIGHTS UP, AND NOTHING UNDER IT DOES. The glow is this
+                // handler's promise that a press will land; an arc glowing beneath the tab
+                // is a promise it cannot keep, because the press above belongs to the tab.
+                // Same reason, same shape, as the toolbar test that follows.
+                const __hotTab = onNameTab(g, p.x, p.y);
+                setNameHot(g, __hotTab);
+                if (__hotTab) {
+                    for (const o of [g, g && g.graph]) {
+                        try {
+                            if (!o) continue;
+                            if (o.__arcHover_transient_ || o.__cddHover_transient_) {
+                                o.__arcHover_transient_ = null;
+                                o.__cddHover_transient_ = null;
+                                if (g.wake) g.wake();
+                            }
+                        } catch (e) { }
+                    }
+                    return;
+                }
                 if (onPaintedControl(g, p.x, p.y)) {
                     for (const o of [g, g && g.graph]) {
                         try {

@@ -912,8 +912,15 @@ function () {
                         // making way for should come back at exactly that point -- otherwise
                         // zooming in loses both the arrow and the sequence, which is the one
                         // combination nobody asked for.
+                        // THE SAME NUMBER AS THE ARROW'S, and it has to be: the label comes
+                        // back at the exact width the arrow stands down at, or a zoom band
+                        // appears with neither. It was 40 in both places, which is the width
+                        // a sequence label needs rather than the width a compound needs to
+                        // be seen, so arrows sat over tiled designs that were plainly
+                        // visible. tools/test/compound-marks.js fails if these two drift.
+                        const COMPOUND_VISIBLE_PX = 12;
                         const ax = graph.X(tgraph.X(this.xi)), bx = graph.X(tgraph.X(this.xf));
-                        if (isFinite(ax) && isFinite(bx) && Math.abs(bx - ax) >= 40) return false;
+                        if (isFinite(ax) && isFinite(bx) && Math.abs(bx - ax) >= COMPOUND_VISIBLE_PX) return false;
                         return true;
                     } catch (e) { return false; }
                 })();

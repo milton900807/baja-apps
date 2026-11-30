@@ -37,7 +37,7 @@ const $ = (id) => document.getElementById(id);
 const src = fs.readFileSync('baja/manchester/menu/layer-row-press.js', 'utf8');
 const defs = src.slice(src.indexOf("const OWNS_PRESS = "),
     src.indexOf('const describe = (el) =>'));
-const api = new Function(defs + '\nreturn { OWNS_PRESS, CONTROL, isOtherCanvas, onPaintedControl };')();
+const api = new Function(defs + '\nreturn { OWNS_PRESS, CONTROL, isOtherCanvas, onPaintedControl, onNameTab, setNameHot };')();
 
 // The decision the press handler makes, in the order it makes it.
 const el = $('main'), box = el.parentElement;
@@ -94,6 +94,59 @@ const belongsToCanvas = (top) => {
     ok(api.onPaintedControl(geneLike, NaN, 18) === false, 'a press with no coordinates is not on anything');
     ok(api.onPaintedControl({ hitControlButton: () => { throw new Error('nope'); } }, 1, 1) === false,
        'and a graph that throws is not a press on a button');
+
+    // ---- A TRACK'S NAME TAB IS A BUTTON TOO -------------------------------------------------
+    //
+    // Pressing the tab opens the track's menu, and nothing stopped what is drawn UNDER it
+    // from taking the same press. A tab sits over the left end of its track, which is
+    // exactly where arcs, layer rows and domain blocks are, so a press aimed at the name
+    // selected a feature beneath it. Same fault as the toolbar, same shape of fix.
+    const tabTrack = { name: 'SPTLC2_mRNA', __nameTab: { x: 10, y: 100, w: 180, h: 22 } };
+    const under = { name: 'under', __nameTab: { x: 10, y: 100, w: 180, h: 22 } };
+    let gTabs = { track: [under, tabTrack] };
+
+    ok(api.onNameTab(gTabs, 100, 110) === tabTrack,
+        'a press inside the tab belongs to the tab');
+    ok(api.onNameTab(gTabs, 100, 140) === null,
+        'and one below it, on the track itself, does not');
+    ok(api.onNameTab(gTabs, 300, 110) === null, 'nor one past its right edge');
+
+    // TOPMOST WINS. Tracks are drawn in order, so a later one is over an earlier one and
+    // owns the overlap; taking the first match would hand the press to the track underneath.
+    ok(api.onNameTab(gTabs, 100, 110) !== under,
+        'where two tabs overlap, the one drawn last owns the press');
+
+    ok(api.onNameTab({ graph: gTabs }, 100, 110) === tabTrack, 'found when the graph is one level in');
+    ok(api.onNameTab({ track: [] }, 100, 110) === null, 'a board with no tracks has no tab');
+    ok(api.onNameTab(gTabs, NaN, 110) === null, 'a press with no coordinates is not on anything');
+    ok(api.onNameTab({ track: [{ name: 'no tab yet' }] }, 100, 110) === null,
+        'a track that has not drawn its tab this frame cannot catch a press');
+
+    // ---- AND THE HOVER LIGHT GOES ON THE GRAPH THE PAINTER READS ----------------------------
+    //
+    // track.draw() is handed the GRAPH (gene.js: tk.draw(this.graph)), so a flag set on the
+    // gene object these handlers hold is invisible to the painter. The corner grip's hover
+    // light was invisible for exactly this reason before publishGripFlags mirrored it.
+    const inner = { track: [tabTrack] };
+    const outer = { graph: inner, track: [tabTrack], wake() { outer.woke = true; } };
+    ok(api.setNameHot(outer, tabTrack) === true, 'setting the hot tab reports the change');
+    ok(outer.__nameTabHot === tabTrack && inner.__nameTabHot === tabTrack,
+        'and it reaches the graph one level in, which is the one the painter is given');
+    ok(outer.woke === true, 'the canvas is woken, or the light would not appear until something else moved');
+    outer.woke = false;
+    ok(api.setNameHot(outer, tabTrack) === false && outer.woke === false,
+        'the same tab again changes nothing and does not wake the canvas every frame');
+    ok(api.setNameHot(outer, null) === true && outer.__nameTabHot === null,
+        'and moving off clears it');
+
+    // ---- THE PRESS PATH ASKS ABOUT THE TAB, AND BEFORE WHAT IS UNDER IT ---------------------
+    // Asserted against the shipping source rather than a copy: the order is the whole fix.
+    const iTool = src.indexOf("rec.control = 'toolbar'");
+    const iName = src.indexOf("rec.control = 'name-tab'");
+    const iArc = src.indexOf('A SASHIMI ARC, ASKED BEFORE ANYTHING ABOUT MENUS');
+    ok(iName > 0, 'the press path has a name-tab branch');
+    ok(iTool > 0 && iName > iTool, 'asked after the toolbar');
+    ok(iArc > 0 && iName < iArc, 'and BEFORE the arcs and everything else under the tab');
 
     // ---- THE RELEASE GOES WITH THE PRESS ----------------------------------------------------
     //

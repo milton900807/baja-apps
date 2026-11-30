@@ -8914,12 +8914,35 @@ return new Promise(async (resolve, reject) => {
               _c.shadowColor = 'rgba(0,0,0,0.35)';
               _c.shadowBlur = 7;
               _c.shadowOffsetY = 1;
+              // UNDER THE POINTER, THE TAB SAYS SO. It is a button -- pressing it opens the
+              // track's menu -- and it was the only piece of furniture on a track that gave
+              // no sign of being one: the layer rows beneath it light up, the corner grip
+              // lights up, and the name tab sat there looking like a label. A pointer over a
+              // thing that does something has to be told.
+              //
+              // READ OFF THE GRAPH, not off the track. draw() is handed the GRAPH (gene.js:
+              // tk.draw(this.graph)), so a flag set on the gene object the handlers hold is
+              // invisible here -- the same trap the corner grip's hover light fell into, and
+              // why publishGripFlags mirrors its flags onto the graph.
+              const _hot = (() => {
+                try { return graph.__nameTabHot === this; } catch (e) { return false; }
+              })();
               _c.fillStyle = _sel ? _ink : _paper;
               _c.fill();
               _c.shadowColor = 'transparent'; _c.shadowBlur = 0; _c.shadowOffsetY = 0;
-              _c.lineWidth = _sel ? 2 : 1;
+              // A heavier rule rather than another colour: the tab already uses ink and paper
+              // to say selected, and a third colour here would read as a third state.
+              _c.lineWidth = _sel ? 2 : (_hot ? 2 : 1);
               _c.strokeStyle = _ink;
               _c.stroke();
+              if (_hot && !_sel) {
+                // A wash of the ink over the paper, under the text, which the text is drawn
+                // on top of below.
+                _c.globalAlpha = 0.10;
+                _c.fillStyle = _ink;
+                _c.fill();
+                _c.globalAlpha = 1;
+              }
 
               _c.textAlign = 'left';
               _c.textBaseline = 'middle';
