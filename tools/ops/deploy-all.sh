@@ -2178,6 +2178,10 @@ if [[ $DO_API -eq 1 ]]; then
     "flexigraph/gene.js:THE TOOLBAR TAKES THE PRESS, AND THE RELEASE WITH IT" \
     "baja/manchester/menu/layer-row-press.js:AND A CONTROL PAINTED ON THIS VERY CANVAS IS STILL A CONTROL"
 
+  # Filling a table without being told how many rows.
+  install_group "a fill request with no row count fills the empty rows that are there" \
+    "baja/plate/ops/fill-table.js:HOW MANY ROWS, WHEN THE REQUEST DID NOT SAY"
+
   # "left justify all": an operation the editor did not have.
   #
   # All-or-none: the capability is what a prompt finds and the module is what it runs.

@@ -163,8 +163,36 @@ function (pm, o) {
                 if (any) existing.push(row);
             }
 
+            // WHERE THE EMPTY ROWS START. Worked out once, here, because two things need
+            // it: how many rows to ask for when nobody said, and where to write them.
+            const emptyFrom = (() => {
+                let last = firstRow - 1;
+                for (let r = firstRow; r < nRows; r++) {
+                    for (let c = 0; c < nCols; c++) { if (filled(t.wells[c] && t.wells[c][r])) { last = r; break; } }
+                }
+                return last + 1;
+            })();
+            const room = Math.max(0, nRows - emptyFrom);
+
+            // HOW MANY ROWS, WHEN THE REQUEST DID NOT SAY.
+            //
+            // "create a table that is a list of recent publications about JIP3" names no
+            // number, so the plan carried no `rows`, this asked for zero, and the answer
+            // came back "rows_wanted is 0, no rows to return". A request with no number is
+            // not a request for nothing.
+            //
+            // The rows a person means are the empty ones they are looking at: a table on
+            // screen with ten blank rows under its headers is a request for ten. When there
+            // is no room at all -- a table already full -- some rows are still clearly
+            // wanted, so a modest number is used and the table grows to take them, which
+            // the write below already does. Either way the report says which number was
+            // used and where it came from, because a count nobody asked for should not
+            // arrive unexplained.
+            const DEFAULT_ROWS = 10;
             const asked = Math.floor(Number((o && o.rows) || 0));
-            const wanted = (isFinite(asked) && asked > 0) ? Math.min(asked, 200) : 0;
+            const toldHowMany = isFinite(asked) && asked > 0;
+            const wanted = toldHowMany ? Math.min(asked, 200)
+                : Math.min(200, room > 0 ? room : DEFAULT_ROWS);
 
             // THE TABLES THIS ONE IS WORKED OUT FROM. Named by the plan (o.from), or named
             // in the request itself: "monthly cost table based on assumptions" says it as
@@ -327,14 +355,7 @@ function (pm, o) {
             }
 
             // Where to put them: the empty rows at the bottom, and more rows if needed.
-            const emptyFrom = (() => {
-                let last = firstRow - 1;
-                for (let r = firstRow; r < nRows; r++) {
-                    for (let c = 0; c < nCols; c++) { if (filled(t.wells[c] && t.wells[c][r])) { last = r; break; } }
-                }
-                return last + 1;
-            })();
-            const room = nRows - emptyFrom;
+            // emptyFrom and room are worked out once, above, where the row count is decided.
             let grew = 0;
             if (rows.length > room) {
                 const need = rows.length - room;
@@ -398,6 +419,16 @@ function (pm, o) {
                     ? ('the request did not say what the columns should be, so it was made with '
                         + made.columns.join(' and ') + '; rename them and fill it again to change that')
                     : undefined,
+                // SAID, FOR THE SAME REASON. A row count nobody asked for is a guess too,
+                // and this one used to be zero and refuse outright.
+                note_rows: toldHowMany ? undefined
+                    : ((room > 0
+                        ? ('the request did not say how many rows, so the ' + room + ' empty '
+                            + 'row' + (room === 1 ? '' : 's') + ' already in ' + t.name + ' '
+                            + (room === 1 ? 'was' : 'were') + ' filled')
+                        : ('the request did not say how many rows and ' + t.name + ' had none '
+                            + 'empty, so ' + wanted + ' were added'))
+                        + '; ask for a number to get a different count'),
                 formulas: formulas || undefined,
                 reads: (formulas && sources.length) ? sources.map((x) => x.table).join(', ') : undefined,
                 left_empty: unchecked || undefined,

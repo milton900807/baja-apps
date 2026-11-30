@@ -277,6 +277,62 @@ const col = (t, c) => t.wells[c].map((w) => '' + w.value);
     ok(/pass the request through/.test(JSON.stringify(cap.catalogue())),
        'and the request is passed through rather than summarised, since the detail is the point');
 
+    // ---- HOW MANY ROWS, WHEN THE REQUEST DID NOT SAY ---------------------------------------
+    //
+    // "create a table that is a list of recent publications about JIP3" names no number, so
+    // the plan carried no `rows`, this asked for ZERO, and the whole thing came back "
+    // rows_wanted is 0, no rows to return". A request with no number is not a request for
+    // nothing.
+    //
+    // This file never looked at rows_wanted, which is why it stayed green while that was
+    // happening: the stub above hands back its canned rows whatever it is asked for. The
+    // number that is SENT is the thing under test here.
+    {
+        const sent = () => JSON.parse(asked[1]);
+
+        // Ten blank rows under the headers is a request for ten.
+        const blank = (n) => [['Title', 'Authors']].concat(
+            Array.from({ length: n }, () => ['', '']));
+        let p1 = mkTable('JIP3_publications', blank(10));
+        answer = { status: 'OK', note: '', rows: [['a paper', 'someone']] };
+        let r1 = await load('baja/plate/ops/fill-table.js', mkTrack([p1]),
+            { what: 'recent publications about JIP3' });
+        ok(!r1.error, 'a request with no row count runs: ' + JSON.stringify(r1.error || ''));
+        ok(sent().rows_wanted === 10,
+           'and asks for the empty rows that are on screen, not zero: ' + sent().rows_wanted);
+        ok(/did not say how many rows/.test(r1.note_rows || ''),
+           'and says the number was not asked for');
+        ok(/10 empty rows/.test(r1.note_rows || ''), 'and where it came from');
+        ok(/ask for a number/.test(r1.note_rows || ''), 'and how to get a different one');
+
+        // A row already filled is not an empty row.
+        let p2 = mkTable('pubs', [['Title', 'Authors'], ['one', 'a'], ['', ''], ['', '']]);
+        await load('baja/plate/ops/fill-table.js', mkTrack([p2]), { what: 'more' });
+        ok(sent().rows_wanted === 2,
+           'a table with one row filled asks for the two still empty: ' + sent().rows_wanted);
+
+        // A NUMBER THAT WAS ASKED FOR STILL WINS.
+        let p3 = mkTable('pubs', blank(10));
+        const r3 = await load('baja/plate/ops/fill-table.js', mkTrack([p3]),
+            { what: 'recent publications', rows: 4 });
+        ok(sent().rows_wanted === 4, 'an explicit count is used as given: ' + sent().rows_wanted);
+        ok(!r3.note_rows, 'and nothing is explained, because nothing was guessed');
+
+        // A FULL TABLE STILL GETS ROWS, and grows to take them: the write below already
+        // adds rows when there is not enough room, so a default cannot write off the end.
+        let p4 = mkTable('pubs', [['Title', 'Authors'], ['one', 'a']]);
+        const r4 = await load('baja/plate/ops/fill-table.js', mkTrack([p4]), { what: 'more' });
+        ok(sent().rows_wanted === 10,
+           'a table with no empty rows asks for a sensible number: ' + sent().rows_wanted);
+        ok(/had none empty/.test(r4.note_rows || ''), 'and says that is what happened');
+
+        // AND NEVER ZERO, which is the only value the far end refuses outright.
+        for (const tbl of [blank(1), blank(3), [['A', 'B'], ['x', 'y']]]) {
+            await load('baja/plate/ops/fill-table.js', mkTrack([mkTable('t', tbl)]), { what: 'x' });
+            ok(sent().rows_wanted > 0, 'rows_wanted is never 0: ' + sent().rows_wanted);
+        }
+    }
+
     console.log(fails ? '\n' + fails + ' assertion(s) failed' : '\nall assertions passed');
     process.exit(fails ? 1 : 0);
 })();
