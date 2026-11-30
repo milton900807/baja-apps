@@ -133,6 +133,47 @@ const parse = (t, o) => load('baja/chem/oligo-notation.js', t, o || {});
         'one mismatch is not a hit, and the oligo is listed as unmatched rather than dropped');
     ok(/Only exact matches/.test(m.note), 'with the reason said: ' + m.note.slice(0, 80));
 
+    // ---- RETRYING WITH MISMATCHES ---------------------------------------------------------
+    // Exact is the default, and a caller that asks for mismatches is answering a different
+    // question: "is this oligo anywhere NEAR this transcript" rather than "where does it
+    // bind". The one-mismatch target from above is found only when asked for.
+    m = await load('baja/chem/map-oligos-to-tracks.js', near, [oligo], { mismatches: 1 });
+    ok(m.ok && m.hits.length === 1, 'one mismatch is found when it is asked for: ' + m.hits.length);
+    ok(m.hits[0].mismatches === 1 && m.hits[0].exact === false,
+        'and the hit says it is not exact: ' + JSON.stringify(
+            { mm: m.hits[0].mismatches, exact: m.hits[0].exact }));
+    ok(m.hits[0].orientation === 'antisense', 'still antisense: ' + m.hits[0].orientation);
+    ok(m.unmatched.length === 0, 'so the oligo is no longer unmatched');
+
+    // SUBSTITUTIONS, NOT EDIT DISTANCE, and it says so: an insertion or a deletion would
+    // shift the whole alignment and is a different claim about an oligo made to a length.
+    ok(/not edit distance/.test(m.note), 'the note says substitutions, not edit distance');
+
+    // WHAT THE LOOSER MATCH COSTS, AS A NUMBER. "Be careful" is not a number, and the
+    // chance rate is the thing that decides whether a hit means anything.
+    ok(/expected by chance alone/.test(m.note), 'and gives the chance rate: '
+        + (/roughly [^,]+/.exec(m.note) || [])[0]);
+    ok(typeof m.expected_by_chance === 'number', 'which is on the result as a number too: '
+        + m.expected_by_chance);
+    ok(/order of magnitude/.test(m.note),
+        'said to be an estimate on a composition a transcript does not have');
+
+    // The exact search still refuses it, so the default has not quietly loosened.
+    m = await load('baja/chem/map-oligos-to-tracks.js', near, [oligo], {});
+    ok(m.hits.length === 0 && m.mismatches === 0,
+        'and the default is still exact: ' + m.hits.length + ' hits at ' + m.mismatches);
+
+    // TWO MISMATCHES IS A WIDER NET AND SAYS SO.
+    const off2 = rcOf(oligo.bases).split('');
+    off2[4] = (off2[4] === 'A') ? 'C' : 'A';
+    off2[12] = (off2[12] === 'G') ? 'T' : 'G';
+    const near2 = { track: [{ name: 'nearly2', xi: 0, sequence: 'GGGG' + off2.join('') + 'GGGG' }] };
+    m = await load('baja/chem/map-oligos-to-tracks.js', near2, [oligo], { mismatches: 1 });
+    ok(m.hits.length === 0, 'two mismatches are not found at a tolerance of one');
+    m = await load('baja/chem/map-oligos-to-tracks.js', near2, [oligo], { mismatches: 2 });
+    ok(m.hits.length === 1 && m.hits[0].mismatches === 2,
+        'and are at a tolerance of two: ' + JSON.stringify(m.hits.map((h) => h.mismatches)));
+
     // ---- NO SEQUENCE ON THE BOARD ------------------------------------------------------------
     m = await load('baja/chem/map-oligos-to-tracks.js', { track: [{ name: 'empty' }] }, [oligo], {});
     ok(!m.ok && /no track on the canvas carries a sequence/i.test(m.reason),

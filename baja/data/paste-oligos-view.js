@@ -55,6 +55,13 @@ function (graph, genegraph_panel_layout, result) {
             let state, where = '';
             if (anti.length) {
                 const on = anti[0];
+                // AN INEXACT PLACEMENT IS NOT AN EXACT ONE, and the row has to say which:
+                // once a retry has run, "placed" on its own would cover both.
+                if (on.mismatches) {
+                    return { i: i + 1, o: o, state: 'placed \u00b7 ' + on.mismatches + 'mm',
+                        where: on.trackName + ' ' + num(on.start) + '\u2013' + num(on.end),
+                        go: on };
+                }
                 const key = (on.trackName) + ':' + Math.min(on.start, on.end) + ':' + ('' + o.bases).toUpperCase();
                 state = placedKey.has(key) ? 'placed' : 'already there';
                 where = on.trackName + ' ' + num(on.start) + '–' + num(on.end);
@@ -84,8 +91,11 @@ function (graph, genegraph_panel_layout, result) {
 
         const CHIP = { 'placed': '#15803d', 'already there': '#475569',
             'sense': '#d97706', 'unmatched': '#6f94a8' };
+        // An inexact placement reads amber, not green: it is a weaker claim than an exact
+        // one and the colour should not say otherwise.
+        const chipColour = (s) => CHIP[s] || (/^placed \u00b7/.test(s) ? '#d97706' : '#475569');
         const chip = (s) => '<span style="display:inline-block;padding:1px 8px;border-radius:9px;'
-            + 'background:' + (CHIP[s] || '#475569') + ';color:#fff;font-size:11px;'
+            + 'background:' + chipColour(s) + ';color:#fff;font-size:11px;'
             + 'font-weight:700;white-space:nowrap">' + esc(s) + '</span>';
 
         const th = (t) => '<th style="text-align:left;padding:0 12px 7px 0;color:#9fc4d4;'
@@ -119,7 +129,15 @@ function (graph, genegraph_panel_layout, result) {
             + (count('sense') ? (', ' + num(count('sense')) + ' matched in the sense orientation and not placed') : '')
             + (count('unmatched') ? (', ' + num(count('unmatched')) + ' matched no open track') : '')
             + '. Read unit by unit from the notation; no model transcribed a base.</div>'
-            + '</div>' + BTN('close', 'Close') + '</div>'
+            + '</div>'
+            // RETRYING IS OFFERED ONLY WHERE IT COULD HELP. With nothing unmatched there is
+            // nothing to loosen the search for, and a button that cannot change anything is
+            // worse than no button.
+            + (count('unmatched')
+                ? (BTN('mm1', 'Retry the ' + num(count('unmatched')) + ' unmatched at 1 mismatch', true)
+                    + BTN('mm2', 'at 2'))
+                : '')
+            + BTN('close', 'Close') + '</div>'
             + '<div style="background:#07202f;border-radius:9px;padding:12px;">'
             + '<table style="width:100%;border-collapse:collapse;font-size:12px;"><tr>'
             + th('#') + th('sequence (5′→3′)') + th('length') + th('chemistry')
@@ -140,6 +158,10 @@ function (graph, genegraph_panel_layout, result) {
             + ((r.oligos && r.oligos[0] && r.oligos[0].backbone)
                 ? (' ' + esc(r.oligos[0].backbone) + '.') : '')
             + '</div>'
+            + (r.retryNote
+                ? ('<div style="font-size:12px;color:#ffd9a0;padding:10px 4px 0 4px;">'
+                    + esc(r.retryNote) + '</div>')
+                : '')
             + '<div data-id="said" style="font-size:12px;color:#ffd9a0;padding:8px 4px 0 4px;'
             + 'min-height:16px;"></div>';
 
@@ -163,6 +185,56 @@ function (graph, genegraph_panel_layout, result) {
             if (!b) return;
             const id = b.getAttribute('data-id');
             if (id === 'close') { close(); return; }
+            const mm = (id === 'mm1') ? 1 : ((id === 'mm2') ? 2 : 0);
+            if (mm) {
+                // THE RETRY IS FOR THE UNMATCHED ONES ONLY. Re-running everything would
+                // re-place oligos that already have an exact home, at a looser tolerance,
+                // and an exact placement quietly replaced by a two-mismatch one is the worst
+                // thing this could do.
+                const stuck = rows.filter((x) => x.state === 'unmatched').map((x) => x.o);
+                if (!stuck.length) { say('nothing is unmatched'); return; }
+                b.disabled = true;
+                say('Searching the open tracks within ' + mm + ' substitution'
+                    + (mm === 1 ? '' : 's') + '\u2026');
+                let again = null;
+                try {
+                    again = await exec('baja/chem/map-oligos-to-tracks.js', graph, stuck,
+                        { mismatches: mm });
+                } catch (e2) { again = null; }
+                if (!again || !again.ok) {
+                    say((again && again.reason) || 'that search could not be run');
+                    b.disabled = false; return;
+                }
+                if (!(again.hits || []).length) {
+                    // A MISS AT A WIDER TOLERANCE IS A FINDING. These oligos are not against
+                    // anything on this board, and saying so beats leaving the button looking
+                    // like it did nothing.
+                    say('None of the ' + stuck.length + ' matched within ' + mm
+                        + ' substitution' + (mm === 1 ? '' : 's') + ' either, in either '
+                        + 'orientation. ' + (again.note || ''));
+                    b.disabled = false; return;
+                }
+                let put = null;
+                try { put = await exec('baja/chem/place-oligo-compounds.js', graph, again.hits, {}); }
+                catch (e2) { put = null; }
+                const n = (put && put.placed) ? put.placed.length : 0;
+                // The page is rebuilt from the new result rather than patched, so what it
+                // shows is one answer and not two merged by hand.
+                const merged = {
+                    ok: true, oligos: r.oligos,
+                    hits: (r.hits || []).concat(again.hits || []),
+                    unmatched: again.unmatched || [],
+                    placed: (r.placed || []).concat((put && put.placed) || []),
+                    skippedExisting: r.skippedExisting, senseNotPlaced: r.senseNotPlaced,
+                    parsed: r.parsed, mapped: r.mapped, retried: mm,
+                    retryNote: n + ' of ' + stuck.length + ' placed at ' + mm + ' substitution'
+                        + (mm === 1 ? '' : 's') + '. ' + (again.note || '')
+                };
+                close();
+                try { await exec('baja/data/paste-oligos-view.js', graph, genegraph_panel_layout, merged); }
+                catch (e2) { try { graph.setMessage(' ' + merged.retryNote + ' '); } catch (e3) { } }
+                return;
+            }
             if (id !== 'go') return;
             const x = rows[+b.getAttribute('data-row')];
             if (!x || !x.go) { say('that row has nowhere to go'); return; }

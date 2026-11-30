@@ -2319,9 +2319,10 @@ if [[ $DO_API -eq 1 ]]; then
   # editor.js shipped alone would call a file that is not there, on every paste.
   install_group "read a pasted synthesis quote and map its oligos to the tracks" \
     "baja/chem/oligo-notation.js:THE BASES ARE NEVER READ BY A MODEL" \
-    "baja/chem/map-oligos-to-tracks.js:AN ASO IS ANTISENSE, which is the whole of the geometry" \
+    "baja/chem/map-oligos-to-tracks.js:ONE IMPLEMENTATION OF THE SEARCH, with the index handed in" \
+    "baja/chem/place-oligo-compounds.js:PUTTING MAPPED OLIGOS ON THE TRACKS THEY MAPPED TO" \
     "baja/data/paste-oligos.js:THE RESULT IS A PAGE, NOT A PANEL" \
-    "baja/data/paste-oligos-view.js:EVERY OLIGO THE PASTE READ, AND A WAY TO GO AND LOOK AT EACH ONE" \
+    "baja/data/paste-oligos-view.js:RETRYING IS OFFERED ONLY WHERE IT COULD HELP" \
     "manchester/editor.js:A SYNTHESIS QUOTE IS NOT PROSE AND IS NOT A SEQUENCE"
 
   # ---- find or remove duplicate compounds ------------------------------------------

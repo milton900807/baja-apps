@@ -126,6 +126,64 @@ const open = (res) => load('baja/data/paste-oligos-view.js',
     ok(/\(LNA-N\)/.test(pop.el.textContent),
         'an unrecognised token is shown, since any oligo holding one is short or missing');
 
+    // ---- RETRYING THE UNMATCHED AT A LOOSER TOLERANCE -------------------------------------------
+    //
+    // The retry must touch ONLY the unmatched. Re-running everything would re-place oligos
+    // that already have an exact home, at a looser tolerance, and an exact placement quietly
+    // replaced by a two-mismatch one is the worst thing this could do.
+    let askedWith = null, placedWith = null;
+    STUB['baja/chem/map-oligos-to-tracks.js'] = async (g, list, o) => {
+        askedWith = { n: list.length, bases: list.map((x) => x.bases), mm: o && o.mismatches };
+        return { ok: true, mismatches: o.mismatches, unmatched: [],
+            note: 'roughly under 0.1 hit is expected by chance alone',
+            hits: [{ oligo: list[0], bases: list[0].bases, track: trackA,
+                trackName: 'SPTLC2_mRNA', start: 4000, end: 4017,
+                orientation: 'antisense', exact: false, mismatches: 1 }] };
+    };
+    STUB['baja/chem/place-oligo-compounds.js'] = async (g, hits) => {
+        placedWith = hits.map((h) => h.mismatches);
+        return { ok: true, placed: [{ track: 'SPTLC2_mRNA', lo: 4000, hi: 4017,
+            bases: hits[0].bases, mismatches: 1 }], skippedExisting: 0, sense: 0 };
+    };
+
+    pop = await open();
+    let retry = Array.from(pop.el.querySelectorAll('button[data-id="mm1"]'));
+    ok(retry.length === 1, 'the page offers a retry for the unmatched: ' + retry.length);
+    ok(/Retry the 1 unmatched at 1 mismatch/.test(pop.el.textContent),
+        'naming how many it would retry: '
+        + (/Retry[^<]*/.exec(pop.el.textContent) || [])[0]);
+
+    retry[0].dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+    await new Promise((res) => setTimeout(res, 30));
+    ok(askedWith && askedWith.n === 1 && askedWith.bases[0] === D.bases,
+        'only the unmatched oligo is searched again: ' + JSON.stringify(askedWith));
+    ok(askedWith && askedWith.mm === 1, 'at the tolerance the button names: ' + (askedWith || {}).mm);
+    ok(placedWith && placedWith[0] === 1, 'and the new hit is placed carrying its mismatch count');
+
+    // ---- THE REBUILT PAGE DOES NOT CALL AN INEXACT PLACEMENT AN EXACT ONE -------------------------
+    const after = document.querySelector('#baja-pasted-oligos');
+    ok(!!after, 'the page comes back after the retry');
+    const t2 = after.textContent;
+    ok(/placed · 1mm/.test(t2) || /placed · 1mm/.test(t2),
+        'the retried row is marked as placed on a mismatch, not simply placed: '
+        + (/placed[^A-Za-z]{0,4}1mm/.exec(t2) || ['(not found)'])[0]);
+    ok(/1 of 1 placed at 1 substitution/.test(t2),
+        'and the outcome of the retry is carried onto the rebuilt page: '
+        + (/\d+ of \d+ placed at[^.]*/.exec(t2) || [])[0]);
+    ok(/expected by chance alone/.test(t2),
+        'with the chance rate the looser search reported');
+
+    // With nothing unmatched there is nothing to loosen, so no button at all.
+    const allPlaced = JSON.parse(JSON.stringify({ ...RESULT, oligos: [A], hits: [], unmatched: [] }));
+    allPlaced.oligos = [A];
+    allPlaced.hits = [{ oligo: A, bases: A.bases, track: null, trackName: 'SPTLC2_mRNA',
+        start: 1000, end: 1017, orientation: 'antisense' }];
+    allPlaced.unmatched = [];
+    const none2 = await open(allPlaced);
+    ok(none2.el.querySelectorAll('button[data-id="mm1"]').length === 0,
+        'with nothing unmatched the retry button is not offered');
+    none2.destroy();
+
     // ---- IT DOES NOT STACK ----------------------------------------------------------------------------
     const again = await open();
     ok(document.querySelectorAll('#baja-pasted-oligos').length === 1,
