@@ -140,6 +140,41 @@ const open = (res) => load('baja/bio/splicing/acceptor-competition-view.js', {},
         + JSON.stringify(re && re.args[2]));
     ok(/clearly the strongest/.test(pop.el.textContent), 'and the panel repaints from the new answer');
 
+    // ---- DRAW ON THE TRACK -----------------------------------------------------------------
+    // The layer is the lasting form of this answer, so the button hands the measurement
+    // already in hand to the layer module rather than re-scoring, and the panel closes
+    // behind it: a full-screen overlay left on top of the thing just drawn is the one
+    // outcome nobody wants from a button called Draw on the track.
+    let drew = null;
+    STUB['baja/bio/splicing/acceptor-competition-layer.js'] = async (g, tr, ex, res) => {
+        drew = { track: tr && tr.name, exon: ex && ex.name, window: res && res.window };
+        return { layer: 'Acceptor competition \u00b7 ' + (ex && ex.name) };
+    };
+    let lb = Array.from(pop.el.querySelectorAll('button[data-id]'))
+        .find((b2) => b2.getAttribute('data-id') === 'layer');
+    ok(!!lb, 'there is a Draw on the track button');
+    lb.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+    await new Promise((res) => setTimeout(res, 20));
+    ok(drew && drew.track === 'STMN2' && drew.exon === 'ENSE00003558824.1',
+        'it draws this exon on this track: ' + JSON.stringify(drew));
+    ok(drew && drew.window === 1000,
+        'handing over the measurement on screen, not a re-scored one: window ' + (drew && drew.window));
+    ok(document.querySelectorAll('#baja-acceptor-competition').length === 0,
+        'and the panel closes behind it, leaving the canvas visible');
+
+    // A layer that could not be drawn leaves everything up and says so, rather than closing
+    // onto a track with nothing new on it.
+    pop = await open();
+    drew = null;
+    STUB['baja/bio/splicing/acceptor-competition-layer.js'] = async () => null;
+    lb = Array.from(pop.el.querySelectorAll('button[data-id]'))
+        .find((b2) => b2.getAttribute('data-id') === 'layer');
+    lb.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+    await new Promise((res) => setTimeout(res, 20));
+    ok(document.querySelectorAll('#baja-acceptor-competition').length === 1,
+        'a refused layer leaves the panel open');
+    ok(/could not be drawn/.test(pop.el.textContent), 'and says so rather than looking like a dead press');
+
     // ---- IT DOES NOT STACK ---------------------------------------------------------------
     // A second press of the menu item used to leave two full-screen panels, the older one
     // underneath holding numbers from a window nobody could see any more.

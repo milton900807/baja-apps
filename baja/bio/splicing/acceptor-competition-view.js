@@ -230,6 +230,7 @@ function (graph, track, exon, result) {
                 + '<div style="font-size:12px;color:#cfe9f3;margin-top:6px;">' + esc(res.headline)
                 + ' ' + esc(res.scale) + '.</div>'
                 + '</div>'
+                + BTN('layer', 'Draw on the track', true)
                 + BTN('w100', '±100 nt') + BTN('w300', '±300 nt') + BTN('w1000', '±1,000 nt')
                 + BTN('svg', 'SVG') + BTN('close', 'Close')
                 + '</div>';
@@ -316,6 +317,33 @@ function (graph, track, exon, result) {
             if (!b) return;
             const id = b.getAttribute('data-id');
             if (id === 'close') { close(); return; }
+            if (id === 'layer') {
+                // ONTO THE TRACK, AND THEN OUT OF THE WAY. The layer is the lasting form of
+                // this answer and the canvas is where it belongs, so the panel closes behind
+                // it: leaving a full-screen overlay on top of the thing just drawn is the
+                // one outcome nobody wants from a button called Draw on the track.
+                b.disabled = true;
+                say('Drawing it on ' + ((track && track.name) || 'the track') + '…');
+                let made = null;
+                try {
+                    made = await exec('baja/bio/splicing/acceptor-competition-layer.js',
+                        graph, track, exon, pop.result);
+                } catch (e2) {
+                    say('it could not be drawn: ' + (e2 && e2.message ? e2.message : e2));
+                    b.disabled = false; return;
+                }
+                if (!made) {
+                    // The layer module says why through setMessage, which is behind this
+                    // panel; re-enabling the button without a word would read as a press
+                    // that did nothing at all.
+                    say('it could not be drawn on the track — the reason is in the message '
+                        + 'bar behind this panel, and everything here stays.');
+                    b.disabled = false;
+                    return;
+                }
+                close();
+                return;
+            }
             if (id === 'svg') {
                 // The picture as a file, because this is the kind of thing that ends up in a
                 // slide and a screenshot of a dark panel does not.

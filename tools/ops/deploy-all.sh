@@ -2247,6 +2247,15 @@ if [[ $DO_API -eq 1 ]]; then
   install_group "one meaning per colour, written on both views" \
     "baja/bio/splicing/acceptor-competition-view.js:THE COLOURS SAY WHAT THEY MEAN, ON THE SCREEN" \
     "baja/bio/splicing/acceptor-competition-sweep-view.js:ONE MEANING PER COLOUR, THE SAME ONE THE DRAWING USES"
+
+  # ---- the competing acceptors as a layer on the track ----------------------------
+  #
+  # All-or-none: the button lives in the view and the drawing lives in the layer module,
+  # so the view alone is a press that ends in a missing file and the module alone is
+  # unreachable. Both markers are phrases written for this change.
+  install_group "draw the competing acceptors on the track" \
+    "baja/bio/splicing/acceptor-competition-layer.js:THE BAR IS THE CONSEQUENCE, NOT THE SITE" \
+    "baja/bio/splicing/acceptor-competition-view.js:ONTO THE TRACK, AND THEN OUT OF THE WAY"
 fi
 
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
