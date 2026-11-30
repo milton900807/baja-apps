@@ -1,0 +1,178 @@
+// AN EXON, ITS STRAND AND ITS NEIGHBOURS GO TO THE SERVER; A LIST OF CANDIDATES COMES BACK.
+//
+//     node tools/test/rbp-direction.js
+//
+// baja/bio/rbp/rbp-direction.js does two things that can each be wrong without failing.
+// It decides what to send: the sequence around the exon, which side is upstream, and how
+// far each region may run before it hits the next exon. And it decides what to say: which
+// rows are candidates, and that they are candidates and not forecasts. The server half is
+// tools/test/rbp-direction.py; this is the half that runs in the browser.
+const fs = require('fs');
+const { JSDOM } = require('jsdom');
+const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'https://gene.clinic/' });
+global.window = dom.window; global.document = dom.window.document;
+window.env = { apiUrl: '' };
+global.log = () => { };
+global.EngineMonitor = class { constructor(f) { this.f = f; } };
+const core = fs.readFileSync('lib/core.js', 'utf8');
+const AF = Object.getPrototypeOf(async function () { }).constructor;
+
+let sent = null, reply = null, profiled = [];
+const load = async (p, ...a) => {
+    if (p === '/py/bio/rbp/rbp-direction.py') { sent = a; if (reply instanceof Error) throw reply; return reply; }
+    if (p === 'baja/lib/work-status.js') return null;
+    if (p === 'baja/bio/rbp/rbp-profile.js') { profiled.push(a); return null; }
+    const src = fs.readFileSync(p, 'utf8');
+    let f;
+    try { f = await new AF('exec', 'args', core + '\nreturn (' + src + ')')(load, {}); }
+    catch (e) { return await new AF('exec', 'args', core + '\n' + src)(load, {}); }
+    return (typeof f === 'function') ? f(...a) : f;
+};
+global.lion_engine = { exec: (p, ...a) => load(p, ...a), createIonFunction: (f) => f, getIonFunction: (r) => r };
+
+let fails = 0;
+const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fails++; };
+
+const mkGraph = () => {
+    const g = { said: [], menu: null, title: null };
+    g.setMessage = (m) => g.said.push(('' + m).trim());
+    g.showSideMenu = (m) => { if (m) g.menu = m; };
+    g.openMenuAtPointer = (m, title) => { g.menu = m; g.title = title; };
+    return g;
+};
+// Bases are numbered so a test can tell exactly which ones were sent. End-exclusive, the
+// way baja/bio/track-flexi.js does it.
+const mkTrack = (strand, exons, len) => {
+    const seq = Array.from({ length: len }, (_, i) => 'ACGT'[i % 4]).join('');
+    return {
+        name: 'GENE', xi: 1000, xf: 1000 + len - 1, strand: 1, sequence: seq,
+        annotations: exons.map((e, i) => ({ type: 'Exon', index: i + 1, xi: e[0], xf: e[1], strand: strand })),
+        getSequenceRange(a, b) { return seq.slice(Math.max(0, Math.floor(a) - 1000), Math.max(0, Math.floor(b) - 1000)); }
+    };
+};
+const row = (o) => Object.assign({
+    rbp: 'PTBP1', region: 'up_prox', direction: 'destabilizes', call: 'single', core: false,
+    eclip: '', tested: true, bound: true, raw: 0.95, specificity: 0.99, vs_shuffle: 1, at: 2800
+}, o);
+const answer = (rows, extra) => Object.assign({
+    rows: JSON.stringify(rows), regions: JSON.stringify({ up_distal: 700, up_prox: 300, exon: 150, down_prox: 300, down_distal: 700 }),
+    model: 'bajaclip_v3', model_note: '', error: null
+}, extra || {});
+const run = (g, t, a) => load('baja/bio/rbp/rbp-direction.js', g, {}, t, a);
+const captions = (m) => m.filter((x) => x.header).map((x) => x.label);
+const rowsOf = (m) => m.filter((x) => !x.header);
+
+(async () => {
+    // Three exons: 1500-1600, 3000-3149, 3400-3500 on a 5000 nt track starting at 1000.
+    const EXONS = [[1500, 1600], [3000, 3149], [3400, 3500]];
+
+    console.log('what is sent, on the plus strand');
+    let t = mkTrack('+', EXONS, 5000), g = mkGraph();
+    reply = answer([row({})]);
+    await run(g, t, t.annotations[1]);
+    ok(sent && sent.length === 9, 'the server is called with the monitor and eight parameters');
+    const [, seq, start, strand, orient, lo, hi, up, down] = sent;
+    ok(start === '2000' && seq.length === 2150,
+        'the exon with 1000 nt either side, and the last base included: ' + start + ', ' + seq.length + ' nt');
+    ok(seq === t.sequence.slice(1000, 3150), 'exactly those bases, 2000 to 4149, in track order');
+    ok(strand === '1' && orient === 'plus', 'plus strand');
+    ok(lo === '3000' && hi === '3149', 'the exon as the annotation has it');
+    ok(up === '1399' && down === '250',
+        'upstream runs back to the previous exon (1399 nt), downstream to the next (250 nt): ' + up + ', ' + down);
+
+    console.log('the minus strand turns it round');
+    t = mkTrack('-', EXONS, 5000); g = mkGraph(); sent = null;
+    await run(g, t, t.annotations[1]);
+    ok(sent[3] === '-1', 'the strand is the GENE\'s, read off the annotations, not track.strand (which is 1 here)');
+    ok(sent[7] === '250' && sent[8] === '1399',
+        'so the HIGH side is upstream and the two limits swap: ' + sent[7] + ', ' + sent[8]);
+
+    console.log('an exon at the very end of the track keeps its last base');
+    t = mkTrack('+', [[1500, 1600], [5850, 5999]], 5000); g = mkGraph(); sent = null;
+    await run(g, t, t.annotations[1]);
+    ok(sent && sent[1].length === 1150 && sent[1].slice(-1) === t.sequence.slice(-1),
+        'getSequenceRange is end-exclusive, so the request runs one past the exon');
+    ok(sent[8] === '', 'and with no exon after it the downstream limit is left to the sequence end');
+
+    console.log('what is said');
+    t = mkTrack('+', EXONS, 5000); g = mkGraph();
+    reply = answer([
+        row({ rbp: 'HNRNPC', call: 'replicated' }),
+        row({ rbp: 'U2AF2', call: 'replicated', core: true }),
+        row({ rbp: 'NSUN2', region: 'up_distal', direction: 'stabilizes' }),
+        row({ rbp: 'QKI', bound: false, raw: 0.1, specificity: 0.4 }),
+        row({ rbp: 'ZC3H8', region: 'up_distal', bound: false, tested: false, raw: null, specificity: null })
+    ]);
+    await run(g, t, t.annotations[1]);
+    const caps = captions(g.menu), rws = rowsOf(g.menu);
+    ok(g.title === 'BajaCLIP', 'opened at the pointer under the model\'s name');
+    ok(rws.length === 3 && rws.every((r) => typeof r.click === 'function'),
+        'only the proteins predicted to bind are rows: ' + rws.length);
+    ok(g.menu.every((x) => !x.header || x.click === undefined),
+        'a caption has no click, so it is not drawn as a button that does nothing');
+    const iOut = g.menu.findIndex((x) => x.header && /DESTABILIZES/.test(x.label));
+    const iIn = g.menu.findIndex((x) => x.header && /STABILIZES \(holds/.test(x.label));
+    ok(iOut > 0 && iIn > iOut && /HNRNPC/.test(g.menu[iOut + 1].label) && /NSUN2/.test(g.menu[iIn + 1].label),
+        'grouped by direction, each row under the heading it belongs to');
+    ok(/^● HNRNPC/.test(g.menu[iOut + 1].label) && /^○ NSUN2/.test(g.menu[iIn + 1].label),
+        'both-cell-line calls are marked apart from single ones');
+    ok(caps.some((c) => /General splicing machinery/.test(c)) && /U2AF2 \*/.test(rws[1].label),
+        'a bound general splicing factor carries the note that its direction reads the other way');
+    ok(caps.some((c) => /candidate, not a forecast/.test(c)),
+        'and the menu says a row is a candidate, not a forecast that the exon moves');
+    ok(/3 of 4 measured/.test(g.said[g.said.length - 1]),
+        'the headline counts against what was actually scored: ' + g.said[g.said.length - 1]);
+
+    console.log('a row leads somewhere');
+    profiled = [];
+    await rws[0].click();
+    ok(profiled.length === 1 && profiled[0][4] === 'HNRNPC'
+        && profiled[0][3].start === 2000 && profiled[0][3].end === 4149,
+        'clicking a protein draws its profile over the stretch that was read');
+
+    console.log('nothing bound is an answer, and is worded as one');
+    g = mkGraph(); reply = answer([row({ bound: false, raw: 0.1 })]);
+    await run(g, t, t.annotations[1]);
+    ok(rowsOf(g.menu).length === 0 && captions(g.menu).some((c) => /^None of the 1 measured/.test(c)),
+        'no rows, and the caption says none were predicted to bind');
+
+    console.log('what could not be read, and which model read it');
+    g = mkGraph();
+    reply = answer([row({})], {
+        regions: JSON.stringify({ up_distal: 0, up_prox: 300, exon: 150, down_prox: 300, down_distal: 0 }),
+        model_note: 'The bajaclip_v3 weights are not installed on this server.'
+    });
+    await run(g, t, t.annotations[1]);
+    ok(captions(g.menu).some((c) => /^Not read/.test(c) && /300 to 1,000 nt upstream/.test(c)),
+        'a region squeezed out by the next exon is reported as not read');
+    ok(captions(g.menu).some((c) => /not installed/.test(c)), 'and a substituted model is said on the menu');
+
+    console.log('refusals say why');
+    g = mkGraph(); sent = null;
+    await run(g, t, null);
+    ok(sent === null && /Point at an exon/.test(g.said[0]), 'no exon: ' + g.said[0]);
+    g = mkGraph(); reply = answer([], { error: 'the direction table is not installed beside the model' });
+    await run(g, t, t.annotations[1]);
+    ok(g.menu === null && /not installed beside the model/.test(g.said[g.said.length - 1]),
+        'a server refusal reaches the user in the server\'s words');
+    g = mkGraph(); reply = new Error('socket closed');
+    await run(g, t, t.annotations[1]);
+    ok(/failed: socket closed/.test(g.said[g.said.length - 1]), 'a failed call is reported, not swallowed');
+    g = mkGraph(); sent = null;
+    const bare = mkTrack('+', EXONS, 5000); bare.getSequenceRange = () => '';
+    await run(g, bare, bare.annotations[1]);
+    ok(sent === null && /no sequence around this exon/.test(g.said[0]), 'a track with no sequence is not sent');
+
+    console.log('it is on the exon\'s own menu');
+    const gm = mkGraph(); gm.showSideMenu = (m) => { if (m) gm.menu = m; };
+    const tt = mkTrack('+', EXONS, 5000);
+    const models = await load('baja/bio/splicing/exon-ai-models.js', gm, {}, tt, tt.annotations[1]);
+    const entry = (models || []).find((m) => /RBPs that hold this exon in or out/.test(m.label || ''));
+    ok(!!entry && typeof entry.click === 'function', 'Exon, Models lists it');
+    sent = null; reply = answer([row({})]);
+    await entry.click(); await new Promise((r) => setTimeout(r, 20));
+    ok(sent && sent[5] === '3000' && sent[6] === '3149', 'and it runs on the exon that was pointed at');
+
+    console.log(fails ? ('\n' + fails + ' FAILED') : '\nall assertions passed');
+    process.exit(fails ? 1 : 0);
+})();
