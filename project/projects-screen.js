@@ -73,22 +73,61 @@ function (opts) {
             } catch (e) { return []; }
         };
 
-        // EVERY PLACE A PROJECT CAN BE, in one function. Today: the account's own projects
-        // folder. A group's folder joins this list and nothing else changes.
+        // EVERY PLACE A PROJECT CAN BE, in one function, because that is the thing groups
+        // widen: a group's folder becomes another root here and nothing else changes.
+        //
+        // ANYWHERE IN THE ACCOUNT'S FOLDERS, not just a projects folder. People save files
+        // where the work is -- beside the design, in a folder named after the programme -- and
+        // a list that read one folder would quietly leave out the projects that are not in it.
+        // There is nothing worse for a list than being almost complete, because nothing about
+        // it says which ones are missing.
+        //
+        // BOUNDED, AND HONEST WHEN IT STOPS. Each folder is one request, so a deep drive is a
+        // lot of them. The walk is capped, and if it runs into a cap the screen says so rather
+        // than presenting a truncated list as the whole answer. Breadth first, so a cap cuts
+        // off the far corners of a drive rather than everything under the first deep folder.
+        let walkedAll = true;
+        const MAX_FOLDERS = 400;
+        const MAX_DEPTH = 8;
         const projectsFor = async (who) => {
             const out = [];
-            const seen = {};
-            const folders = ['/' + who + '/projects', '/' + who];
-            for (const f of folders) {
-                for (const n of await nodesIn(f)) {
-                    if (n && n.isFolder) continue;
-                    const nm = '' + ((n && n.name) || '');
-                    if (!/\.project$/i.test(nm)) continue;
-                    const p = '' + ((n && n.path) || '');
-                    if (!p || seen[p]) continue;
-                    seen[p] = true;
-                    out.push({ path: p, file: nm });
+            const seenFile = {};
+            const seenDir = {};
+            let queue = [{ path: '/' + who, depth: 0 }];
+            let visited = 0;
+            walkedAll = true;
+
+            while (queue.length) {
+                // A rank of folders at a time, in parallel: the server answers them
+                // independently, and a hundred folders one after another is a hundred round
+                // trips the person waits through.
+                const batch = queue.splice(0, 12);
+                const listings = await Promise.all(batch.map(async (f) => ({ f: f, nodes: await nodesIn(f.path) })));
+                visited += batch.length;
+
+                const next = [];
+                for (const got of listings) {
+                    for (const n of got.nodes) {
+                        const nm = '' + ((n && n.name) || '');
+                        const q = '' + ((n && n.path) || '');
+                        if (!q) continue;
+                        if (n && n.isFolder) {
+                            if (seenDir[q]) continue;
+                            seenDir[q] = true;
+                            if (got.f.depth + 1 > MAX_DEPTH) { walkedAll = false; continue; }
+                            next.push({ path: q, depth: got.f.depth + 1 });
+                            continue;
+                        }
+                        if (!/\.project$/i.test(nm)) continue;
+                        if (seenFile[q]) continue;
+                        seenFile[q] = true;
+                        out.push({ path: q, file: nm, folder: q.slice(0, q.lastIndexOf('/')) });
+                    }
                 }
+
+                const room = Math.max(0, MAX_FOLDERS - visited - queue.length);
+                if (next.length > room) { walkedAll = false; queue = queue.concat(next.slice(0, room)); }
+                else { queue = queue.concat(next); }
             }
             return out;
         };
@@ -121,7 +160,7 @@ function (opts) {
         };
 
         show(S.sec('Looking', { first: true })
-            + '<div style="margin-top:12px;font:13px system-ui;color:' + S.C.dim + ';">Reading your files…</div>');
+            + '<div style="margin-top:12px;font:13px system-ui;color:' + S.C.dim + ';">Reading your folders for anything saved as a project…</div>');
 
         // ---- the list ---------------------------------------------------------------------------
         const found = await projectsFor(user);
@@ -141,6 +180,7 @@ function (opts) {
             return {
                 path: f.path,
                 file: f.file,
+                folder: f.folder || '',
                 name: (ok && ('' + (doc.name || '')).trim()) || f.file.replace(/\.project$/i, ''),
                 status: ok ? ('' + (doc.status || '')) : '',
                 files: ok ? ((doc.files || []).length) : 0,
@@ -181,7 +221,13 @@ function (opts) {
                 ? esc(r.file)
                 : (r.files + ' file' + (r.files === 1 ? '' : 's')
                     + (r.primary ? (' · primary: ' + esc((r.primary.split('/').pop() || ''))) : '')))
-            + '</div></button>';
+            + '</div>'
+            // WHERE IT IS. A project can be anywhere in the account now, so two can carry the
+            // same name in different folders and the name alone would not tell them apart.
+            + (r.folder ? ('<div style="margin-top:3px;font:11px system-ui;color:#5f8599;'
+                + 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(r.folder)
+                + '</div>') : '')
+            + '</button>';
 
         if (!rows.length) {
             show(S.sec('No projects yet', { first: true })
@@ -195,6 +241,13 @@ function (opts) {
         }
 
         show(S.sec(rows.length + (rows.length === 1 ? ' project' : ' projects'), { first: true })
+            + (walkedAll ? ''
+                : ('<div style="margin-top:10px;padding:10px 13px;border-radius:9px;'
+                    + 'border:1px solid rgba(251,191,36,0.45);background:rgba(120,83,10,0.22);'
+                    + 'font:12.5px/1.6 system-ui;color:' + S.C.warnInk + ';max-width:62ch;">'
+                    + 'Your folders go deeper than this screen reads, so there may be projects '
+                    + 'it has not found. The ones listed are real; the list may not be all of '
+                    + 'them.</div>'))
             + '<div id="ps-list">' + rows.map(row).join('') + '</div>');
 
         for (const el of wrap.querySelectorAll('.ps-row')) {

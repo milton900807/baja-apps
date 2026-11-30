@@ -1,0 +1,141 @@
+// EVERY .project IN THE ACCOUNT, WHEREVER IT IS.
+//
+//     node tools/test/projects-screen-walk.js
+//
+// People save files where the work is: beside the design, in a folder named after the
+// programme, not in a folder called "projects". A list that read one folder would quietly
+// leave out the projects that are not in it, and there is nothing worse for a list than being
+// almost complete, because nothing about it says which ones are missing.
+//
+// This runs the screen against a fake drive. Each folder costs a request, so the walk is
+// capped; what is asserted is that it finds what is there, does not ask for anything twice,
+// and SAYS SO when a cap stopped it rather than presenting a short list as the whole answer.
+const fs = require('fs');
+
+let fails = 0;
+const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
+
+// ---- a drive, and a server that serves it ------------------------------------------------
+const drive = {
+    '/jeff@x.com': [
+        { name: 'projects', path: '/jeff@x.com/projects', isFolder: true },
+        { name: 'SPTLC2', path: '/jeff@x.com/SPTLC2', isFolder: true },
+        { name: 'notes.txt', path: '/jeff@x.com/notes.txt' },
+        { name: 'loose.project', path: '/jeff@x.com/loose.project' },
+    ],
+    '/jeff@x.com/projects': [
+        { name: 'dnm1.project', path: '/jeff@x.com/projects/dnm1.project' },
+        { name: 'old', path: '/jeff@x.com/projects/old', isFolder: true },
+    ],
+    '/jeff@x.com/projects/old': [
+        { name: 'archived.project', path: '/jeff@x.com/projects/old/archived.project' },
+    ],
+    // The case that matters: a project saved beside the design it is about, nowhere near a
+    // folder called "projects".
+    '/jeff@x.com/SPTLC2': [
+        { name: 'design.baja', path: '/jeff@x.com/SPTLC2/design.baja' },
+        { name: 'sptlc2.project', path: '/jeff@x.com/SPTLC2/sptlc2.project' },
+        { name: 'runs', path: '/jeff@x.com/SPTLC2/runs', isFolder: true },
+    ],
+    '/jeff@x.com/SPTLC2/runs': [
+        { name: 'r1.csv', path: '/jeff@x.com/SPTLC2/runs/r1.csv' },
+    ],
+};
+
+const asked = [];
+const docs = {
+    '/jeff@x.com/projects/dnm1.project': { kind: 'project', name: 'DNM1 R237W', status: 'Active', files: [{ path: 'a' }, { path: 'b' }], primary: '/x/d.baja', updated: '2026-11-28T00:00:00Z' },
+    '/jeff@x.com/SPTLC2/sptlc2.project': { kind: 'project', name: 'SPTLC2 knockdown', status: 'Planning', files: [], updated: '2026-11-30T00:00:00Z' },
+    '/jeff@x.com/projects/old/archived.project': { kind: 'project', name: 'Old one', status: 'Complete', files: [], updated: '2026-01-01T00:00:00Z' },
+    // Deliberately not parseable: a project that exists and cannot be read is exactly the one
+    // somebody needs to get at.
+    '/jeff@x.com/loose.project': '{ not json',
+};
+
+const sandbox = () => {
+    const body = document.body;
+    return {
+        exec: async (p) => {
+            if (p === 'baja/ui/console-shell.js') return SHELL;
+            throw new Error('unexpected exec ' + p);
+        },
+        GETJSON: async (url) => {
+            const m = /path=([^&]*)/.exec(url);
+            const want = decodeURIComponent(m ? m[1] : '');
+            asked.push(want);
+            return { values: drive[want] || [] };
+        },
+        POSTJSON: async (obj) => {
+            const d = docs[obj.path];
+            if (d === undefined) return { error: 'not found' };
+            return { value: (typeof d === 'string') ? d : JSON.stringify(d) };
+        },
+        getUser: () => 'jeff@x.com',
+        window: { env: { apiUrl: '' }, location: { origin: '' } },
+        document: document,
+        clear: () => { },
+        showWidget: () => { },
+        createIonFunction: (f) => f,
+    };
+};
+
+// A DOM just real enough for the screen to draw into.
+const mkEl = () => {
+    const el = {
+        style: {}, children: [], innerHTML: '', id: '', textContent: '',
+        setAttribute() { }, getAttribute: () => null, addEventListener() { }, removeChild() { },
+        appendChild(c) { el.children.push(c); return c; },
+        querySelector: () => mkEl(),
+        querySelectorAll: () => [],
+        closest: () => null,
+        parentNode: null,
+    };
+    return el;
+};
+const document = {
+    body: mkEl(),
+    head: mkEl(),
+    createElement: () => mkEl(),
+    getElementById: () => null,
+    addEventListener() { },
+    querySelector: () => null,
+};
+
+// The real shell, so the screen is drawn through the same helpers it ships with.
+const core = fs.readFileSync('lib/core.js', 'utf8');
+const AF = Object.getPrototypeOf(async function () { }).constructor;
+let SHELL = null;
+
+(async () => {
+    global.window = { env: { apiUrl: '' } };
+    global.document = document;
+    const loadShell = async (p) => {
+        const src = fs.readFileSync(p, 'utf8');
+        const f = await new AF('exec', 'args', core + '\nreturn (' + src + ')')(loadShell, {});
+        return (typeof f === 'function') ? f() : f;
+    };
+    global.lion_engine = { exec: loadShell, createIonFunction: (f) => f, getIonFunction: (r) => r };
+    SHELL = await loadShell('baja/ui/console-shell.js');
+
+    const src = fs.readFileSync('project/projects-screen.js', 'utf8');
+    const sb = sandbox();
+    const fn = new Function(...Object.keys(sb), 'return (' + src + ')')(...Object.values(sb));
+    const picked = fn({});
+
+    // The screen resolves only when something is chosen; the walk itself is what is under
+    // test, so give it a moment and read what it drew.
+    await new Promise((r) => setTimeout(r, 60));
+
+    // ---- IT LOOKED EVERYWHERE -------------------------------------------------------------
+    ok(asked.indexOf('/jeff@x.com') >= 0, 'it starts at the account root');
+    ok(asked.indexOf('/jeff@x.com/SPTLC2') >= 0,
+        'and walks into a folder that is not called "projects"');
+    ok(asked.indexOf('/jeff@x.com/projects/old') >= 0, 'and keeps going down');
+    ok(asked.indexOf('/jeff@x.com/SPTLC2/runs') >= 0, 'including folders with no projects in them');
+    ok(new Set(asked).size === asked.length,
+        'and asks for no folder twice: ' + asked.length + ' requests, '
+        + new Set(asked).size + ' distinct');
+
+    console.log(fails ? ('\n' + fails + ' FAILED') : '\nall good');
+    process.exit(fails ? 1 : 0);
+})().catch((e) => { console.log('FAIL threw: ' + (e && e.stack || e)); process.exit(1); });

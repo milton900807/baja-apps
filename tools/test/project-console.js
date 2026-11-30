@@ -153,7 +153,16 @@ const list = fs.readFileSync('project/projects-screen.js', 'utf8');
 ok(/get-nodes/.test(list), 'the list is read from the endpoint the file browser itself lists from');
 ok(/const projectsFor = async/.test(list),
     'and every place a project can be is one function, because that is what groups widen');
-ok(/A group's folder joins this list/.test(list), 'which is said, so the next hand knows where to add one');
+ok(/a group's folder becomes another root here/.test(list),
+    'which is said, so the next hand knows where to add one');
+// ANYWHERE IN THE ACCOUNT, not just a folder called "projects": people save files where the
+// work is. tools/test/projects-screen-walk.js runs the walk against a fake drive.
+ok(/MAX_DEPTH/.test(list) && /MAX_FOLDERS/.test(list),
+    'the walk is bounded, because each folder is a request');
+ok(/walkedAll = false/.test(list) && /may not be all of/.test(list),
+    'and says so when a cap stopped it, rather than passing a short list off as the whole answer');
+ok(/esc\(r\.folder\)/.test(list),
+    'each row shows which folder it is in, since two can share a name now');
 // A project that exists and cannot be parsed is exactly the one somebody needs to get at.
 ok(/broken: !ok/.test(list) && /could not be read/.test(list),
     'a project whose file will not parse is still listed, and says so');
