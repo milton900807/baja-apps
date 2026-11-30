@@ -2389,10 +2389,22 @@ if [[ $DO_API -eq 1 ]]; then
   # gene.js and the compound panel are here because both filled a "synthesis sequence"
   # column from o.sequence when the field was empty, which is the target.
   install_group "an IDT order is spelled with the synthesis sequence" \
-    "baja/chem/export-idt.js:THE LETTERS COME FROM THE SYNTHESIS SEQUENCE" \
-    "flexigraph/gene.js:NO FALLBACK TO r.sequence" \
+    "baja/chem/export-idt.js:two chain spellings in the application" \
+    "flexigraph/gene.js:A MODAL, NOT A SIDE MENU" \
     "baja/manchester/menu/mouse-over-highlight.js:THE ORDERING STRAND, NOT THE FIELD" \
     "baja/bio/compound-sequences.js:TWO SEQUENCES IN ONE FIELD ARE NOT ONE SEQUENCE"
+
+  # ---- a pasted line with two columns in it is two things --------------------------
+  #
+  # The search split the columns; the compound was then built from the RAW LINE, so its
+  # target -- and through generateCompound its synthesis sequence -- was
+  # "TGATTCAGTTTATCACTCAG<tab>CTGAGTGATGAACTGAATCA", and its span was the length of the
+  # whole line. Nothing downstream could tell that from a long oligo.
+  install_group "a pasted line with two columns does not become one oligo" \
+    "baja/chem/paste-sequences.js:A PASTED LINE IS NOT A SEQUENCE UNTIL THE COLUMNS ARE OFF IT" \
+    "baja/chem/paste-sequences-w.js:A PASTED LINE IS NOT A SEQUENCE UNTIL THE COLUMNS ARE OFF IT" \
+    "baja/chem/paste-sequences-without-chemistry.js:A PASTED LINE IS NOT A SEQUENCE UNTIL THE COLUMNS ARE OFF IT" \
+    "baja/parsers/sirna-syntax-to-sequence.js:A PASTED LINE IS NOT A SEQUENCE UNTIL THE COLUMNS ARE OFF IT"
 fi
 
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------

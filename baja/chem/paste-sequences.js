@@ -9,6 +9,32 @@ function (graph) {
         }
         let le = await exec('baja/math/le-distance.js')
         let Barchart = await exec('baja/bio/barchart-track.js')
+
+    // A PASTED LINE IS NOT A SEQUENCE UNTIL THE COLUMNS ARE OFF IT.
+    //
+    // A two-column paste -- a target and its antisense, or a name and a sequence, with one
+    // TAB between them -- used to be stored whole as the compound's target, and
+    // Biopolymer.generateCompound copied that straight into synthesisSequence. The compound
+    // then carried "TGATTCAGTTTATCACTCAG<tab>CTGAGTGATGAACTGAATCA" as the strand to order,
+    // and its span was the length of the whole line. Nothing downstream could tell that from
+    // a long oligo, so it travelled as far as the order form.
+    //
+    // Only the parsed sequence is placed, and only when it is one run of bases.
+    const oneSequence = (v) => {
+        const up = ('' + (v == null ? '' : v)).toUpperCase().trim();
+        return !!up && !/\s/.test(up) && !/[^ACGTUN]/.test(up);
+    };
+    let __saidBadPaste = false;
+    const badPaste = (v) => {
+        if (__saidBadPaste) return;
+        __saidBadPaste = true;
+        const what = ('' + v).replace(/\t/g, ' <tab> ').slice(0, 60);
+        try {
+            graph.setError('Not placed: "' + what + '" is not one sequence of bases. '
+                + 'A line with two columns in it is two things, and storing it whole would '
+                + 'give the compound that whole line as the strand to synthesise.');
+        } catch (e) { try { console.warn('pasted line is not one sequence: ' + what); } catch (e2) { } }
+    };
         function generateColor(percent) {
             percent = Math.max(0, Math.min(100, percent));
             const red = Math.floor((100 - percent) * 255 / 100);
@@ -24,6 +50,7 @@ function (graph) {
                 }
                 for (let t of graph.track) {
                     let seq = in_seq;
+                    if (!oneSequence(seq)) { badPaste(seq); continue; }
                     let len = seq.length;
                     let sequence = t.sequence.trim();
                     for (let i = 0; i < sequence.length - len; i++) {
@@ -41,11 +68,11 @@ function (graph) {
                             t.plots.push(bc)
                             let chemistryObject = props.selected_chemistry;
                             let bioObject = {
-                                'targetSequence': in_seq,
+                                'targetSequence': seq,
                                 'trackName': t.name,
                                 'startIndex': t.xi + i,
                                 'strand': t.strand,
-                                'endIndex': t.xi + i + in_seq.length,
+                                'endIndex': t.xi + i + seq.length,
                                 'y': (t.tgraph.ymax - 0.2)
                             }
                             let compound = await Biopolymer.generateCompound(chemistryObject, bioObject)
@@ -68,11 +95,11 @@ function (graph) {
                                 t.plots.push(bc)
                                 let chemistryObject = props.selected_chemistry;
                                 let bioObject = {
-                                    'targetSequence': in_seq,
+                                    'targetSequence': seq,
                                     'trackName': t.name,
                                     'startIndex': t.xi + i,
                                     'strand': t.strand,
-                                    'endIndex': t.xi + i + in_seq.length,
+                                    'endIndex': t.xi + i + seq.length,
                                     'y': (t.tgraph.ymax - 0.2)
                                 }
                                 let compound = await Biopolymer.generateCompound(chemistryObject, bioObject)

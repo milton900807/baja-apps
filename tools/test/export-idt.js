@@ -189,6 +189,35 @@ const withOrder = (o) => Object.assign({ synthesisSequence: ORDER }, o);
         'full chemistry and nothing to spell it with is refused: '
         + (r.skipped[0] || {}).why);
 
+    // ---- THE SPELLING THE EDITOR ACTUALLY WRITES ----------------------------------------------
+    //
+    // generateCompound stores a full HELM string in the sugar-first spelling, and that is what
+    // nearly every compound on a canvas carries. It was being handed to the bracket converter,
+    // which fell through its unknown-sugar branch, returned bare letters, and was refused as
+    // "plain DNA" -- so a perfectly orderable MOE gapmer could not be exported at all. That is
+    // what "download IDT codes does nothing" was, underneath the missing panel.
+    const HELM = 'RNA1{moe(A)sp.moe(C)sp.d(G)sp.d(T)sp.moe(A)}$$$$';
+    r = await run([{ name: 'helm', synthesisSequence: 'ACGTA', structure: HELM }]);
+    ok(r.rows.length === 1, 'a HELM chain is converted rather than refused: '
+        + JSON.stringify(r.skipped));
+    ok(/2MOEr/.test((r.rows[0] || {}).idt),
+        'with its MOE positions written as codes: ' + (r.rows[0] || {}).idt);
+    ok((r.rows[0] || {}).idt.indexOf('RNA1') < 0,
+        'and the HELM envelope is not in the order: ' + (r.rows[0] || {}).idt);
+
+    // The strict converter's own refusal still stands: a sugar it has no code for is named,
+    // not quietly written as a bare letter.
+    r = await run([{ name: 'odd-sugar', synthesisSequence: 'ACG',
+        structure: 'RNA1{xyz(A)sp.d(C)sp.moe(G)}$$$$' }]);
+    ok(r.rows.length === 0 && /xyz/.test((r.skipped[0] || {}).why),
+        'an unknown sugar is named rather than dropped: ' + (r.skipped[0] || {}).why);
+
+    // And the bracket spelling still goes to the converter that reads it.
+    r = await run([{ name: 'bracket', synthesisSequence: 'ACG',
+        structure: '[A]moe.sp.[C]d.sp.[G]moe' }]);
+    ok(r.rows.length === 1 && r.rows[0].source === 'chain',
+        'the older spelling is unaffected: ' + JSON.stringify(r.rows[0] || r.skipped[0]));
+
     // ---- NOTHING TO EXPORT -------------------------------------------------------------------
     r = await run([]);
     ok(!r.ok && /no compounds/i.test(r.reason), 'an empty selection says so: ' + r.reason);

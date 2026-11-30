@@ -12748,17 +12748,20 @@ pattern, GGGG | Required`
                         // cannot be written as an order without claiming chemistry they do
                         // not have. It has to be as visible as a download.
                         const esc = (t) => ('' + t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-                        const panel = (title, html, extra) => {
-                            try {
-                                this.showSideMenu([
-                                    { type: 'html', label: ('' + html).replace(/<[^>]+>/g, ' '), html: html },
-                                    { type: 'separator' },
-                                    ...(extra || []),
-                                    { label: 'Close', click: () => { try { this.showSideMenu(null); } catch (e) { } }, move: () => { } }
-                                ], null, title);
-                            } catch (e) {
-                                try { this.setMessage(' ' + ('' + html).replace(/<[^>]+>/g, ' ') + ' '); } catch (e2) { }
-                            }
+                        // A MODAL, NOT A SIDE MENU. A side-menu row is one line of a fixed
+                        // width and the text is cut off with an ellipsis, so the report that
+                        // was added to say WHY nothing was written read "none of the 1
+                        // compound could be expressed as an IDT ord…" -- the sentence that
+                        // carries the answer is the part that does not fit. The reasons are
+                        // paragraphs and a list, so they get a window.
+                        const panel = (title, html) => {
+                            const body = '<div style="font:600 14px Arial;margin:0 0 10px 0;'
+                                + 'color:#0b2545;letter-spacing:.02em">' + esc(title) + '</div>'
+                                + '<div style="font:13px/1.55 Arial;color:#152a3f">' + html + '</div>';
+                            try { showModal({ wid: 'html', data: body }, 620, 460); return; }
+                            catch (e) { }
+                            try { this.setMessage(' ' + ('' + html).replace(/<[^>]+>/g, ' ') + ' '); }
+                            catch (e2) { }
                         };
                         try {
                             // The TRACK travels with each compound: a hand-placed one has no
@@ -12777,7 +12780,7 @@ pattern, GGGG | Required`
                                 // deploy lands in.
                                 panel('IDT codes', 'The IDT exporter could not be loaded: '
                                     + esc(e && e.message ? e.message : e)
-                                    + '<div style="font-size:11px;color:#9fc4d4;margin-top:6px">'
+                                    + '<div style="font-size:11px;color:#5a7183;margin-top:6px">'
                                     + 'Nothing was written.</div>');
                                 return;
                             }
@@ -12808,7 +12811,7 @@ pattern, GGGG | Required`
                                     + (miss > 12 ? ('<li style="margin:3px 0">+' + (miss - 12) + ' more</li>') : '')
                                     + '</ul>')
                                 : '<div style="margin-top:8px">Every selected compound is in the file.</div>';
-                            const note = '<div style="font-size:11px;color:#9fc4d4;margin-top:8px">'
+                            const note = '<div style="font-size:11px;color:#5a7183;margin-top:10px">'
                                 + 'A code that leaves a modification out is a VALID order for an '
                                 + 'unmodified oligo, so a compound whose chemistry cannot be written '
                                 + 'in full is left out rather than guessed at.</div>';

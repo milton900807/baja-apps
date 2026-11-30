@@ -22,6 +22,16 @@ const flat = fn.replace(/'\s*\+\s*'/g, '').replace(/\s+/g, ' ');
 
 ok(fn.length > 400, 'the handler is in gene.js');
 
+// ---- THE REPORT GETS A WINDOW, NOT A MENU ROW ---------------------------------------------
+//
+// A side-menu row is one line of fixed width and is cut off with an ellipsis, so the
+// sentence that carries the answer was the part that did not fit: "none of the 1 compound
+// could be expressed as an IDT ord…". The reasons are paragraphs and a list.
+ok(/showModal\(\{ wid: 'html'/.test(fn),
+    'the report opens as a modal window');
+ok(!/showSideMenu\(\[/.test(fn),
+    'and not as a side menu, where the text is truncated');
+
 // ---- EVERY BRANCH SHOWS SOMETHING --------------------------------------------------------
 // Four ways out: nothing selected, the module would not load, the export refused, and the
 // ordinary result. A branch that only writes a file leaves the all-refused case silent.

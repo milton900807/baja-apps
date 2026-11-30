@@ -11,10 +11,19 @@ function (compounds, opts) {
     // represent. A compound whose chemistry is not fully expressible is left OUT of the file
     // and named in the result, where it is a question rather than a silent substitution.
     //
-    // ONE CONVERTER, THE ONE ALREADY HERE. baja/chem/structure/idt/convert-baja-to-idt.js
-    // turns a compound's own chain into IDT codes and is what the rest of the application
-    // uses; a second mapping written here would be a second opinion on what /i2MOErA/ means.
-    // It is used whenever a compound carries a structure.
+    // THE EDITOR'S OWN CONVERTERS, AND NO THIRD OPINION ON WHAT /i2MOErA/ MEANS. There are
+    // two chain spellings in the application and a converter for each:
+    //
+    //   moe(A)sp.d(C)sp...   what generateCompound writes, wrapped as RNA1{...}$$$$.
+    //                        baja/chem/structure/idt/idt-format.js reads it, knows the HELM
+    //                        envelope, and REFUSES a sugar that is not in its table.
+    //   [A]moe.sp.[C]d       the older spelling. convert-baja-to-idt.js reads that one.
+    //
+    // formatStrict is tried first because it is the spelling almost every compound on a
+    // canvas actually carries, and it was not being tried at all: a MOE gapmer placed from a
+    // paste went to the bracket converter, fell through its unknown-sugar branch, came back
+    // as bare letters, and was refused as "plain DNA". The compound was fine; the exporter
+    // was reading it with the wrong parser.
     //
     // WITHOUT A STRUCTURE, THE PARSED CHEMISTRY IS USED -- and only as far as that same
     // converter goes. Compounds read from a synthesis quote carry their chemistry unit by
@@ -47,6 +56,8 @@ function (compounds, opts) {
 
         const rows = [], skipped = [];
         const S = await exec('baja/bio/compound-sequences.js');
+        let IDT = null;
+        try { IDT = await exec('baja/chem/structure/idt/idt-format.js'); } catch (e) { IDT = null; }
 
         // One sequence of bases or nothing. Internal whitespace means two sequences in one
         // field, which is a data error rather than a long oligo.
@@ -146,9 +157,33 @@ function (compounds, opts) {
 
             const chain = '' + (c.structure || '');
             if (chain) {
-                let idt = '';
-                try { idt = await exec('baja/chem/structure/idt/convert-baja-to-idt.js', chain); }
-                catch (e) { idt = ''; }
+                let idt = '', problems = [];
+                // WHICH SPELLING THIS IS, decided before a converter is chosen rather than by
+                // trying one and seeing what comes back. "[A]moe" puts the base in brackets
+                // ahead of the sugar; "moe(A)sp" puts the sugar first. Each converter reads
+                // one of them and returns nonsense or nothing for the other, so guessing from
+                // a failure is how a MOE gapmer came back as bare DNA.
+                const bracketSpelling = /\]\s*[A-Za-z]/.test(chain);
+                if (!bracketSpelling && IDT && typeof IDT.formatStrict === 'function') {
+                    try {
+                        const made = IDT.formatStrict(chain);
+                        idt = (made && made.idt) || '';
+                        problems = (made && made.problems) || [];
+                    } catch (e) { idt = ''; problems = ['the chain could not be read: ' + e]; }
+                    // A PROBLEM IS A REFUSAL EVEN WHEN A CODE CAME BACK. formatStrict skips a
+                    // residue it cannot read and carries on, so the code it returns for a
+                    // chain with one unknown sugar is the right oligo MINUS that monomer:
+                    // shorter, still well formed, and orderable.
+                    if (!idt || problems.length) {
+                        skipped.push({ name: name, why: problems.length
+                            ? problems.join('; ')
+                            : 'its chain could not be converted' });
+                        continue;
+                    }
+                } else {
+                    try { idt = await exec('baja/chem/structure/idt/convert-baja-to-idt.js', chain); }
+                    catch (e) { idt = ''; }
+                }
                 // A CONVERSION THAT DROPPED THE CHEMISTRY IS WORSE THAN ONE THAT FAILED.
                 //
                 // The chain converter reads one spelling of a chain -- base in brackets,
