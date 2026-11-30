@@ -24,7 +24,7 @@ const share = fs.readFileSync('manchester/design-share.js', 'utf8');
 // ---- THE BUTTON OPENS THE DIALOG ----------------------------------------------------
 const i = eln.indexOf("'label': 'Share'");
 ok(i > 0, 'the editor still has a Share item');
-const item = eln.slice(i, i + 2600);
+const item = eln.slice(i, i + 5200);
 ok(/exec\('manchester\/design-share\.js'\)/.test(item),
     'and it opens the sharing dialog');
 ok(!/infoPrompt\("Share link: "/.test(eln),
@@ -46,6 +46,16 @@ ok(/The project is shared as it was last saved/.test(item),
     'and the dialog says so, because unsaved changes are not in it');
 ok(/Save it first, then share/.test(item),
     'with something to do about it when there is nothing saved to read');
+// WHAT /load-file ANSWERS WITH is the document, not { value }: it reads the file, inflates it
+// when compressed, parses the JSON and returns that as the body. Reading a wrapper that is not
+// there reported every saved design as unreadable when it was perfectly good.
+ok(!/rs\.value != null \? rs\.value : rs\.data/.test(item),
+    'the response is read as the document, not hunted for a wrapper');
+// A .baja is stored COMPRESSED. Handing the share the inflated JSON would put a file at the
+// recipient's path that the editor cannot open, which would look like sharing having worked.
+ok(/compressString/.test(item), 'and a design is compressed again the way the save routine does');
+ok(/cannot be undone|could not be prepared for/.test(item),
+    'with a refusal rather than a file the editor cannot open when that is not possible');
 ok(!/graph\.canvas = null/.test(item), 'nothing on screen is touched to share it');
 
 // ---- THE DIALOG TAKES A PROJECT WITHOUT A SECOND COPY OF ITSELF -------------------------

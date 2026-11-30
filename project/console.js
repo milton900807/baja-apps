@@ -88,6 +88,23 @@ function (path, config) {
             return { kind: 'File', app: '' };
         };
 
+        // WHAT /load-file ACTUALLY ANSWERS WITH. Not { value }: it reads the file, inflates it
+        // if it is compressed, parses the JSON, and returns THE DOCUMENT ITSELF as the response
+        // body. Looking for a wrapper that is not there made every project on the list read as
+        // broken, under its file name, with a red "could not be read" beside it -- while the
+        // files were perfectly good. The wrapper fields are still accepted, because a refusal
+        // ({ msg: 'You do not have access...' }) does come back shaped like one.
+        const docOf = (rs) => {
+            if (!rs) return null;
+            try {
+                if (typeof rs === 'string') return JSON.parse(rs);
+                if (rs.kind === 'project') return rs;
+                const raw = (rs.value != null) ? rs.value : rs.data;
+                if (raw == null) return null;
+                return (typeof raw === 'string') ? JSON.parse(raw) : raw;
+            } catch (e) { return null; }
+        };
+
         const read = async (p) => {
             const ask = async (q) => await POSTJSON({ path: q, key: 'user', user: user }, host + '/load-file');
             let rs = await ask((function () { try { return decodeURIComponent(p); } catch (e) { return p; } })());
@@ -101,12 +118,8 @@ function (path, config) {
 
         if (docPath) {
             try {
-                const rs = await read(docPath);
-                const raw = rs && (rs.value != null ? rs.value : rs.data);
-                if (raw) {
-                    const got = (typeof raw === 'string') ? JSON.parse(raw) : raw;
-                    if (got && got.kind === 'project') doc = Object.assign(EMPTY(), got);
-                }
+                const got = docOf(await read(docPath));
+                if (got && got.kind === 'project') doc = Object.assign(EMPTY(), got);
             } catch (e) { /* reported on screen below, once there is a screen */ }
         }
 
@@ -466,10 +479,13 @@ function (path, config) {
                     note: 'The project is shared as it was last saved. The files it points at are '
                         + 'not shared with it.',
                     textOf: async () => {
-                        const rs = await read(docPath);
-                        const v = rs && (rs.value != null ? rs.value : rs.data);
-                        if (!v) throw new Error('the saved project could not be read. Save it first, then share.');
-                        return v;
+                        // The SAVED one, read back rather than the one on screen: sharing sends
+                        // what is saved, and this is refused above when there are unsaved edits.
+                        const got = docOf(await read(docPath));
+                        if (!got || got.kind !== 'project') {
+                            throw new Error('the saved project could not be read. Save it first, then share.');
+                        }
+                        return JSON.stringify(got);
                     }
                 });
             } catch (e) { alarm('Could not open sharing: ' + (e && e.message ? e.message : e)); }

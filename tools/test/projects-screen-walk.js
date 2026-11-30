@@ -136,6 +136,56 @@ let SHELL = null;
         'and asks for no folder twice: ' + asked.length + ' requests, '
         + new Set(asked).size + ' distinct');
 
+    // ---- WHAT /load-file ANSWERS WITH -------------------------------------------------------
+    // Not { value }. It reads the file, inflates it if compressed, parses the JSON and returns
+    // THE DOCUMENT ITSELF. Looking for a wrapper that is not there made every project on the
+    // list read as broken, under its file name, with a red "could not be read" beside it --
+    // while the files were perfectly good. That is what was on screen.
+    const pick = (from, head, tail) => {
+        const a = from.indexOf(head);
+        const b = from.indexOf(tail, a);
+        const body = from.slice(a, b);
+        return eval('(' + body.slice(body.indexOf('('), body.lastIndexOf('};') + 1) + ')');
+    };
+    const srcText = fs.readFileSync('project/projects-screen.js', 'utf8');
+    const docOf = pick(srcText, 'const docOf =', '// The files in one folder');
+    const aDoc = { kind: 'project', name: 'DNM1' };
+    ok(docOf(aDoc) === aDoc, 'the response itself is read as the document');
+    ok(docOf({ value: JSON.stringify(aDoc) }).name === 'DNM1', 'a wrapped one still reads');
+    ok(docOf(JSON.stringify(aDoc)).name === 'DNM1', 'and so does a plain string');
+    // A refusal comes back shaped like a wrapper, which is why the wrapper fields are still
+    // read at all -- and why a refusal must not be mistaken for a document.
+    ok(docOf({ msg: 'You do not have access to this resource.' }) === null,
+        'a refusal is not a document');
+    ok(docOf(null) === null && docOf({}) === null, 'and nothing is not one either');
+
+    // ---- THE FOLDER AS SOMEBODY WOULD SAY IT --------------------------------------------------
+    // A path begins with the account's folder id: the signed-in address encoded, forty
+    // characters of hex, the same on every row and telling the reader nothing.
+    const shortFolder = pick(srcText, 'const shortFolder =', '// EVERY PLACE A PROJECT CAN BE');
+    ok(shortFolder('/36422442b36c5271f5806c0e2c959eb7dd477dc64602571dad903799b66737ae/projects/test.project') === 'projects',
+        'the account root is dropped: ' + shortFolder('/36422442b/projects/t.project'));
+    ok(shortFolder('/36422442b/SPTLC2/designs/x.project') === 'SPTLC2/designs',
+        'and what is left is where inside the account it is');
+    ok(shortFolder('/jeff@x.com/loose.project') === '',
+        'a project at the root of the account shows no folder at all');
+
+    // ---- OPEN AND DELETE, EACH ITS OWN CONTROL ---------------------------------------------------
+    ok(/class="ps-open"/.test(srcText) && /class="ps-del"/.test(srcText),
+        'every row carries both');
+    // A row that is itself a button means a press meant for Delete landing on Open when it
+    // misses by a pixel, and the two are not equally recoverable.
+    ok(!/<button type="button" class="ps-row"/.test(srcText),
+        'and the row itself is not a button');
+    ok(/This removes the project file/.test(srcText) && /are not touched/.test(srcText),
+        'deleting says what it does and does not delete: a project is a list of paths, and '
+        + 'throwing the list away is not throwing away the work');
+    ok(/cannot be undone/.test(srcText), 'and that it cannot be undone');
+    ok(/confirm\.js/.test(srcText), 'asked before, because there is no undo to offer after');
+    ok(/'\/rm\?path='/.test(srcText), 'it deletes through the endpoint the file browser uses');
+    ok(/rows\.splice\(i, 1\);[\s\S]{0,200}render\(\)/.test(srcText),
+        'and the list is redrawn, so no row is left pointing at the wrong project');
+
     console.log(fails ? ('\n' + fails + ' FAILED') : '\nall good');
     process.exit(fails ? 1 : 0);
 })().catch((e) => { console.log('FAIL threw: ' + (e && e.stack || e)); process.exit(1); });

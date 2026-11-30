@@ -1500,13 +1500,36 @@ function (lib_id, file_id) {
                                     if (!q.startsWith('/')) q = '/' + q;
                                     rs = await ask(q);
                                 }
-                                const v = rs && (rs.value != null ? rs.value : rs.data);
-                                if (!v) {
-                                    throw new Error('the saved project could not be read'
-                                        + ((rs && (rs.error || rs.status)) ? (': ' + (rs.error || rs.status)) : '')
+                                // WHAT /load-file ANSWERS WITH is the document, not { value }:
+                                // it reads the file, inflates it when it is compressed, parses
+                                // the JSON, and returns that as the response body. Reading a
+                                // wrapper that is not there made every share report the saved
+                                // design as unreadable when it was perfectly good.
+                                //
+                                // A .baja is stored COMPRESSED, and what comes back here is the
+                                // inflated document, so it is compressed again the way the save
+                                // routine does it. Handing the share the inflated JSON would put
+                                // a file at the recipient's path that the editor cannot open --
+                                // which would look like sharing having worked.
+                                if (!rs || (rs.msg && !rs.track)) {
+                                    throw new Error('the saved design could not be read'
+                                        + ((rs && rs.msg) ? (': ' + rs.msg) : '')
                                         + '. Save it first, then share.');
                                 }
-                                return v;
+                                const asText = (typeof rs === 'string') ? rs : JSON.stringify(rs);
+                                try {
+                                    const packed = compressString(asText);
+                                    let out = '';
+                                    const CH = 0x8000;
+                                    for (let i = 0; i < packed.length; i += CH) {
+                                        out += String.fromCharCode.apply(null, packed.subarray(i, i + CH));
+                                    }
+                                    if (out) return out;
+                                } catch (e) { }
+                                // Compression unavailable is not a reason to send a file the
+                                // editor cannot open.
+                                throw new Error('the saved design could not be prepared for '
+                                    + 'sharing on this screen.');
                             }
                         });
                     } catch (e) {

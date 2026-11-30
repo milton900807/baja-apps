@@ -62,6 +62,23 @@ function (opts) {
             return rs;
         };
 
+        // WHAT /load-file ACTUALLY ANSWERS WITH. Not { value }: it reads the file, inflates it
+        // if it is compressed, parses the JSON, and returns THE DOCUMENT ITSELF as the response
+        // body. Looking for a wrapper that is not there made every project on the list read as
+        // broken, under its file name, with a red "could not be read" beside it -- while the
+        // files were perfectly good. The wrapper fields are still accepted, because a refusal
+        // ({ msg: 'You do not have access...' }) does come back shaped like one.
+        const docOf = (rs) => {
+            if (!rs) return null;
+            try {
+                if (typeof rs === 'string') return JSON.parse(rs);
+                if (rs.kind === 'project') return rs;
+                const raw = (rs.value != null) ? rs.value : rs.data;
+                if (raw == null) return null;
+                return (typeof raw === 'string') ? JSON.parse(raw) : raw;
+            } catch (e) { return null; }
+        };
+
         // The files in one folder. /get-nodes is what the file browser itself lists from, so
         // this is the same view of a folder the rest of the application has.
         const nodesIn = async (folder) => {
@@ -71,6 +88,19 @@ function (opts) {
                 const vals = (rs && (rs.values || rs.nodes)) || [];
                 return Array.isArray(vals) ? vals : [];
             } catch (e) { return []; }
+        };
+
+        // THE FOLDER AS SOMEBODY WOULD SAY IT. A path here begins with the account's folder id,
+        // which is the signed-in address encoded -- a forty-character hex string that is the
+        // same on every row and tells the reader nothing. What is worth showing is where inside
+        // the account it is: "projects", or "SPTLC2/designs". The root segment goes.
+        const shortFolder = (full) => {
+            const dir = ('' + (full || '')).slice(0, ('' + (full || '')).lastIndexOf('/'));
+            const parts = dir.split('/').filter(Boolean);
+            // The first segment is the account root whatever it is called: the encoded address
+            // on the server, or the address itself in a local setup.
+            if (parts.length) parts.shift();
+            return parts.join('/');
         };
 
         // EVERY PLACE A PROJECT CAN BE, in one function, because that is the thing groups
@@ -121,7 +151,7 @@ function (opts) {
                         if (!/\.project$/i.test(nm)) continue;
                         if (seenFile[q]) continue;
                         seenFile[q] = true;
-                        out.push({ path: q, file: nm, folder: q.slice(0, q.lastIndexOf('/')) });
+                        out.push({ path: q, file: nm, folder: shortFolder(q) });
                     }
                 }
 
@@ -171,11 +201,7 @@ function (opts) {
         // parsed is exactly the one somebody needs to get at.
         const rows = await Promise.all(found.map(async (f) => {
             let doc = null;
-            try {
-                const rs = await read(f.path);
-                const raw = rs && (rs.value != null ? rs.value : rs.data);
-                if (raw) doc = (typeof raw === 'string') ? JSON.parse(raw) : raw;
-            } catch (e) { doc = null; }
+            try { doc = docOf(await read(f.path)); } catch (e) { doc = null; }
             const ok = !!(doc && doc.kind === 'project');
             return {
                 path: f.path,
@@ -204,10 +230,15 @@ function (opts) {
             } catch (e) { return ''; }
         };
 
-        const row = (r, i) => '<button type="button" class="ps-row" data-i="' + i + '" '
-            + 'style="display:block;width:100%;text-align:left;cursor:pointer;margin-top:8px;'
+        // A ROW IS NOT ONE BUTTON ANY MORE. It was: pressing anywhere on it opened the project.
+        // With Delete on the row as well, a row that is itself a button would mean a press
+        // meant for Delete landing on Open if it missed by a pixel -- and the two are not
+        // equally recoverable. The row is a div, and each action is its own control.
+        const row = (r, i) => '<div class="ps-row" data-i="' + i + '" '
+            + 'style="display:flex;gap:12px;align-items:flex-start;margin-top:8px;'
             + 'padding:13px 15px;border-radius:10px;background:rgba(255,255,255,0.03);'
-            + 'border:1px solid rgba(255,255,255,0.10);color:inherit;font:inherit;">'
+            + 'border:1px solid rgba(255,255,255,0.10);">'
+            + '<div style="flex:1 1 auto;min-width:0;">'
             + '<div style="display:flex;gap:12px;align-items:baseline;">'
             + '<span style="font:600 15px system-ui;">' + esc(r.name) + '</span>'
             + (r.status ? ('<span style="font:600 10.5px system-ui;letter-spacing:.06em;'
@@ -227,34 +258,98 @@ function (opts) {
             + (r.folder ? ('<div style="margin-top:3px;font:11px system-ui;color:#5f8599;'
                 + 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(r.folder)
                 + '</div>') : '')
-            + '</button>';
+            + '</div>'
+            + '<div style="flex:0 0 auto;display:flex;gap:7px;align-items:center;">'
+            + '<button type="button" class="ps-open" data-i="' + i + '" style="cursor:pointer;'
+            + 'border-radius:7px;padding:7px 14px;font:700 12px system-ui;'
+            + 'border:1px solid rgba(255,255,255,0.22);background:transparent;color:#fff;">Open</button>'
+            + '<button type="button" class="ps-del" data-i="' + i + '" style="cursor:pointer;'
+            + 'border-radius:7px;padding:7px 12px;font:700 12px system-ui;'
+            + 'border:1px solid rgba(252,165,165,0.45);background:transparent;color:' + S.C.bad
+            + ';">Delete</button>'
+            + '</div></div>';
 
-        if (!rows.length) {
-            show(S.sec('No projects yet', { first: true })
-                + '<div style="margin-top:12px;padding:16px;border-radius:10px;border:1px dashed '
-                + 'rgba(159,195,214,0.3);font:13px/1.65 system-ui;color:' + S.C.dim + ';max-width:62ch;">'
-                + 'A project is the work itself: it points at the design it IS, the workbook its '
-                + 'costs are in, and whatever else belongs to it, and the files stay editable '
-                + 'where they already live. Press <b>Start a project</b> above to make the '
-                + 'first one.</div>');
-            return;
-        }
+        // Anything to say about the last thing pressed, above the list. The screen is redrawn
+        // from `rows` after a delete, so a message has to survive that redraw: it is state, not
+        // something written into the markup once.
+        let note = '';
+        const alarm = (m) => { note = '' + (m || ''); render(); };
 
-        show(S.sec(rows.length + (rows.length === 1 ? ' project' : ' projects'), { first: true })
-            + (walkedAll ? ''
-                : ('<div style="margin-top:10px;padding:10px 13px;border-radius:9px;'
-                    + 'border:1px solid rgba(251,191,36,0.45);background:rgba(120,83,10,0.22);'
-                    + 'font:12.5px/1.6 system-ui;color:' + S.C.warnInk + ';max-width:62ch;">'
-                    + 'Your folders go deeper than this screen reads, so there may be projects '
-                    + 'it has not found. The ones listed are real; the list may not be all of '
-                    + 'them.</div>'))
-            + '<div id="ps-list">' + rows.map(row).join('') + '</div>');
+        const render = () => {
+            if (!rows.length) {
+                show(S.sec('No projects yet', { first: true })
+                    + (note ? problem(note) : '')
+                    + '<div style="margin-top:12px;padding:16px;border-radius:10px;border:1px dashed '
+                    + 'rgba(159,195,214,0.3);font:13px/1.65 system-ui;color:' + S.C.dim + ';max-width:62ch;">'
+                    + 'A project is the work itself: it points at the design it IS, the workbook its '
+                    + 'costs are in, and whatever else belongs to it, and the files stay editable '
+                    + 'where they already live. Press <b>Start a project</b> above to make the '
+                    + 'first one.</div>');
+                return;
+            }
+            show(S.sec(rows.length + (rows.length === 1 ? ' project' : ' projects'), { first: true })
+                + (note ? problem(note) : '')
+                + (walkedAll ? ''
+                    : ('<div style="margin-top:10px;padding:10px 13px;border-radius:9px;'
+                        + 'border:1px solid rgba(251,191,36,0.45);background:rgba(120,83,10,0.22);'
+                        + 'font:12.5px/1.6 system-ui;color:' + S.C.warnInk + ';max-width:62ch;">'
+                        + 'Your folders go deeper than this screen reads, so there may be projects '
+                        + 'it has not found. The ones listed are real; the list may not be all of '
+                        + 'them.</div>'))
+                + '<div id="ps-list">' + rows.map(row).join('') + '</div>');
+            paint();
+        };
 
-        for (const el of wrap.querySelectorAll('.ps-row')) {
-            el.onclick = () => {
-                const r = rows[+el.getAttribute('data-i')];
-                if (r) finish({ path: r.path, name: r.name });
+        const problem = (m) => '<div style="margin-top:10px;padding:10px 13px;border-radius:9px;'
+            + 'border:1px solid rgba(252,165,165,0.5);background:rgba(127,29,29,0.3);'
+            + 'font:12.5px/1.6 system-ui;color:#fecaca;max-width:62ch;">' + esc(m) + '</div>';
+
+        const paint = () => {
+            for (const el of wrap.querySelectorAll('.ps-open')) {
+                el.onclick = () => {
+                    const r = rows[+el.getAttribute('data-i')];
+                    if (r) finish({ path: r.path, name: r.name });
+                };
+            }
+            for (const el of wrap.querySelectorAll('.ps-del')) {
+                el.onclick = () => {
+                    const i = +el.getAttribute('data-i');
+                    const r = rows[i];
+                    if (r) remove(r, i);
+                };
+            }
+        };
+
+        // DELETING A PROJECT DELETES THE PROJECT FILE AND NOTHING ELSE. The design, the
+        // workbook and the data it pointed at stay exactly where they are: a project is a list
+        // of paths, and throwing the list away is not throwing away the work. Said on the
+        // confirmation, because "delete this project" could easily be read the other way.
+        //
+        // There is no undo for it, so it is asked before rather than reported after.
+        const remove = (r, i) => {
+            const go = async () => {
+                try {
+                    const url = host + '/rm?path=' + encodeURIComponent(r.path)
+                        + '&key=user&user=' + encodeURIComponent(user);
+                    await GETJSON(url, { 'x-user-id': user });
+                    rows.splice(i, 1);
+                    // Renumbered from scratch: the rows carry their index, and a stale one
+                    // after a delete would point Open or Delete at the wrong project.
+                    render();
+                } catch (e) {
+                    alarm('Could not delete it: ' + (e && e.message ? e.message : e));
+                }
             };
-        }
+            try {
+                Promise.resolve(exec('baja/lib/confirm.js',
+                    'Delete "' + r.name + '"? This removes the project file. The design, the '
+                    + 'workbook and the other files it points at are not touched, and this '
+                    + 'cannot be undone.', go, 'Delete'))
+                    .then((c) => { try { showModal(c); } catch (e) { go(); } })
+                    .catch(() => go());
+            } catch (e) { go(); }
+        };
+
+        render();
     });
 }
