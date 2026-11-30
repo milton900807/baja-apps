@@ -50,18 +50,80 @@ function () {
             return '';
         };
 
+        // A SINGLE-STRANDED COMPOUND IS THE ANTISENSE OF WHAT IT BINDS, AND THAT IS DERIVED
+        // RATHER THAN TRUSTED.
+        //
+        // synthesisSequence is written by a dozen different paths and they have not agreed:
+        // some store the antisense, some store the target, and select-compounds.js reads
+        // o.sequence as the TARGET while track-design-menu.js writes the antisense into it.
+        // A field that means two things is a field that will be ordered wrongly, so for a
+        // single-stranded oligo the ordering strand is worked out from the target -- the one
+        // fact that is not ambiguous, because it is the stretch of transcript the compound
+        // sits on -- and the stored value is kept beside it rather than used.
+        //
+        // SI-RNA IS LEFT ALONE. A duplex has two strands and neither is "the antisense of the
+        // target" in the sense a gapmer is: the guide is, the passenger is its complement,
+        // and reverse-complementing a stored duplex strand would produce the other strand and
+        // call it the order. Anything carrying a sense strand, a duplex, or a duplex type
+        // keeps exactly what it was given.
+        //
+        // AND WITHOUT A TARGET NOTHING IS DERIVED. A compound with no coordinates and no
+        // stored target has nothing to derive from, and inventing one would be worse than
+        // the inconsistency this fixes.
+        const COMP = { A: 'T', T: 'A', C: 'G', G: 'C', U: 'A', N: 'N' };
+        const rc = (seq) => {
+            let out = '';
+            for (let i = seq.length - 1; i >= 0; i--) out += (COMP[seq[i]] || 'N');
+            return out;
+        };
+        // REJECTED, NOT STRIPPED. Taking the bases out of whatever is in the field turns
+        // "not a sequence at all" into NTACNATAA and reverse-complements it into an order.
+        // Whitespace is dropped because a pasted sequence carries it; anything else means
+        // this is not a sequence and nothing is derived from it.
+        const norm = (v) => {
+            const up = ('' + (v || '')).toUpperCase().replace(/\s+/g, '');
+            if (!up || /[^ACGTUN]/.test(up)) return '';
+            return up.replace(/U/g, 'T');
+        };
+        const doubleStranded = (o) => {
+            const t = ('' + (o.type || '')).toLowerCase();
+            if (/sirna|si-rna|sirna|duplex|rnai|shrna|mirna|passenger/.test(t)) return true;
+            if (first(o.sense, o.passenger)) return true;
+            if (first(o.synthesisSequenceDuplex, o.duplex)) return true;
+            return false;
+        };
+
         const of = (o, track) => {
-            if (!o) return { sequence: '', target: '', synthesis: '', sense: '', antisense: '', duplex: '', chemistry: '' };
+            if (!o) return { sequence: '', target: '', synthesis: '', sense: '', antisense: '',
+                duplex: '', chemistry: '', synthesis_from: '', synthesis_stored: '',
+                synthesis_disagrees: false };
             const antisense = first(o.antisense, o.guide);
             const sense = first(o.sense, o.passenger);
-            // The ordering strand: what the designer wrote for synthesis, else the antisense
-            // (which is the compound for a gapmer or a guide), else whatever it calls its
-            // sequence.
-            const synthesis = first(o.synthesisSequence, antisense, o.sequence, sense);
+            // What the designer wrote, whatever it wrote: kept, and reported, but not trusted
+            // for a single strand.
+            const stored = first(o.synthesisSequence, antisense, o.sequence, sense);
+            const target = targetOf(o, track);
+
+            let synthesis = stored, from = stored ? 'stored' : '', disagrees = false;
+            if (!doubleStranded(o)) {
+                const t = norm(target);
+                if (t) {
+                    const derived = rc(t);
+                    const st = norm(stored);
+                    disagrees = !!(st && st !== derived);
+                    synthesis = derived;
+                    from = 'target';
+                }
+            }
             return {
                 sequence: first(o.sequence, synthesis, sense, antisense, o.seq),
-                target: targetOf(o, track),
+                target: target,
                 synthesis: synthesis,
+                // Where the ordering strand came from, and what was stored if the two differ.
+                // An export that is about to be sent to a vendor can say which it used.
+                synthesis_from: from,
+                synthesis_stored: stored,
+                synthesis_disagrees: disagrees,
                 sense: sense,
                 antisense: antisense,
                 duplex: first(o.synthesisSequenceDuplex, o.duplex),

@@ -2367,6 +2367,15 @@ if [[ $DO_API -eq 1 ]]; then
   # it runs, so the menu alone is a press that ends in a missing file. This export turns
   # into a purchase order, which is why its refusals matter more than its output: a code
   # missing a modification is a valid order for an unmodified oligo.
+  # ---- the ordering strand is the antisense of what the compound binds ------------
+  #
+  # All-or-none: the accessor decides what "synthesis" means and select-compounds.js is
+  # one of the readers that was going round it. Ship one without the other and two
+  # places on the same canvas give different answers for the same compound.
+  install_group "a single-stranded compound orders as the antisense of its target" \
+    "baja/bio/compound-sequences.js:A SINGLE-STRANDED COMPOUND IS THE ANTISENSE OF WHAT IT BINDS" \
+    "baja/manchester/select-compounds.js:THROUGH THE ONE ACCESSOR, not off the field"
+
   install_group "export compounds as IDT order codes" \
     "baja/chem/export-idt.js:THIS EXPORT BECOMES A PURCHASE ORDER" \
     "flexigraph/gene.js:IDT ORDER CODES. Unlike every other export here"

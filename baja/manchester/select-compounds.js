@@ -126,12 +126,20 @@ function (graph, genegraph_panel_layout, oligolist) {
                                     }
                                 },
                                 {
-                                    label: 'Copy synthesis sequences ', click: () => {
+                                    // THROUGH THE ONE ACCESSOR, not off the field. A
+                                    // single-stranded compound's ordering strand is the
+                                    // antisense of what it binds, worked out from the target
+                                    // (baja/bio/compound-sequences.js); synthesisSequence is
+                                    // written by a dozen paths that have not agreed on
+                                    // whether it holds the antisense or the target, and this
+                                    // copy is pasted into order forms.
+                                    label: 'Copy synthesis sequences ', click: async () => {
+                                        const S = await exec('baja/bio/compound-sequences.js');
                                         let r = []
                                         for (let t of graph.track) {
                                             for (let o of t.oligos) {
                                                 if (o.selected) {
-                                                    r.push(o.synthesisSequence)
+                                                    r.push(S.of(o, t).synthesis)
                                                 }
                                             }
                                         }
@@ -146,12 +154,17 @@ function (graph, genegraph_panel_layout, oligolist) {
                                     }
                                 },
                                 {
-                                    label: 'Copy targets sequences ', click: () => {
+                                    // AND THE TARGET IS THE TARGET. This read o.sequence,
+                                    // which track-design-menu.js writes the ANTISENSE into:
+                                    // "copy target sequences" was handing back the ordering
+                                    // strand for every compound a designer had made.
+                                    label: 'Copy targets sequences ', click: async () => {
+                                        const S = await exec('baja/bio/compound-sequences.js');
                                         let r = []
                                         for (let t of graph.track) {
                                             for (let o of t.oligos) {
                                                 if (o.selected) {
-                                                    r.push(o.sequence)
+                                                    r.push(S.of(o, t).target)
                                                 }
                                             }
                                         }
