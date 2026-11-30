@@ -296,7 +296,9 @@ function (opts) {
                         + 'Your folders go deeper than this screen reads, so there may be projects '
                         + 'it has not found. The ones listed are real; the list may not be all of '
                         + 'them.</div>'))
-                + '<div id="ps-list">' + rows.map(row).join('') + '</div>');
+                + '<div id="ps-list">'
+                + rows.map((r, i) => (i === confirming ? confirmRow(r) : row(r, i))).join('')
+                + '</div>');
             paint();
         };
 
@@ -313,41 +315,67 @@ function (opts) {
             }
             for (const el of wrap.querySelectorAll('.ps-del')) {
                 el.onclick = () => {
-                    const i = +el.getAttribute('data-i');
-                    const r = rows[i];
-                    if (r) remove(r, i);
+                    confirming = +el.getAttribute('data-i');
+                    note = '';
+                    render();
                 };
             }
+            const yes = wrap.querySelector('#ps-yes');
+            if (yes) yes.onclick = () => { const i = confirming; const r = rows[i]; if (r) doDelete(r, i); };
+            const no = wrap.querySelector('#ps-no');
+            if (no) no.onclick = () => { confirming = -1; render(); };
         };
 
         // DELETING A PROJECT DELETES THE PROJECT FILE AND NOTHING ELSE. The design, the
-        // workbook and the data it pointed at stay exactly where they are: a project is a list
-        // of paths, and throwing the list away is not throwing away the work. Said on the
-        // confirmation, because "delete this project" could easily be read the other way.
+        // workbook and the data it pointed at stay where they are: a project is a list of
+        // paths, and throwing the list away is not throwing away the work. Said on the
+        // confirmation, because "delete this project" reads the other way just as easily.
         //
-        // There is no undo for it, so it is asked before rather than reported after.
-        const remove = (r, i) => {
-            const go = async () => {
-                try {
-                    const url = host + '/rm?path=' + encodeURIComponent(r.path)
-                        + '&key=user&user=' + encodeURIComponent(user);
-                    await GETJSON(url, { 'x-user-id': user });
-                    rows.splice(i, 1);
-                    // Renumbered from scratch: the rows carry their index, and a stale one
-                    // after a delete would point Open or Delete at the wrong project.
-                    render();
-                } catch (e) {
-                    alarm('Could not delete it: ' + (e && e.message ? e.message : e));
-                }
-            };
+        // THE CONFIRMATION IS DRAWN IN HERE. It went through baja/lib/confirm.js, which falls
+        // back to a widget-layer modal when there is no graph canvas to draw on -- and this
+        // screen is a fixed overlay above that layer, so the confirmation appeared BEHIND it.
+        // Pressing Delete looked like pressing nothing, which is exactly what was reported.
+        // Two buttons on the row itself need nothing from the widget layer and cannot be
+        // covered by the screen they belong to.
+        let confirming = -1;
+        const confirmRow = (r) => '<div style="margin-top:8px;padding:13px 15px;border-radius:10px;'
+            + 'background:rgba(127,29,29,0.28);border:1px solid rgba(252,165,165,0.55);">'
+            + '<div style="font:600 13.5px system-ui;color:#fecaca;">Delete \u201c' + esc(r.name) + '\u201d?</div>'
+            + '<div style="margin-top:5px;font:12.5px/1.6 system-ui;color:#fca5a5;max-width:60ch;">'
+            + 'This removes the project file. The design, the workbook and the other files it '
+            + 'points at are not touched. It cannot be undone.</div>'
+            + '<div style="margin-top:11px;display:flex;gap:8px;">'
+            + '<button type="button" id="ps-yes" style="cursor:pointer;border-radius:7px;'
+            + 'padding:7px 15px;font:700 12px system-ui;border:1px solid #ef4444;background:#ef4444;'
+            + 'color:#2b0707;">Delete it</button>'
+            + '<button type="button" id="ps-no" style="cursor:pointer;border-radius:7px;'
+            + 'padding:7px 15px;font:700 12px system-ui;border:1px solid rgba(255,255,255,0.22);'
+            + 'background:transparent;color:#fff;">Keep it</button>'
+            + '</div></div>';
+
+        // /rm IS A POST. It was called as a GET with the path in the query string, which the
+        // route never reads -- it takes req.body.path -- so the request did nothing at all and
+        // reported no error either. The path goes in the body, unencoded: the server splits it
+        // on the separators itself.
+        const doDelete = async (r, i) => {
             try {
-                Promise.resolve(exec('baja/lib/confirm.js',
-                    'Delete "' + r.name + '"? This removes the project file. The design, the '
-                    + 'workbook and the other files it points at are not touched, and this '
-                    + 'cannot be undone.', go, 'Delete'))
-                    .then((c) => { try { showModal(c); } catch (e) { go(); } })
-                    .catch(() => go());
-            } catch (e) { go(); }
+                const rs = await POSTJSON({ path: r.path, key: 'user', user: user }, host + '/rm');
+                const msg = '' + ((rs && rs.msg) || '');
+                if (!/removed/i.test(msg)) {
+                    alarm('It was not deleted' + (msg ? (': ' + msg) : '.')
+                        + ' Nothing has been changed.');
+                    return;
+                }
+                rows.splice(i, 1);
+                confirming = -1;
+                note = '';
+                // Renumbered from scratch: a row carries its index, and a stale one after a
+                // delete would point Open or Delete at the wrong project.
+                render();
+            } catch (e) {
+                alarm('It was not deleted: ' + (e && e.message ? e.message : e)
+                    + '. Nothing has been changed.');
+            }
         };
 
         render();

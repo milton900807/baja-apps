@@ -434,8 +434,11 @@ function () {
                     // page: it was opened from this one and is the only way back to it.
                     if (!picked) { await exec('baja/home.js'); return; }
                     if (picked.path) {
-                        await open('project/console', '/app/project/console?path='
-                            + encodeURIComponent(picked.path), ['', null], 'a project');
+                        // A PROJECT OPENS AS A DASHBOARD, not as the form that edits it.
+                        // Opening one is nearly always to read it; editing is the rarer thing
+                        // done afterwards, and Edit is a button on that page.
+                        await open('project/dashboard', '/app/project/dashboard?path='
+                            + encodeURIComponent(picked.path), [picked.path, null], 'a project');
                         return;
                     }
                     await open('project/console', '/app/project/console', ['', null], 'a new project');

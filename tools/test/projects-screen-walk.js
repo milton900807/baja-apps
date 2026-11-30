@@ -182,9 +182,24 @@ let SHELL = null;
         + 'throwing the list away is not throwing away the work');
     ok(/cannot be undone/.test(srcText), 'and that it cannot be undone');
     ok(/confirm\.js/.test(srcText), 'asked before, because there is no undo to offer after');
-    ok(/'\/rm\?path='/.test(srcText), 'it deletes through the endpoint the file browser uses');
-    ok(/rows\.splice\(i, 1\);[\s\S]{0,200}render\(\)/.test(srcText),
+    // /rm IS A POST. It was called as a GET with the path in the query string, which the route
+    // never reads -- it takes req.body.path -- so the request did nothing and reported no error
+    // either. Pressing Delete looked like pressing nothing.
+    ok(/POSTJSON\(\{ path: r\.path, key: 'user', user: user \}, host \+ '\/rm'\)/.test(srcText),
+        'delete posts to /rm, which is what that route is');
+    ok(!/rm\?path=/.test(srcText), 'and not as a GET with the path in the query string');
+    ok(/removed/i.test(srcText) && /It was not deleted/.test(srcText),
+        'the answer is checked, because that route reports a failure as an ordinary reply');
+    ok(/rows\.splice\(i, 1\);[\s\S]{0,260}render\(\)/.test(srcText),
         'and the list is redrawn, so no row is left pointing at the wrong project');
+
+    // THE CONFIRMATION IS DRAWN IN THE SCREEN. It went through baja/lib/confirm.js, which falls
+    // back to a widget-layer modal when there is no graph canvas -- and this screen is a fixed
+    // overlay above that layer, so the confirmation appeared BEHIND it and Delete looked dead.
+    ok(!/confirm\.js'/.test(srcText.replace(/\/\/[^\n]*/g, '')),
+        'the confirmation does not go through the widget layer');
+    ok(/const confirmRow = /.test(srcText) && /ps-yes/.test(srcText) && /ps-no/.test(srcText),
+        'it is two buttons on the row itself, which the screen cannot cover');
 
     console.log(fails ? ('\n' + fails + ' FAILED') : '\nall good');
     process.exit(fails ? 1 : 0);

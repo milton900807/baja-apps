@@ -70,23 +70,12 @@ function (path, config) {
         const slug = (s) => ('' + (s || 'project')).toLowerCase()
             .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48) || 'project';
 
-        // WHAT AN EXTENSION MEANS, in one place. A row's buttons, its icon word and the app it
-        // opens all read from this, so a new kind of file is one entry rather than three.
-        const KINDS = [
-            { re: /\.baja$/i, kind: 'Editor design', app: 'manchester/editor' },
-            { re: /\.design$/i, kind: 'Design strategy', app: 'manchester/design-viewer' },
-            { re: /\.mutmax$/i, kind: 'Mutational matrix', app: 'manchester/mutmatrix-viewer' },
-            { re: /\.(genome|karyotype(\.json)?)$/i, kind: 'Genome', app: 'manchester/karyotype' },
-            { re: /\.(xlsx|xls|csv|tsv)$/i, kind: 'Spreadsheet', app: '' },
-            { re: /\.(png|jpe?g|gif|svg|webp)$/i, kind: 'Image', app: '' },
-            { re: /\.pdf$/i, kind: 'PDF', app: '' },
-            { re: /\.project$/i, kind: 'Project', app: 'project/console' }
-        ];
-        const kindOf = (name) => {
-            const n = '' + (name || '');
-            for (const k of KINDS) if (k.re.test(n)) return k;
-            return { kind: 'File', app: '' };
-        };
+        // What a file is and what opens it: project/file-kinds.js, which the dashboard reads
+        // too. A row's label, whether it offers Open, and which app that button goes to are
+        // three answers to the same question, and a second copy is where a new kind of file
+        // gets half-added.
+        const K = await exec('project/file-kinds.js');
+        const kindOf = (name) => K.of(name);
 
         // WHAT /load-file ACTUALLY ANSWERS WITH. Not { value }: it reads the file, inflates it
         // if it is compressed, parses the JSON, and returns THE DOCUMENT ITSELF as the response
@@ -136,7 +125,8 @@ function (path, config) {
                 { key: 'projects', label: 'My projects' },
                 { key: 'out', label: 'Sign out', danger: true }
             ],
-            actions: A('pc-close', 'Close') + A('pc-share', 'Share') + A('pc-save', 'Save', 'go')
+            actions: A('pc-done', 'Done') + A('pc-close', 'Close') + A('pc-share', 'Share')
+                + A('pc-save', 'Save', 'go')
         });
         document.body.appendChild(wrap);
         try { document.title = 'Project Manager'; } catch (e) { }
@@ -396,9 +386,7 @@ function (path, config) {
             if (!k.app) { alarm('There is no app here that opens a ' + k.kind + '.'); return; }
             // Leaving with unsaved edits loses them, and a project is cheap to save.
             if (dirty) { alarm('Save the project before opening a file, or your edits here are lost.'); return; }
-            try { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); } catch (e) { }
-            try { window.history.pushState({}, '', '/app/' + k.app + '?path=' + encodeURIComponent(f.path)); } catch (e) { }
-            try { exec(k.app, f.path); } catch (e) { }
+            K.open(f.path, () => { try { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); } catch (e) { } });
         };
 
         // ---- saving -------------------------------------------------------------------------------
@@ -421,6 +409,8 @@ function (path, config) {
                 docPath = ('' + (rs.path || docPath)).replace(/\/{2,}/g, '/');
                 dirty = false;
                 alarm('');
+                // The URL now names a real file, so a reload comes back to this project rather
+                // than to an empty console.
                 try { window.history.replaceState({}, '', '/app/project/console?path=' + encodeURIComponent(docPath)); } catch (e) { }
                 if (b) { b.textContent = 'Saved'; setTimeout(() => { try { b.textContent = 'Save'; } catch (e) { } }, 1400); }
             } catch (e) {
@@ -448,9 +438,12 @@ function (path, config) {
                     return;
                 }
                 if (picked.path) {
+                    // Another project opens as its dashboard, the same as everywhere else: the
+                    // console is where a project is CHANGED, and arriving in it to read one is
+                    // how a stray keystroke becomes an edit.
                     try { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); } catch (e) { }
-                    try { window.history.pushState({}, '', '/app/project/console?path=' + encodeURIComponent(picked.path)); } catch (e) { }
-                    exec('project/console', picked.path);
+                    try { window.history.pushState({}, '', '/app/project/dashboard?path=' + encodeURIComponent(picked.path)); } catch (e) { }
+                    exec('project/dashboard', picked.path);
                 }
             } catch (e) {
                 wrap.style.display = wasHidden;
@@ -458,6 +451,17 @@ function (path, config) {
             }
         };
 
+        // DONE IS THE WAY BACK TO READING IT. Editing is a thing somebody finishes, and
+        // without this the only way out of the form was Close, which leaves the project
+        // altogether. It saves first when there is anything to save, because leaving the editor
+        // is the moment somebody expects their edits to be kept.
+        $('pc-done').onclick = async () => {
+            if (dirty) { await save(); if (dirty) return; }
+            if (!docPath) { alarm('Give the project a name and save it first.'); return; }
+            try { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); } catch (e) { }
+            try { window.history.pushState({}, '', '/app/project/dashboard?path=' + encodeURIComponent(docPath)); } catch (e) { }
+            exec('project/dashboard', docPath);
+        };
         $('pc-save').onclick = () => save();
         $('pc-close').onclick = () => {
             const go = () => leaveFor('baja/home.js', '/app/home');

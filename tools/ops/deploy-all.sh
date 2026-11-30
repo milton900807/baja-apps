@@ -2522,9 +2522,11 @@ if [[ $DO_API -eq 1 ]]; then
   # keeping its own list of what exists: two lists of the same files, in two places, is
   # two answers to the same question.
   install_group "start a project from the home screen" \
-    "baja/home.js:PROJECT: the work itself, as opposed to the apps" \
-    "project/projects-screen.js:THE PROJECTS A PERSON CAN OPEN" \
-    "project/console.js:WHICH PROJECTS EXIST IS ITS OWN SCREEN"
+    "baja/home.js:A PROJECT OPENS AS A DASHBOARD" \
+    "project/projects-screen.js:THE CONFIRMATION IS DRAWN IN HERE" \
+    "project/dashboard.js:ONE PROJECT, AT A GLANCE" \
+    "project/file-kinds.js:WHAT A FILE IS, AND WHAT OPENS IT" \
+    "project/console.js:DONE IS THE WAY BACK TO READING IT"
 
   install_group "the Project Manager, and one console shell under both consoles" \
     "baja/ui/console-shell.js:THE CONSOLE SHELL: the look every full-screen console" \

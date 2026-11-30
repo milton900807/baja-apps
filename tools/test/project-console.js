@@ -78,15 +78,40 @@ for (const no of ['stripe', 'campaign', 'project', 'donor', 'save-user-data']) {
 }
 
 // ---- THE FILE SET OPENS IN THE APP THAT OWNS EACH FILE -------------------------------------
-// One table for what an extension means, because a row's buttons, its label and the app it
-// opens all read from it.
-ok(/const KINDS = \[/.test(con), 'there is one table of what an extension means');
+// ONE table for what an extension means, in its own file, because a row's label, whether it
+// offers Open, and which app that button goes to are three answers to the same question. Two
+// screens read it; a third copy is where a new kind of file gets half-added.
+const kinds = fs.readFileSync('project/file-kinds.js', 'utf8');
+ok(/const KINDS = \[/.test(kinds), 'there is one table of what an extension means');
+ok(!/const KINDS = \[/.test(con), 'and the console does not keep its own');
+ok(/exec\('project\/file-kinds\.js'\)/.test(con), 'it reads that one');
 for (const [ext, app] of [['baja', 'manchester/editor'], ['design', 'manchester/design-viewer'],
-    ['mutmax', 'manchester/mutmatrix-viewer'], ['project', 'project/console']]) {
-    ok(con.indexOf(app) > 0, '.' + ext + ' opens in ' + app);
+    ['mutmax', 'manchester/mutmatrix-viewer'], ['project', 'project/dashboard']]) {
+    ok(kinds.indexOf(app) > 0, '.' + ext + ' opens in ' + app);
 }
+ok(/no viewer here/.test(fs.readFileSync('project/dashboard.js', 'utf8')),
+    'and a file nothing here opens says so rather than offering a button that does nothing');
 ok(/There is no app here that opens a/.test(con),
     'and a file nothing here can open says so rather than failing when pressed');
+
+// ---- A PROJECT OPENS AS A DASHBOARD -----------------------------------------------------------
+// Opening one is nearly always to READ it: which design is the one that matters, what is in
+// it, where it has got to. The form that edits it is fourteen fields and a file list with
+// Remove buttons, which is the wrong answer to "what is this project?".
+const dash = fs.readFileSync('project/dashboard.js', 'utf8');
+ok(/NOTHING HERE WRITES/.test(dash), 'the dashboard changes nothing');
+for (const w of ['save(', 'save-user-data', 'dirty']) {
+    ok(dash.indexOf(w) < 0, 'no ' + w + ' in it');
+}
+ok(/pd-edit/.test(dash) && /exec\('project\/console'/.test(dash),
+    'and Edit is the way to the form that does change it');
+ok(/THE PRIMARY DESIGN GETS ITS OWN LINE/.test(dash),
+    'the design the project IS gets its own line, not one row among nine');
+ok(/exec\('project\/dashboard', picked\.path\)/.test(con),
+    'the console opens another project as its dashboard, rather than arriving in an editor to '
+    + 'read something');
+ok(/pc-done/.test(con) && /DONE IS THE WAY BACK TO READING IT/.test(con),
+    'with a Done that goes back to it, because editing is a thing somebody finishes');
 ok(/Save the project before opening a file/.test(con),
     'leaving with unsaved edits is refused, because a project is cheap to save');
 
@@ -129,6 +154,7 @@ ok(/fundraise\/plan-editor\.js and plan-view\.js/.test(con),
 // what. The door is the other way round: start from the project, open the apps from inside it.
 const home = fs.readFileSync('baja/home.js', 'utf8');
 ok(/door\('project', 'Project'/.test(home), 'there is a Project door beside Funds and Design');
+ok(/open\('project\/dashboard'/.test(home), 'and it opens a project as its dashboard');
 ok(/data-proj="new"/.test(home) && /data-proj="mine"/.test(home),
     'with the same two ways in Funds has: a new one, and the ones already under way');
 ok(/const pj = t\.closest\('\[data-proj\]'\)/.test(home),
