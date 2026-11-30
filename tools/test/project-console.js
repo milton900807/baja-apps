@@ -95,13 +95,23 @@ ok(/wid: 'simple-file-browser'/.test(pick),
     'the picker is the browser the editor Open screen uses, not a second one');
 ok(/a console is a fixed overlay|appears BEHIND it/i.test(pick),
     'and the console is hidden while it is up, because a modal renders underneath it');
-// A default-sized dialog gave the rows no width to put a file name in, so the picker came up
-// as a grid of icons with nothing to read. 'full' is a size showModal actually honours; the
-// numbers it also accepts have never been read.
-ok(/showModal\(browser, 'full'\)/.test(pick), 'it opens at full screen');
-ok(!/wid: 'card'/.test(pick), 'with no card wrapped around it to squeeze the names out');
-ok(/finish\(null\)/.test(pick) && /clearInterval/.test(pick),
-    'closing it any other way still answers, so the console cannot be left hidden');
+// A MAXIMISED SCREEN, NOT A DIALOG. This went through showModal twice and came back wrong
+// both times: a small card with the names squeezed out, then a tall narrow strip with the
+// names still missing. A Material dialog sizes itself around its content, and a browser handed
+// no width reports back a grid of icons with nothing to read.
+const pickCode = codeOf(pick);
+ok(!/showModal/.test(pickCode), 'it is not a dialog');
+ok(/clear\(\);\s*\n\s*showWidget\(\{/.test(pick),
+    'it is drawn the way My Files is drawn: clear, then one card filling the window');
+ok(/width: '100%',\s*\n\s*height: '100%'/.test(pick), 'at the full size of it');
+// A dialog came with a close control; a maximised screen does not, and a screen with no way
+// out is one someone has to reload the page to leave.
+ok(/wid: 'button'/.test(pick) && /finish\(null\)/.test(pick),
+    'with a way back that is a button widget, whose callback the framework wires');
+ok(/if \(done\) return;/.test(pick) && (pick.match(/finish\(null\)/g) || []).length >= 3,
+    'every way out answers exactly once, so the console cannot be left hidden');
+ok(/hide\.style\.display = prev/.test(pick) && /catch \(e\) \{ \}/.test(pick),
+    'and the console comes back whichever way the picker ends, including a throw');
 
 // ---- IT HAS A DOOR --------------------------------------------------------------------------
 ok(/label: 'Project Manager'/.test(apps) && /path: 'project\/console'/.test(apps),

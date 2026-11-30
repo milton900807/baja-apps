@@ -3,18 +3,28 @@ function (opts) {
     // PICK A FILE OUT OF MY FILES.
     //
     //   const f = await exec('project/pick-file.js', { hide: wrapEl, title: 'Add a file' });
-    //   // -> { name, path } or null when the person closed it
+    //   // -> { name, path } or null when the person backed out
     //
-    // The file browser is the Angular widget the editor's Open screen uses
+    // The file browser is the same Angular widget My Files and the editor's Open screen use
     // (simple-file-browser, rooted at the signed-in account's drive), so the list here is the
-    // same list, with the same folders, as everywhere else files are chosen. Writing a second
-    // browser would mean a second answer to what a folder is.
+    // same list, with the same folders, as everywhere else files are chosen. A second browser
+    // would be a second answer to what a folder is.
     //
-    // HIDING THE CONSOLE WHILE IT IS OPEN. A console is a fixed overlay at the top of the
-    // z-order and a modal is rendered by the Angular layer underneath it, so a picker opened
-    // from a console appears BEHIND it: the screen looks frozen. `hide` is the console's
-    // element; it goes away while the picker is up and comes back whichever way the picker
-    // closes, including a throw, so the screen cannot be left hidden.
+    // A MAXIMISED SCREEN, NOT A DIALOG. This went through showModal twice and came back wrong
+    // both times: first as a small card with the file names squeezed out of it entirely, then
+    // as a tall narrow strip with the names still missing. A Material dialog sizes itself
+    // around its content, and a file browser that is handed no width reports back a grid of
+    // icons with nothing to read -- which is the one thing a picker exists to show.
+    //
+    // So it is drawn the way My Files itself is drawn: clear(), then one card at 100% x 100%
+    // with the browser as a row in it. That is the shape this application already has for a
+    // screen that fills the window, and the browser is given the whole of it.
+    //
+    // HIDING THE CONSOLE WHILE IT IS UP. A console is a fixed overlay on the body and this
+    // screen is drawn in the widget area underneath it, so without hiding it the picker is
+    // behind the console and the screen looks frozen. `hide` is the console's element; it goes
+    // away while the picker is up and comes back whichever way the picker ends, including a
+    // throw, so the screen cannot be left hidden.
     //
     // Resolves { name, path } for a file, or null. It never opens the file: what a project
     // does with a path is the project's business.
@@ -24,19 +34,22 @@ function (opts) {
         const hide = O.hide || null;
         const prev = hide ? hide.style.display : '';
         let done = false;
+
         const finish = (v) => {
             if (done) return;
             done = true;
+            // The screen goes before the console comes back, or the console is briefly on top
+            // of a file browser it has finished with.
+            try { clear(); } catch (e) { }
             try { if (hide) hide.style.display = prev; } catch (e) { }
-            try { hideAllModal(); } catch (e) { }
             resolve(v || null);
         };
 
         try {
             const user = (typeof getUser === 'function' ? getUser() : '') || '';
             if (!user) { finish(null); return; }
-            // The drive's own root for this account, which is what the editor's Open screen
-            // passes. A path typed here instead would be a second opinion on where files live.
+            // The drive's own root for this account, which is what My Files passes. A path
+            // typed here instead would be a second opinion on where files live.
             const root = O.root || ('/' + user);
 
             if (hide) hide.style.display = 'none';
@@ -46,12 +59,12 @@ function (opts) {
                 width: '100%',
                 height: '100%',
                 data: {
-                    showSearch: true,
                     width: '100%',
                     drive: 'user',
                     user: user,
                     root: root,
                     columns: 3,
+                    showSearch: true,
                     // A folder press stays inside the browser; only a FILE answers the
                     // question this was opened to ask.
                     'ionfunction.cmd': createIonFunction(async () => { }),
@@ -65,39 +78,39 @@ function (opts) {
                 }
             };
 
-            // FULL SCREEN, AND NOT WRAPPED IN A CARD.
-            //
-            // The first version put the browser inside a card inside a default-sized dialog,
-            // and what came up was a grid of icons with no names under them: the rows had no
-            // width to put a file name in, so the one thing the picker exists to show was the
-            // thing it dropped. The card bought nothing either -- its title and body were a
-            // heading over a file browser that already has a path bar of its own.
-            //
-            // 'full' is a size showModal actually reads. The numbers it also takes have never
-            // been honoured (see app.component.ts), so passing 960 x 680 was asking politely
-            // for something nothing was listening for.
-            showModal(browser, 'full');
+            // THE WAY BACK IS A WIDGET, not a corner of the page. A dialog came with its own
+            // close control; a maximised screen does not, and a screen with no way out of it
+            // is a screen someone has to reload the page to leave. A button widget's callback
+            // is wired by the framework, which is the one kind of click that survives this
+            // markup being redrawn.
+            const bar = {
+                wid: 'button',
+                data: {
+                    label: '← ' + (O.cancelLabel || 'Back, without picking anything'),
+                    ionfunction: createIonFunction(async () => { finish(null); })
+                }
+            };
 
-            // CLOSING IT ANY OTHER WAY IS STILL AN ANSWER. The modal has its own close
-            // control and Escape, and neither tells this code anything, so a console that
-            // waited only for fileClick would stay hidden for good. The modal's host element
-            // going away is the signal; polling for it is cheap and needs nothing from the
-            // widget layer.
-            const start = Date.now();
-            const poll = setInterval(() => {
-                if (done) { clearInterval(poll); return; }
-                // Give the modal a moment to exist before deciding it has gone.
-                if (Date.now() - start < 600) return;
-                let there = false;
-                try {
-                    there = !!document.querySelector('simple-file-browser')
-                        || !!document.querySelector('.modal, .cdk-overlay-pane, [role="dialog"]');
-                } catch (e) { there = true; }
-                if (!there) { clearInterval(poll); finish(null); }
-            }, 400);
-            // Never poll for ever: a layout this does not recognise would otherwise keep a
-            // timer running for the life of the page.
-            setTimeout(() => { try { clearInterval(poll); } catch (e) { } }, 10 * 60 * 1000);
+            const heading = {
+                wid: 'html',
+                data: '<div style="font:700 15px Arial;color:#12242c;padding:2px 2px 0;">'
+                    + ('' + (O.title || 'Pick a file')).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+                    + '</div>'
+            };
+
+            clear();
+            showWidget({
+                wid: 'card',
+                width: '100%',
+                height: '100%',
+                data: {
+                    cards: [[
+                        { width: '100%', height: 44, component: heading },
+                        { width: '100%', height: 52, component: bar },
+                        { width: '100%', component: browser }
+                    ]]
+                }
+            });
         } catch (e) {
             try { console.warn('pick-file: ' + e); } catch (e2) { }
             finish(null);
