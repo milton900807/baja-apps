@@ -324,6 +324,14 @@ function (graph, genegraph_panel_layout, sequence) {
                 if (CAP && CAP.frameRange) {
                     await CAP.frameRange(p.track, lo, hi);
                     try { graph.selectedTrack = p.track; } catch (e) { }
+                    // THE COMPOUND THAT WAS JUST MAPPED, AND NOTHING ELSE. The same rule the
+                    // pasted-quote page follows, through the same file: going somewhere with
+                    // the previous selection still lit is going to a crowd, and the two
+                    // selection routes both have to be cleared for that to be true.
+                    try {
+                        await exec('baja/chem/select-one-compound.js', graph, p.track,
+                            { oligo: c });
+                    } catch (e) { }
                     try { if (graph.wake) graph.wake(); } catch (e) { }
                     return true;
                 }

@@ -2322,7 +2322,8 @@ if [[ $DO_API -eq 1 ]]; then
     "baja/chem/map-oligos-to-tracks.js:ONE IMPLEMENTATION OF THE SEARCH, with the index handed in" \
     "baja/chem/place-oligo-compounds.js:PUTTING MAPPED OLIGOS ON THE TRACKS THEY MAPPED TO" \
     "baja/data/paste-oligos.js:THE RESULT IS A PAGE, NOT A PANEL" \
-    "baja/data/paste-oligos-view.js:RETRYING IS OFFERED ONLY WHERE IT COULD HELP" \
+    "baja/data/paste-oligos-view.js:THIS ONE AND NOTHING ELSE" \
+    "baja/chem/select-one-compound.js:SELECT THIS COMPOUND AND NOTHING ELSE" \
     "manchester/editor.js:A SYNTHESIS QUOTE IS NOT PROSE AND IS NOT A SEQUENCE"
 
   # ---- find or remove duplicate compounds ------------------------------------------
@@ -2358,7 +2359,7 @@ if [[ $DO_API -eq 1 ]]; then
   # coordinate and moving nothing, which is indistinguishable from the feature working
   # on a track where the hit happens to be in view already.
   install_group "zoom to a mapped sequence, or pick from the places it mapped" \
-    "baja/manchester/menu/paste-sequence-map.js:A MAPPED COMPOUND YOU CANNOT SEE IS HALF AN ANSWER"
+    "baja/manchester/menu/paste-sequence-map.js:THE COMPOUND THAT WAS JUST MAPPED, AND NOTHING ELSE"
 fi
 
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------

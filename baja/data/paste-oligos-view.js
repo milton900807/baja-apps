@@ -251,10 +251,22 @@ function (graph, genegraph_panel_layout, result) {
                 if (CAP && CAP.frameRange) {
                     await CAP.frameRange(h.track, lo, hi);
                     try { graph.selectedTrack = h.track; } catch (e2) { }
+                    // THIS ONE AND NOTHING ELSE. Arriving at a compound with forty others
+                    // still highlighted is arriving at a crowd: the point of being sent
+                    // somewhere is that the thing you were sent to is the thing lit up.
+                    // Both selection routes have to be cleared, which is why this goes
+                    // through one file rather than two lines written here.
+                    let sel = null;
+                    try {
+                        sel = await exec('baja/chem/select-one-compound.js', graph, h.track,
+                            { lo: lo, hi: hi, bases: x.o.bases });
+                    } catch (e2) { sel = null; }
                     try { if (graph.wake) graph.wake(); } catch (e2) { }
                     try {
                         graph.setMessage(' ' + x.o.bases + ' · ' + h.trackName + ' '
-                            + num(lo) + '–' + num(hi) + ' · ' + h.orientation + ' ');
+                            + num(lo) + '–' + num(hi) + ' · ' + h.orientation
+                            + ((sel && sel.found) ? ' · selected'
+                                : ' · nothing placed here to select') + ' ');
                     } catch (e2) { }
                     return;
                 }

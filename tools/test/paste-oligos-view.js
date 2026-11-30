@@ -39,6 +39,14 @@ global.lion_engine = { exec: (p, ...a) => load(p, ...a), createIonFunction: (f) 
 STUB['baja/manchester/menu/editor-capabilities.js'] = async () => ({
     frameRange: async (track, lo, hi) => { framed = { track: track && track.name, lo, hi }; }
 });
+// Arriving at a compound with the previous selection still lit is arriving at a crowd, so
+// the Go-to has to hand the selection over too -- through the one file that knows both
+// selection routes have to be cleared.
+let selected = null;
+STUB['baja/chem/select-one-compound.js'] = async (g, t, m) => {
+    selected = { track: t && t.name, lo: m.lo, hi: m.hi, bases: m.bases };
+    return { ok: true, found: true, compound: {} };
+};
 
 const oligo = (bases, pattern) => ({
     bases: bases, length: bases.length, chemistry: "2'-O-MOE / DNA",
@@ -104,6 +112,10 @@ const open = (res) => load('baja/data/paste-oligos-view.js',
     await new Promise((res) => setTimeout(res, 20));
     ok(framed && framed.track === 'SPTLC2_mRNA' && framed.lo === 1000 && framed.hi === 1017,
         'pressing it frames that oligo on its track: ' + JSON.stringify(framed));
+
+    // ---- AND IT SELECTS THAT ONE, AND ONLY THAT ONE -------------------------------------------
+    ok(selected && selected.lo === 1000 && selected.bases === A.bases,
+        'the Go-to asks for that compound to be the selection: ' + JSON.stringify(selected));
 
     // ---- CLOSED BEFORE THE MOVE ------------------------------------------------------------------
     // The page covers the canvas: framing a compound behind a full-screen panel is a move
