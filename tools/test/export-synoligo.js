@@ -65,8 +65,8 @@ const run = (list) => load('baja/chem/export-synoligo.js', list, {});
     // /i2MOErC/ means the methylated monomer is a convention with the vendor -- but the row
     // says what the code cannot distinguish, and THIS format writes it out.
     ok(idt.rows.length === 1, 'IDT writes it too: ' + JSON.stringify(idt.skipped));
-    ok(/does not distinguish/.test(idt.rows[0].note || ''),
-        'but says its code cannot tell the methylated monomer apart: ' + idt.rows[0].note);
+    ok(!('note' in idt.rows[0]),
+        'the order file says nothing about it: it is read for its sequences');
     // The DNA methyls DO get a code (/i5Me-dC/). It is the one on the MOE sugar that comes
     // out as a plain /i2MOErC/, indistinguishable from the unmethylated monomer.
     ok(idt.rows[0].idt.indexOf('/i2MOErC/') >= 0 && idt.rows[0].idt.indexOf('5Me-2MOE') < 0,
@@ -81,8 +81,8 @@ const run = (list) => load('baja/chem/export-synoligo.js', list, {});
         structure: 'RNA1{moe(T)sp.d(G)sp.moe(C)}$$$$' }]);
     ok((r.rows[0] || {}).notation === '(moeA)*C*(moeG)',
         'the synthesis sequence decides the letters: ' + (r.rows[0] || {}).notation);
-    ok(/not the ones its chemistry was recorded with/.test((r.rows[0] || {}).note || ''),
-        'and the row says the letters were not the chain’s: ' + (r.rows[0] || {}).note);
+    ok(!('note' in (r.rows[0] || {})),
+        'with nothing written about it beside the sequence');
 
     // A 5-methyl mark belongs to a cytosine. Carrying it onto whatever base the ordering
     // strand puts there would write a monomer that does not exist.
@@ -139,8 +139,9 @@ const run = (list) => load('baja/chem/export-synoligo.js', list, {});
     const lines = r.csv.split('\n');
     ok(/^"name","synoligo","synthesis_sequence","target_sequence"/.test(lines[0]),
         'the first line is the column titles: ' + lines[0].slice(0, 54));
-    ok(lines.length === 3 && /NOT EXPORTED/.test(lines[2]),
-        'and a refused compound is in the same file: ' + lines.length + ' lines');
+    ok(lines.length === 3 && /no chemistry/.test(lines[2]),
+        'and a refused compound is in the same file, with its reason in the last column: '
+        + lines.length + ' lines');
     ok(r.text.indexOf('\t') > 0, 'the paste-ready two columns are there too');
 
     r = await run([]);

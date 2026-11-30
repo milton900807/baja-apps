@@ -230,25 +230,32 @@ const withOrder = (o) => Object.assign({ synthesisSequence: ORDER }, o);
     ok(r.rows[0].name !== TARGET, 'the name column is not the target sequence: ' + r.rows[0].name);
     ok(r.rows[0].name === 'SPTLC2_4-22',
         'it is somewhere the compound can be traced back to: ' + r.rows[0].name);
-    ok(/was a sequence/.test(r.rows[0].note), 'and it says so: ' + r.rows[0].note);
+    ok(!('note' in r.rows[0]), 'and the row says nothing about it: an order file is read for '
+        + 'its sequences, not for commentary beside them');
     // A real name is left exactly as it is.
     r = await run([{ oligo: { name: 'ASO-17', notation: PLAIN, xi: 4, xf: 22 }, track: tr }]);
     ok(r.rows[0].name === 'ASO-17', 'a real name is untouched: ' + r.rows[0].name);
 
-    // ---- A STORED TARGET THAT DISAGREES WITH THE TRACK IS SAID OUT LOUD ---------------------
+    // ---- A STORED TARGET THAT DISAGREES WITH THE TRACK ---------------------------------------
     //
-    // The track under a compound can carry a variant, so the strand derived from the track
-    // and the strand implied by a pasted target column differ by a base. The code is the
-    // antisense of the TRACK; which allele was meant is the designer's call.
+    // The track under a compound can carry a variant, so the strand derived from the track and
+    // the strand implied by a pasted target column differ by a base. The compound is still
+    // exported -- which allele was meant is the designer's call -- and the file says nothing
+    // about it, because the target and the ordering strand are both IN the file and can be
+    // read against each other.
     const variant = TARGET.slice(0, 12) + (TARGET[12] === 'A' ? 'G' : 'A') + TARGET.slice(13);
     r = await run([{ oligo: { name: 'ASO-18', notation: PLAIN, xi: 4, xf: 22,
         targetSequence: variant }, track: tr }]);
     ok(r.rows.length === 1, 'it is still exported: ' + JSON.stringify(r.skipped));
-    ok(/differs from the track underneath it at 1 base/.test(r.rows[0].note),
-        'with the disagreement counted: ' + r.rows[0].note);
-    ok(/the code is the antisense of its STORED target/.test(r.rows[0].note),
-        'and which of the two the code actually follows, rather than assuming: '
-        + r.rows[0].note);
+    // Both strands are in the row and can be read against each other, which is what the two
+    // columns are for. The ordering strand follows the STORED target when a compound carries
+    // one, so a compound whose stored target holds the other allele orders against that
+    // allele; the track is not quietly substituted for it.
+    const rc = (x) => x.split('').reverse().map((c) => ({ A: 'T', T: 'A', C: 'G', G: 'C' }[c])).join('');
+    ok(r.rows[0].target === variant, 'the target column holds what the compound stored: '
+        + r.rows[0].target);
+    ok(r.rows[0].sequence === rc(variant),
+        'and the order is that target’s antisense, not the track’s: ' + r.rows[0].sequence);
 
     // ---- THE CSV HAS TITLES ------------------------------------------------------------------
     r = await run([
@@ -262,9 +269,11 @@ const withOrder = (o) => Object.assign({ synthesisSequence: ORDER }, o);
     ok(lines[1].indexOf('"' + ORDER + '"') > 0 && lines[1].indexOf('"' + TARGET + '"') > 0,
         'the order and the target it is aimed at are both in the row, to be checked '
         + 'against each other');
-    ok(/NOT EXPORTED/.test(lines[2]),
-        'and a refused compound is in the same file rather than only in a panel: '
+    ok(/no chemistry recorded/.test(lines[2]),
+        'and a refused compound is in the same file, with its reason in the last column: '
         + lines[2].slice(0, 70));
+    ok(lines[1].endsWith('""'),
+        'which is empty on every row that IS in the file');
     ok(r.text.split('\n').length === 1 && r.text.indexOf('\t') > 0,
         'the paste-ready two columns are still there for a vendor form');
     ok(r.columns.length === lines[0].split('","').length,

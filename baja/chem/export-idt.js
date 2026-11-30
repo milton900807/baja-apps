@@ -58,6 +58,7 @@ function (compounds, opts) {
         const S = await exec('baja/bio/compound-sequences.js');
         let IDT = null;
         try { IDT = await exec('baja/chem/structure/idt/idt-format.js'); } catch (e) { IDT = null; }
+        const RESPELL = await exec('baja/chem/respell-idt.js');
 
         const COMP = { A: 'T', T: 'A', C: 'G', G: 'C', N: 'N' };
         const rc = (seq) => { let o = ''; for (let i = seq.length - 1; i >= 0; i--) o += (COMP[seq[i]] || 'N'); return o; };
@@ -70,47 +71,10 @@ function (compounds, opts) {
             return up.replace(/U/g, 'T');
         };
 
-        // AN IDT CODE, RESPELLED OVER A GIVEN SEQUENCE.
-        //
-        // A code is a run of positions: /52MOErT/ or /i2MOErC/ or /32MOErA/ for a modified
-        // one, a bare letter for DNA, and a star between two of them for the
-        // phosphorothioate. Each position's base is the last character inside the slashes.
-        // Walking that run and writing the ordering strand's bases into it keeps the
-        // chemistry exactly as the converter wrote it and fixes only the letters.
-        //
-        // A position whose code does not end in a base is not a monomer this can place a
-        // base into -- /5Phos/, a spacer, a dye -- so the whole code is refused rather than
-        // respelled around it.
-        const respell = (idt, seq) => {
-            const out = [];
-            let i = 0, used = 0;
-            while (i < idt.length) {
-                const c = idt[i];
-                if (c === '*' || c === ' ') { out.push(c === ' ' ? '' : '*'); i++; continue; }
-                if (c === '/') {
-                    const end = idt.indexOf('/', i + 1);
-                    if (end < 0) return { bad: 'a modification code was left unclosed' };
-                    const body = idt.slice(i + 1, end);
-                    const last = body.slice(-1).toUpperCase();
-                    if (!/[ACGTU]/.test(last)) {
-                        return { bad: '/' + body + '/ is not a base and cannot be respelled' };
-                    }
-                    if (used >= seq.length) return { over: true };
-                    out.push('/' + body.slice(0, -1) + seq[used] + '/');
-                    used++; i = end + 1; continue;
-                }
-                if (/[A-Za-z]/.test(c)) {
-                    if (!/[ACGTUacgtu]/.test(c)) {
-                        return { bad: '"' + c + '" is not a base and cannot be respelled' };
-                    }
-                    if (used >= seq.length) return { over: true };
-                    out.push(seq[used]); used++; i++; continue;
-                }
-                return { bad: 'the code contains "' + c + '", which is not a position' };
-            }
-            if (used !== seq.length) return { count: used };
-            return { idt: out.join('') };
-        };
+        // Respelling lives in baja/chem/respell-idt.js: the download hub's IDT order file
+        // respells too, and the one that was not being looked at would have gone stale -- on
+        // the export that becomes a purchase order.
+        const respell = (code, seq) => RESPELL(code, seq);
 
         // The two the converter knows. Kept beside the check that uses them so the list and
         // the refusal cannot drift apart.
@@ -143,74 +107,22 @@ function (compounds, opts) {
         // somebody reads before they send it. The target and the ordering strand are both in
         // it, so an order can be checked against the site it is aimed at without going back
         // to the canvas, and anywhere the two do not agree is said rather than implied.
+        // ONE ROW. Everything needed to CHECK it, and nothing said ABOUT it.
+        //
+        // The row used to carry a notes column: the bases were respelled, the name came from
+        // the id, the stored target disagrees with the track. A file that goes to a vendor is
+        // read for its sequences, and a column of commentary beside them is noise in the one
+        // place noise is expensive. The reasons a compound is NOT in the file are still given,
+        // because that is the answer to "where is it", not a remark about a row that is there.
         const rowFor = (name, name_from, given, c, track, sq, synth, idt, source, respelled) => {
-            const notes = [];
-            const target = (sq && sq.target) || '';
-            // A 5-METHYL CYTOSINE THE CODE DOES NOT DISTINGUISH.
-            //
-            // An IDT code writes a MOE cytosine as /i2MOErC/ whether or not the chain
-            // recorded it as methylated: the two monomers come out as the same code. That is
-            // not something this can decide -- whether /i2MOErC/ means the methylated one is
-            // a house convention with the vendor -- but it is something the person sending
-            // the order should be told, because the SynOligo export writes (5Me-moeC) and
-            // this one cannot.
-            if (c.__methylNote) notes.push(c.__methylNote);
-            if (respelled) {
-                notes.push('the bases are the synthesis sequence, not the ones its chain was '
-                    + 'built with');
-            }
-            if (sq && sq.synthesis_problem) notes.push(sq.synthesis_problem);
-            // THE STORED TARGET AGAINST THE TRACK UNDERNEATH IT.
-            //
-            // A compound pasted with its own target column sits on a track that may carry a
-            // variant at one of those positions, so the two can differ by a base. They are
-            // different molecules, and which allele was meant is the designer's call, not
-            // something to settle here -- so the row says that they differ and WHICH of the
-            // two the code it carries actually follows.
-            const claimed = bases(c.targetSequence || c.target_site || c.target_site_input_alphabet);
-            let onTrack = '';
-            try {
-                const a = +c.xi, b = +c.xf;
-                if (track && isFinite(a) && isFinite(b)) {
-                    const lo = Math.floor(Math.min(a, b)), hi = Math.ceil(Math.max(a, b));
-                    if (hi > lo) {
-                        if (typeof track.getSequenceRange === 'function') {
-                            onTrack = bases(track.getSequenceRange(lo, hi));
-                        }
-                        if (!onTrack && typeof track.sequence === 'string' && track.sequence.length >= hi) {
-                            onTrack = bases(track.sequence.slice(lo, hi));
-                        }
-                    }
-                }
-            } catch (e) { onTrack = ''; }
-            if (claimed && onTrack && claimed !== onTrack) {
-                const follows = (rc(onTrack) === synth) ? 'the TRACK'
-                    : ((rc(claimed) === synth) ? 'its STORED target' : 'neither of them');
-                let how;
-                if (claimed.length === onTrack.length) {
-                    let d = 0;
-                    for (let k = 0; k < claimed.length; k++) if (claimed[k] !== onTrack[k]) d++;
-                    how = 'at ' + d + ' base' + (d === 1 ? '' : 's');
-                } else {
-                    how = 'in length, ' + claimed.length + ' against ' + onTrack.length;
-                }
-                notes.push('its stored target differs from the track underneath it ' + how
-                    + ', and the code is the antisense of ' + follows);
-            }
-            if (name_from !== 'name') {
-                notes.push(given
-                    ? ('named from its ' + name_from + ': the name it carried was a sequence')
-                    : ('named from its ' + name_from + ': it had no name'));
-            }
             return {
                 name: name, idt: idt, source: source, sequence: synth, respelled: !!respelled,
                 id: ('' + (c.id == null ? '' : c.id)).trim(),
                 track: (track && track.name) || '',
                 start: isFinite(+c.xi) ? Math.round(Math.min(+c.xi, +c.xf)) : '',
                 end: isFinite(+c.xf) ? Math.round(Math.max(+c.xi, +c.xf)) : '',
-                target: target,
-                type: ('' + (c.type == null ? '' : c.type)).trim(),
-                note: notes.join('; ')
+                target: (sq && sq.target) || '',
+                type: ('' + (c.type == null ? '' : c.type)).trim()
             };
         };
 
@@ -254,20 +166,6 @@ function (compounds, opts) {
                     + 'taken from anything else' });
                 continue;
             }
-
-            // The residues, read once, for the things the converters cannot say.
-            try {
-                const res = await exec('baja/chem/chain-residues.js', c, {});
-                if (res && res.ok) {
-                    const me = res.units.filter((u) => u.five_methyl
-                        && ('' + (u.sugar || 'd')).toLowerCase() !== 'd').length;
-                    if (me) {
-                        c.__methylNote = 'its chemistry records ' + me + ' 5-methyl cytosine'
-                            + (me === 1 ? '' : 's') + ' on a modified sugar, which an IDT code '
-                            + 'does not distinguish from the unmethylated monomer';
-                    }
-                }
-            } catch (e) { }
 
             const chain = '' + (c.structure || '');
             if (chain) {
@@ -390,14 +288,15 @@ function (compounds, opts) {
         // then trusted. Excel turns a bare sequence into something else if it can, so every
         // field is quoted.
         const COLUMNS = ['name', 'idt_code', 'synthesis_sequence', 'target_sequence', 'type',
-            'track', 'start', 'end', 'compound_id', 'code_from', 'notes'];
+            'track', 'start', 'end', 'compound_id', 'code_from', 'not_exported'];
         const cell = (v) => '"' + ('' + (v == null ? '' : v)).replace(/"/g, '""') + '"';
         const csvRows = rows.map((r) => [r.name, r.idt, r.sequence, r.target, r.type, r.track,
-            r.start, r.end, r.id, r.source, r.note].map(cell).join(','));
+            r.start, r.end, r.id, r.source, ''].map(cell).join(','));
         // The refusals go in the same file rather than a second one: a compound that is NOT
-        // being ordered is the thing most worth seeing next to the ones that are.
+        // being ordered is the thing most worth seeing next to the ones that are. That last
+        // column is empty on every row that IS in the file.
         const csvSkipped = skipped.map((x) => [x.name, '', '', '', '', '', '', '', '', '',
-            'NOT EXPORTED: ' + x.why].map(cell).join(','));
+            x.why].map(cell).join(','));
 
         return { ok: rows.length > 0 || skipped.length > 0, rows: rows, skipped: skipped,
             columns: COLUMNS,

@@ -109,16 +109,15 @@ function (graph, layout) {
             // contents: what the compound binds, and the strand you would order. A download
             // with one sequence column, or two holding the same string, cannot say which of
             // them it is holding, and that is the whole question when the file goes to a
-            // vendor. synthesis_note says why there is no ordering strand when there is none,
-            // rather than leaving an empty cell to be guessed at.
+            // vendor. Nothing is written ABOUT a row beside it: a download is read for its
+            // sequences, and the reasons a compound is not in one belong where it is missing.
             return {
                 track: t.name || '', chrom: trackChrom(t), strand: trackStrandSym(t),
                 id: o.id != null ? o.id : '', name: nameOf(o, t),
                 type: o.type != null ? o.type : '', start: num(o.xi), end: num(o.xf) !== '' ? num(o.xf) + 1 : '',
                 structure: o.structure != null ? o.structure : '',
                 target_sequence: q.target || '',
-                synthesis_sequence: q.synthesis || '',
-                synthesis_note: q.synthesis_problem || ''
+                synthesis_sequence: q.synthesis || ''
             };
         };
         const oligoBed = (t, o) => ({
@@ -334,7 +333,6 @@ function (graph, layout) {
             // minus-strand track. Both come from the one accessor.
             target_sequence: seqsOf(o, t).target || '',
             synthesis_sequence: seqsOf(o, t).synthesis || '',
-            synthesis_note: seqsOf(o, t).synthesis_problem || '',
             chemistry: o.structure != null ? o.structure : '',
             off_target: offSummary(o),
             mismatches: (Array.isArray(o.mismatch) && o.mismatch.length) ? o.mismatch.join(', ') : '',
@@ -395,6 +393,8 @@ function (graph, layout) {
         // them. Plain DNA gets IDT's own default; anything carrying a modification gets the
         // scale and purification such oligos are normally ordered at. Both are plain columns
         // in the CSV for whoever places the order to change.
+        let __RESPELL = null;
+        try { __RESPELL = await exec('baja/chem/respell-idt.js'); } catch (e) { __RESPELL = null; }
         const IDT_PLAIN = { scale: '25nm', purification: 'STD' };
         const IDT_MODIFIED = { scale: '100nm', purification: 'HPLC' };
         const idtIsModified = (seq) => /[\/*+]|(^|[^A-Za-z])[mrf][ACGTU]/.test('' + seq);
@@ -403,20 +403,55 @@ function (graph, layout) {
         // keeps the compound's name; a duplex becomes <name>_RNA1, <name>_RNA2. The chain
         // splitting is the formatter's own (idt.chainsOf), so a strand ordered here is
         // written exactly as the editor's Vendor > IDT export writes it.
-        const idtStrands = (idt, o) => {
+        const idtStrands = (idt, o, t) => {
+            // THE LETTERS ARE THE ORDERING STRAND'S.
+            //
+            // A compound's chain was built from o.sequence at a time when half the writers in
+            // the editor put the TARGET in that field, and on a minus-strand track
+            // generateCompound copies the target into the synthesis sequence verbatim. So the
+            // code that comes out of the formatter spells the site the compound BINDS: a
+            // molecule that does nothing, on an order form that looks exactly right, with
+            // every modification in the right place. This file was downloading the target.
+            //
+            // The chemistry says what each position IS; the ordering strand says which base
+            // sits in it. baja/chem/respell-idt.js does that, and is the same one the
+            // compound export uses, so an order placed from here and one placed from the
+            // editor are the same molecule.
+            const order = ('' + (seqsOf(o, t).synthesis || '')).toUpperCase();
+            const fix = (code) => {
+                if (!__RESPELL || !order) return { seq: code };
+                const r = __RESPELL(code, order);
+                if (r && r.idt) return { seq: r.idt, respelled: r.idt !== code };
+                // A chain that does not match the ordering strand is two different molecules
+                // and nothing here can say which was meant, so the row is left out rather
+                // than ordered. idtOrderRows counts what it leaves out.
+                return { bad: r && (r.bad || (r.count != null
+                    ? ('its chemistry is ' + r.count + ' positions but its synthesis sequence is '
+                        + order.length + ' bases')
+                    : 'its chemistry and its synthesis sequence are different lengths')) };
+            };
             try {
                 const chains = idt.chainsOf(o && o.structure);
                 const seqs = chains.map((c) => ({ id: c.id, seq: idt.formatChain(c.tokens) })).filter((c) => c.seq);
-                if (seqs.length === 1) return [{ suffix: '', seq: seqs[0].seq }];
+                // A DUPLEX IS LEFT ALONE. Its two strands are different sequences and neither
+                // is "the" ordering strand, so respelling both over one would write the guide
+                // into the passenger's tube.
                 if (seqs.length > 1) return seqs.map((c) => ({ suffix: '_' + c.id, seq: c.seq }));
+                if (seqs.length === 1) {
+                    const made = fix(seqs[0].seq);
+                    return made.seq ? [{ suffix: '', seq: made.seq, respelled: made.respelled }]
+                        : [{ bad: made.bad }];
+                }
             } catch (e) { console.warn('IDT: could not read the chemistry of ' + (o && o.id), e); }
-            const plain = ('' + ((o && (o.synthesisSequence || o.sequence)) || '')).trim();
-            return plain ? [{ suffix: '', seq: plain }] : [];
+            // No chemistry at all: the ordering strand on its own, which orders as unmodified
+            // DNA. That is the right molecule only for an oligo that IS unmodified, so it is
+            // flagged on the row rather than written silently.
+            return order ? [{ suffix: '', seq: order, noChemistry: true }] : [];
         };
 
         // IDT names a tube by this, so it has to be unique and free of separators.
         const idtName = (t, o, suffix, used) => {
-            let base = safe((o && (o.name != null && o.name !== '' ? o.name : o.id)) || (t && t.name) || 'oligo') + (suffix || '');
+            let base = safe(nameOf(o || {}, t) || (t && t.name) || 'oligo') + (suffix || '');
             let name = base, n = 2;
             while (used[name]) { name = base + '_' + n; n++; }
             used[name] = true;
@@ -427,10 +462,22 @@ function (graph, layout) {
             const idt = await exec('baja/chem/structure/idt/idt-format.js');
             const rows = [], used = {};
             let skipped = 0;
+            // WHY each one was left out. The four columns are IDT's own and a fifth would be
+            // read as a column of theirs, so this is said beside the download rather than
+            // written into the file. Nothing is said about the rows that ARE in it: a file
+            // that goes to a vendor is read for its sequences.
+            const why = [];
+            const label = (t, o) => nameOf(o || {}, t) || (o && o.id) || 'a compound';
             const addOne = (t, o, suffix) => {
-                const strands = idtStrands(idt, o);
-                if (!strands.length) { skipped++; return; }
+                const strands = idtStrands(idt, o, t);
+                if (!strands.length) {
+                    skipped++;
+                    why.push(label(t, o) + ' \u2014 it has no synthesis sequence to order');
+                    return;
+                }
                 for (const st of strands) {
+                    if (!st.seq) { skipped++; why.push(label(t, o) + ' \u2014 ' + (st.bad || 'no sequence')); continue; }
+
                     const d = idtIsModified(st.seq) ? IDT_MODIFIED : IDT_PLAIN;
                     rows.push({
                         'Name': idtName(t, o, (suffix || '') + st.suffix, used),
@@ -450,12 +497,12 @@ function (graph, layout) {
                         any = true;
                         addOne(e.t, Object.assign({}, part[1], { name: (o.name != null && o.name !== '' ? o.name : o.id), id: o.id }), part[0]);
                     }
-                    if (!any) skipped++;
+                    if (!any) { skipped++; why.push(label(e.t, o) + ' \u2014 the amplicon has no primers or probe'); }
                     continue;
                 }
                 addOne(e.t, o, '');
             }
-            return { rows: rows, skipped: skipped };
+            return { rows: rows, skipped: skipped, why: why };
         };
 
         const downloadIdt = async () => {
@@ -463,14 +510,22 @@ function (graph, layout) {
             try {
                 const out = await idtOrderRows();
                 if (!out.rows.length) {
-                    try { graph.setError('None of the compounds has a sequence to order.', 7); } catch (e) { }
+                    try {
+                        graph.setError('No IDT order file was written: none of the compounds '
+                            + 'could be written as an order.'
+                            + (out.why.length ? (' ' + out.why.slice(0, 3).join('; ')) : ''), 9);
+                    } catch (e) { }
                     return;
                 }
                 saveText(toCSV(out.rows), designBase() + '_IDT_order.csv', 'text/csv');
                 try {
-                    graph.setMessage(' IDT order file downloaded: ' + out.rows.length + ' strand' + (out.rows.length === 1 ? '' : 's')
-                        + (out.skipped ? (', ' + out.skipped + ' compound' + (out.skipped === 1 ? '' : 's') + ' skipped for having no sequence') : '')
-                        + '. Check the scale and purification columns before ordering. ');
+                    graph.setMessage(' IDT order file downloaded: ' + out.rows.length + ' strand'
+                        + (out.rows.length === 1 ? '' : 's')
+                        + (out.skipped ? (', ' + out.skipped + ' left out ('
+                            + out.why.slice(0, 2).join('; ')
+                            + (out.why.length > 2 ? ('; +' + (out.why.length - 2) + ' more') : '') + ')') : '')
+                        + '. The sequences are each compound’s synthesis sequence in its own '
+                        + 'chemistry. Check the scale and purification columns before ordering. ');
                 } catch (e) { }
             } catch (e) {
                 try { graph.setError('Could not build the IDT file: ' + e, 8); } catch (e2) { }

@@ -13329,9 +13329,12 @@ pattern, GGGG | Required`
                     sequences: 'Sequences', bed: 'Positions' };
                 const title = TITLE[fmt] || 'Export';
                 const panel = (html) => {
+                    // LIGHT TEXT: THE MODAL IS NAVY. These colours were written for a white
+                    // sheet and the modal is the dark panel, so the report that was added to
+                    // make a refusal visible was navy-on-navy and could not be read at all.
                     const body = '<div style="font:600 14px Arial;margin:0 0 10px 0;'
-                        + 'color:#0b2545;letter-spacing:.02em">' + esc(title) + '</div>'
-                        + '<div style="font:13px/1.55 Arial;color:#152a3f">' + html + '</div>';
+                        + 'color:#eaf2f8;letter-spacing:.02em">' + esc(title) + '</div>'
+                        + '<div style="font:13px/1.55 Arial;color:#d6e4f0">' + html + '</div>';
                     try { showModal({ wid: 'html', data: body }, 660, 480); return; }
                     catch (e) { }
                     try { this.setMessage(' ' + ('' + html).replace(/<[^>]+>/g, ' ') + ' '); } catch (e2) { }
@@ -13347,7 +13350,7 @@ pattern, GGGG | Required`
                     try { r = await exec(mod, list, {}); }
                     catch (e) {
                         panel('The exporter could not be loaded: ' + esc(e && e.message ? e.message : e)
-                            + '<div style="font-size:11px;color:#5a7183;margin-top:6px">Nothing was written.</div>');
+                            + '<div style="font-size:11px;color:#9fc4d4;margin-top:6px">Nothing was written.</div>');
                         return;
                     }
                     if (!r || !r.ok) { panel(esc((r && r.reason) || 'The export could not run.')); return; }
@@ -13366,29 +13369,19 @@ pattern, GGGG | Required`
                             + (miss > 12 ? ('<li style="margin:3px 0">+' + (miss - 12) + ' more</li>') : '')
                             + '</ul>')
                         : '<div style="margin-top:8px">Every compound is in the file.</div>';
-                    const noted = r.rows.filter((x) => x.note);
-                    const flags = noted.length
-                        ? ('<div style="margin-top:10px">' + noted.length + ' carried something worth '
-                            + 'saying:</div><ul style="margin:6px 0 0 16px;padding:0">'
-                            + noted.slice(0, 8).map((x) => '<li style="margin:3px 0">'
-                                + esc(x.name) + ' \u2014 ' + esc(x.note) + '</li>').join('')
-                            + (noted.length > 8 ? ('<li style="margin:3px 0">+' + (noted.length - 8)
-                                + ' more, all of them in the CSV</li>') : '')
-                            + '</ul>')
-                        : '';
                     const paste = r.rows.length
-                        ? ('<div style="margin-top:12px;font-size:12px;color:#152a3f">Paste-ready, '
+                        ? ('<div style="margin-top:12px;font-size:12px;color:#d6e4f0">Paste-ready, '
                             + 'name and code per line:</div><textarea readonly onclick="this.select()" '
                             + 'style="width:100%;height:130px;box-sizing:border-box;margin-top:4px;'
                             + 'resize:vertical;font:11px/1.45 \'SFMono-Regular\',Consolas,Menlo,monospace;'
                             + 'white-space:pre;border:1px solid #ccd;border-radius:8px;padding:8px;'
                             + 'background:#fbfcff;color:#111">' + esc(r.text) + '</textarea>')
                         : '';
-                    const note = '<div style="font-size:11px;color:#5a7183;margin-top:10px">'
+                    const note = '<div style="font-size:11px;color:#9fc4d4;margin-top:10px">'
                         + 'A code that leaves a modification out is a VALID order for an unmodified '
                         + 'oligo, so a compound whose chemistry cannot be written in full is left out '
                         + 'rather than guessed at.</div>';
-                    panel(head + why + flags + paste + note);
+                    panel(head + why + paste + note);
                     return;
                 }
 
@@ -13445,7 +13438,7 @@ pattern, GGGG | Required`
                             + 'chromosome on their track and are written with a "." there, which a '
                             + 'genome browser will not place. They are in the file so the count '
                             + 'matches what is on screen.</div>') : '')
-                        + '<div style="font-size:11px;color:#5a7183;margin-top:10px">The coordinates '
+                        + '<div style="font-size:11px;color:#9fc4d4;margin-top:10px">The coordinates '
                         + 'are the ones the editor holds for each compound, written as BED reads '
                         + 'them: zero-based and half-open.</div>');
                     return;
@@ -13457,11 +13450,11 @@ pattern, GGGG | Required`
                     : ['target_sequence', 'synthesis_sequence', 'sense_strand', 'antisense_strand',
                         'synthesis_duplex', 'chemistry_helm'];
                 const head = ['name', 'type', 'track', 'chr', 'start', 'end', 'strand', 'sequence']
-                    .concat(SEQCOLS, ['notes']);
+                    .concat(SEQCOLS);
                 const cell = (v) => '"' + ('' + (v == null ? '' : v)).replace(/"/g, '""') + '"';
                 const body = rows.map((r) => [r.name, r.type, r.track, r.chr, r.start, r.end,
                     r.strand, r.q.sequence, r.q.target, r.q.synthesis, r.q.sense, r.q.antisense,
-                    r.q.duplex, r.q.chemistry, r.q.synthesis_problem || ''].map(cell).join(','));
+                    r.q.duplex, r.q.chemistry].map(cell).join(','));
                 this._download('compounds-sequences.csv',
                     [head.map(cell).join(',')].concat(body).join('\n') + '\n', 'text/csv;charset=utf-8;');
                 const noOrder = rows.filter((r) => !r.q.synthesis).length;
@@ -13471,8 +13464,8 @@ pattern, GGGG | Required`
                     + 'synthesised are separate columns, so the file can say which of them it is '
                     + 'holding.</div>'
                     + (noOrder ? ('<div style="margin-top:8px">' + noOrder + ' of them have no '
-                        + 'ordering strand that could be worked out; the notes column says why for '
-                        + 'each.</div>') : ''));
+                        + 'ordering strand that could be worked out, so that column is empty for '
+                        + 'them.</div>') : ''));
             }
 
             _download(filename, content, mime) {

@@ -59,5 +59,49 @@ for (const m of ['claude-sonnet-5-5', 'claude-haiku-5-5']) {
     ok(usage.indexOf('"' + m + '"') > 0, m + ' is priced: ' + (usage.indexOf('"' + m + '"') > 0));
 }
 
+// ---- A PARAMETER THE MODEL NO LONGER TAKES ------------------------------------------------
+//
+// The retirement fix moved every caller onto claude-sonnet-5-5, which then answered 400:
+// "`temperature` is deprecated for this model". Every one of those callers is a script with
+// nothing to say about sampling parameters, so the parameter is dropped and the request is
+// asked again. The NAME comes from the error rather than a table here, because a table would
+// have to be edited for every future model, which is the failure being fixed.
+const probeSrc = [
+    "import sys; sys.path.insert(0,'py/ion-lib')",
+    "import claude_chat as c",
+    "class R:",
+    "    def __init__(s, code, text): s.status_code = code; s.text = text",
+    "    def json(s): return {'ok': True}",
+    "calls = []",
+    "class Q:",
+    "    Timeout = TimeoutError",
+    "    @staticmethod",
+    "    def post(url, headers=None, json=None, timeout=None):",
+    "        calls.append(dict(json))",
+    "        if 'temperature' in json:",
+    "            return R(400, 'temperature is deprecated for this model')",
+    "        return R(200, '{}')",
+    "c.requests = Q",
+    // max_retries = 0, which is what the callers here use: the drop must still get its
+    // attempt, or the fix only works for the scripts that happen to configure retries.
+    "t = c._Transport('k', 5, 0)",
+    "r = t.post({'model': 'claude-sonnet-5-5', 'temperature': 0.2, 'messages': []})",
+    "print(len(calls), 'temperature' in calls[-1], r.get('ok'))"
+].join('\n');
+const probeFile = require('os').tmpdir() + '/baja-param-drop-probe.py';
+fs.writeFileSync(probeFile, probeSrc);
+const probe = execFileSync('python3', [probeFile],
+    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim().split(/\s+/);
+try { fs.unlinkSync(probeFile); } catch (e) { }
+
+ok(probe[0] === '2', 'the request is asked again after the parameter is dropped: '
+    + probe[0] + ' attempts');
+ok(probe[1] === 'False', 'without the parameter the model refused');
+ok(probe[2] === 'True', 'and the call succeeds, with max_retries at 0 as the callers set it');
+
+ok(/for key in \("temperature", "top_p", "top_k", "stop_sequences"\)/.test(chat),
+    'the parameter is named by the error, not chosen from a table of models');
+ok(/param_budget/.test(chat), 'and the retry is budgeted, so it cannot loop');
+
 console.log(fails ? ('\n' + fails + ' FAILED') : '\nall good');
 process.exit(fails ? 1 : 0);

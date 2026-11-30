@@ -46,8 +46,9 @@ ok(/compounds-idt\.csv/.test(fn), 'the file is a CSV');
 ok(/r\.csv \|\| r\.text/.test(fn), 'written from the column-titled text, not the bare pairs');
 ok(/Paste-ready/.test(flat) && /textarea/.test(fn),
     'and the two paste-ready columns are in the window, for a vendor form');
-ok(/noted\.slice\(0, 8\)/.test(fn),
-    'a row the export had something to say about is said, not only written into the file');
+// Nothing is said about the rows that ARE in the file: an order file is read for its
+// sequences, and commentary beside them is noise in the one place noise is expensive.
+ok(!/x\.note/.test(fn), 'nothing is said about the rows that are in the file');
 
 ok(/showModal\(\{ wid: 'html'/.test(fn),
     'the report opens as a modal window');

@@ -123,38 +123,9 @@ function (compounds, opts) {
                 continue;
             }
 
-            const notes = [];
-            if (res.units.map((u) => u.base).join('') !== synth) {
-                notes.push('the bases are the synthesis sequence, not the ones its chemistry '
-                    + 'was recorded with');
-            }
-            if (sq && sq.synthesis_problem) notes.push(sq.synthesis_problem);
-            const claimed = bases(c.targetSequence || c.target_site || c.target_site_input_alphabet);
-            let onTrack = '';
-            try {
-                const a = +c.xi, b = +c.xf;
-                if (track && isFinite(a) && isFinite(b)) {
-                    const lo = Math.floor(Math.min(a, b)), hi = Math.ceil(Math.max(a, b));
-                    if (hi > lo) {
-                        if (typeof track.getSequenceRange === 'function') onTrack = bases(track.getSequenceRange(lo, hi));
-                        if (!onTrack && typeof track.sequence === 'string' && track.sequence.length >= hi) {
-                            onTrack = bases(track.sequence.slice(lo, hi));
-                        }
-                    }
-                }
-            } catch (e) { onTrack = ''; }
-            if (claimed && onTrack && claimed !== onTrack) {
-                const follows = (rc(onTrack) === synth) ? 'the TRACK'
-                    : ((rc(claimed) === synth) ? 'its STORED target' : 'neither of them');
-                notes.push('its stored target differs from the track underneath it, and the '
-                    + 'order is the antisense of ' + follows);
-            }
-            if (name_from !== 'name') {
-                notes.push(given
-                    ? ('named from its ' + name_from + ': the name it carried was a sequence')
-                    : ('named from its ' + name_from + ': it had no name'));
-            }
-
+            // No notes column. A file that goes to a vendor is read for its sequences,
+            // and commentary beside them is noise in the one place noise is expensive. Why a
+            // compound is NOT in the file is still given.
             rows.push({
                 name: name, notation: made.text, sequence: synth,
                 target: (sq && sq.target) || '',
@@ -163,18 +134,17 @@ function (compounds, opts) {
                 track: (track && track.name) || '',
                 start: isFinite(+c.xi) ? Math.round(Math.min(+c.xi, +c.xf)) : '',
                 end: isFinite(+c.xf) ? Math.round(Math.max(+c.xi, +c.xf)) : '',
-                type: ('' + (c.type == null ? '' : c.type)).trim(),
-                note: notes.join('; ')
+                type: ('' + (c.type == null ? '' : c.type)).trim()
             });
         }
 
         const COLUMNS = ['name', 'synoligo', 'synthesis_sequence', 'target_sequence', 'type',
-            'track', 'start', 'end', 'compound_id', 'chemistry_from', 'notes'];
+            'track', 'start', 'end', 'compound_id', 'chemistry_from', 'not_exported'];
         const cell = (v) => '"' + ('' + (v == null ? '' : v)).replace(/"/g, '""') + '"';
         const csvRows = rows.map((r) => [r.name, r.notation, r.sequence, r.target, r.type,
-            r.track, r.start, r.end, r.id, r.chemistry_from, r.note].map(cell).join(','));
+            r.track, r.start, r.end, r.id, r.chemistry_from, ''].map(cell).join(','));
         const csvSkipped = skipped.map((x) => [x.name, '', '', '', '', '', '', '', '', '',
-            'NOT EXPORTED: ' + x.why].map(cell).join(','));
+            x.why].map(cell).join(','));
 
         const note = 'SynOligo notation, one compound per line, name and notation separated '
             + 'by a tab. The sugar is written in front of the base, 5Me- in front of a '

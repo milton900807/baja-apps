@@ -2415,7 +2415,7 @@ if [[ $DO_API -eq 1 ]]; then
   install_group "export compounds as SynOligo notation" \
     "baja/chem/chain-residues.js:RESIDUES, ONE AT A TIME" \
     "baja/chem/export-synoligo.js:COMPOUNDS AS SYNOLIGO NOTATION" \
-    "baja/chem/export-idt.js:A 5-METHYL CYTOSINE THE CODE DOES NOT DISTINGUISH" \
+    "baja/chem/export-idt.js:ONE ROW. Everything needed to CHECK it" \
     "flexigraph/gene.js:the two formats that are ORDERS"
 
   # ---- the panels in the top left open their options ------------------------------
@@ -2454,7 +2454,8 @@ if [[ $DO_API -eq 1 ]]; then
   # track generateCompound writes the same string into both: an XLSX with the target
   # twice and the ordering strand nowhere. The name column held the target too.
   install_group "a download names the target and the ordering strand apart" \
-    "manchester/io/download-hub.js:THE SEQUENCES, THROUGH THE ONE ACCESSOR"
+    "manchester/io/download-hub.js:THE SEQUENCES, THROUGH THE ONE ACCESSOR" \
+    "baja/chem/respell-idt.js:AN IDT CODE, RESPELLED OVER A GIVEN SEQUENCE"
 
   # ---- a retired model id is one line to fix, not twenty-two -----------------------
   #
@@ -2462,6 +2463,29 @@ if [[ $DO_API -eq 1 ]]; then
   # Every python tool named its own default, so the editor prompt bar died at once.
   # resolve_model now moves a retired id to its successor in one table, which keeps a
   # saved project or a scheduled job that still names the old one working.
+  # ---- a parameter the model no longer takes --------------------------------------
+  #
+  # Moving every caller onto claude-sonnet-5-5 was answered with 400: "`temperature` is
+  # deprecated for this model". Every one of those callers is a script with nothing to
+  # say about sampling parameters, so the named parameter is dropped and the request is
+  # asked again -- the name comes from the error, not from a table that would have to be
+  # edited for the next model. The retry has its own budget, so it cannot loop and it
+  # happens even with max_retries at 0, which is what the callers here use.
+  install_group "a deprecated sampling parameter is dropped and retried" \
+    "py/ion-lib/claude_chat.py:A PARAMETER THIS MODEL NO LONGER TAKES"
+
+  # ---- the IDT order file was downloading the target ------------------------------
+  #
+  # The formatter writes whatever bases the chain holds, and the chain was built from
+  # o.sequence when that field held the TARGET: the order file spelled the site the
+  # compound binds, with every modification in the right place.
+  install_group "the IDT order file spells the ordering strand" \
+    "manchester/io/download-hub.js:THE LETTERS ARE THE ORDERING STRAND"
+
+  # ---- the modal's text was navy on navy ------------------------------------------
+  install_group "the export report is legible on the dark panel" \
+    "flexigraph/gene.js:LIGHT TEXT: THE MODAL IS NAVY"
+
   install_group "a retired model id is mapped in one place" \
     "py/ion-lib/claude_chat.py:MODELS THAT NO LONGER EXIST, AND WHAT REPLACES THEM" \
     "py/ion-lib/claude_usage.py:claude-sonnet-5-5" \

@@ -336,6 +336,36 @@ def _usage(data: Dict[str, Any]) -> _Usage:
                   cache_creation_input_tokens=cw, cache_read_input_tokens=cr)
 
 
+def _drop_deprecated(body: Dict[str, Any], text: str) -> bool:
+    """Remove the parameter a 400 names as deprecated or unsupported for this model.
+
+    Returns True when something was actually removed, so the caller can retry exactly once
+    per offending parameter and never loop. The name is taken from the error rather than
+    from a table here: a table would have to be edited for every future model, which is the
+    failure this is fixing in the first place.
+    """
+    t = ("" + (text or "")).lower()
+    if not ("deprecat" in t or "unsupported" in t or "not supported" in t):
+        return False
+    changed = False
+    for key in ("temperature", "top_p", "top_k", "stop_sequences"):
+        if key in t and key in body:
+            body.pop(key, None)
+            changed = True
+            if key not in _SAID_DROPPED:
+                _SAID_DROPPED.add(key)
+                try:
+                    sys.stderr.write("claude_chat: " + key + " is not accepted by "
+                                     + str(body.get("model") or "this model")
+                                     + "; retrying without it\n")
+                except Exception:
+                    pass
+    return changed
+
+
+_SAID_DROPPED: set = set()
+
+
 # ---------------------------------------------------------------- transport
 
 class _Transport:
@@ -355,7 +385,15 @@ class _Transport:
             "content-type": "application/json",
         }
         last: Optional[Exception] = None
-        for attempt in range(self.max_retries + 1):
+        # Dropping a parameter the model no longer takes buys its own attempt: it is not a
+        # retry of the same request, it is the first attempt at a request this model accepts,
+        # and it must happen even when max_retries is 0 (which it is for most callers here).
+        param_budget = 4
+        attempt = -1
+        while True:
+            attempt += 1
+            if attempt > self.max_retries and param_budget == 4:
+                break
             try:
                 r = requests.post(API_URL, headers=headers, json=body, timeout=self.timeout)
             except requests.Timeout as e:  # type: ignore[attr-defined]
@@ -372,10 +410,26 @@ class _Transport:
                     last = APIError("anthropic %s: %s" % (r.status_code, text), r.status_code, text)
                 elif r.status_code in (401, 403):
                     raise AuthenticationError("anthropic %s: %s" % (r.status_code, text), r.status_code, text)
+                elif r.status_code == 400 and param_budget > 0 and _drop_deprecated(body, text):
+                    # A PARAMETER THIS MODEL NO LONGER TAKES.
+                    # A newer model deprecates a sampling parameter the callers have been
+                    # passing for years -- claude-sonnet-5-5 answers 400 with "`temperature`
+                    # is deprecated for this model" -- and every one of those callers is a
+                    # script that has nothing to say about it. Dropping the named parameter
+                    # and asking again is the whole fix, and it is the fix for the NEXT such
+                    # parameter too, because the name comes from the error rather than a list
+                    # kept here. _drop_deprecated returns False when it changed nothing, so
+                    # this cannot loop.
+                    last = BadRequestError("anthropic %s: %s" % (r.status_code, text), r.status_code, text)
+                    param_budget -= 1
+                    attempt -= 1          # this one did not use up a retry
+                    continue
                 else:
                     raise BadRequestError("anthropic %s: %s" % (r.status_code, text), r.status_code, text)
             if attempt < self.max_retries:
-                time.sleep(min(8.0, 1.5 * (2 ** attempt)))
+                time.sleep(min(8.0, 1.5 * (2 ** max(0, attempt))))
+            else:
+                break
         assert last is not None
         raise last
 
