@@ -73,6 +73,12 @@ function (graph, hits, opts) {
                 o.chemistry = src.chemistry || '';
                 o.gapmer = src.gapmer || null;
                 o.backbone = src.backbone || '';
+                // THE NOTATION ITSELF, KEPT. chemistry and gapmer are summaries and cannot
+                // be turned back into per-unit chemistry, which is what an IDT order needs.
+                // The vendor's own string is complete and is one short field, where the
+                // parsed units would be eighteen objects per compound in every saved file.
+                // baja/chem/export-idt.js re-reads it through the same parser.
+                o.notation = src.raw || '';
                 o.pastedFrom = 'synthesis quote';
                 // A COMPOUND PLACED ON A LOOSENED MATCH SAYS SO, on the compound itself and
                 // not only in the report that put it there. Someone looking at this bar a

@@ -1,0 +1,127 @@
+// AN IDT EXPORT IS A PURCHASE ORDER, AND THAT CHANGES WHAT A FAILURE COSTS.
+//
+//     node tools/test/export-idt.js
+//
+// Every other export here is read and corrected if it is wrong. This one is pasted into a
+// vendor's order form. A code with the modifications left out is not a broken file: it is
+// a VALID order for an unmodified DNA oligo, and it will be synthesised, shipped and used
+// before anyone notices the gapmer they paid for was eighteen bases of DNA.
+//
+// So the rule this pins is a refusal: a compound whose chemistry cannot be written in full
+// is left OUT of the file and named, never written as a bare sequence.
+const fs = require('fs');
+
+let fails = 0;
+const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
+
+global.window = { env: { apiUrl: '' } };
+global.document = { createElement: () => ({ style: {}, setAttribute() { } }) };
+
+const core = fs.readFileSync('lib/core.js', 'utf8');
+const AF = Object.getPrototypeOf(async function () { }).constructor;
+const load = async (p, ...a) => {
+    const src = fs.readFileSync(p, 'utf8');
+    try {
+        const f = await new AF('exec', 'args', core + '\nreturn (' + src + ')')(load, {});
+        return (typeof f === 'function') ? f(...a) : f;
+    } catch (e) {
+        if (!/Unexpected token/.test('' + (e && e.message))) throw e;
+        return await new AF('exec', 'args', core + '\n' + src)(load, {});
+    }
+};
+global.lion_engine = { exec: (p, ...a) => load(p, ...a), createIonFunction: (f) => f, getIonFunction: (r) => r };
+
+// Entry 1 of the real quote: a 5-8-5 MOE gapmer with 5-methyl cytosines in the wings.
+const NOTATION = '(moeT)*(5Me-moeC)(moeT) (moeT)(moeA)A* G*G*A* A*G*A* T*(moeA)(moeT) '
+    + '(5MemoeC)*(moeA)*(moeT)';
+// The same shape without the methyls, which IS fully writable with what the editor knows.
+const PLAIN = '(moeT)*(moeC)(moeT) (moeT)(moeA)A* G*G*A* A*G*A* T*(moeA)(moeT) '
+    + '(moeC)*(moeA)*(moeT)';
+
+const run = (list) => load('baja/chem/export-idt.js', list, {});
+
+(async () => {
+    // ---- A COMPOUND WITH NO CHEMISTRY AT ALL IS THE DANGEROUS ONE ------------------------
+    // A bare sequence exports as a perfectly orderable unmodified DNA oligo: the wrong
+    // molecule, bought at the right price.
+    let r = await run([{ name: 'bare', sequence: 'ACGTACGTACGTACGTACGT' }]);
+    ok(r.ok, 'it runs');
+    ok(r.rows.length === 0, 'a compound with no chemistry writes no code: ' + r.rows.length);
+    ok(r.skipped.length === 1 && /would order as unmodified DNA/.test(r.skipped[0].why),
+        'and is named with that reason: ' + (r.skipped[0] || {}).why);
+    ok(r.text === '', 'the file is empty rather than holding an orderable wrong molecule');
+
+    // ---- CHEMISTRY THE EDITOR CANNOT WRITE IS REFUSED, NOT APPROXIMATED --------------------
+    // The 5-methyl cytosine has no code in the editor's own converter. A plausible-looking
+    // guess at a vendor code is the failure this file exists to avoid.
+    r = await run([{ name: 'gapmer-5me', notation: NOTATION }]);
+    ok(r.rows.length === 0, '5-methyl MOE C is not guessed at: ' + JSON.stringify(r.rows));
+    ok(r.skipped.length === 1 && /5-methyl/.test(r.skipped[0].why),
+        'and the monomer that stopped it is named: ' + (r.skipped[0] || {}).why);
+
+    // ---- WHAT IT CAN WRITE, IT WRITES ------------------------------------------------------
+    r = await run([{ name: 'gapmer', notation: PLAIN }]);
+    ok(r.rows.length === 1, 'a MOE/DNA gapmer is written: ' + JSON.stringify(r.skipped));
+    const idt = r.rows[0].idt;
+    // IDT writes a modification as /5X/ at the 5' end, /iX/ inside and /3X/ at the 3' end,
+    // plain DNA as a bare letter, and a star for the phosphorothioate.
+    ok(/^\/52MOErT\//.test(idt), 'the 5′ end carries the 5-prefix code: ' + idt.slice(0, 12));
+    ok(/\/32MOErT\/$/.test(idt), 'and the 3′ end the 3-prefix: ' + idt.slice(-12));
+    ok(idt.indexOf('/i2MOErT/') >= 0, 'the interior ones use /i.../');
+    ok(/[ACGT]\*[ACGT]/.test(idt), 'the DNA gap is bare letters with stars between them');
+    ok((idt.match(/\*/g) || []).length === 11,
+        'and the stars are the linkages the notation marks, not every position: '
+        + (idt.match(/\*/g) || []).length);
+    ok(r.rows[0].source === 'chemistry', 'read from the notation it was placed with');
+
+    // ---- A COMPOUND WITH A CHAIN GOES THROUGH THE EDITOR'S OWN CONVERTER ---------------------
+    // One opinion on what /i2MOErA/ means, not two.
+    // The converter reads the base in brackets with the sugar AFTER it.
+    r = await run([{ name: 'from-chain', structure: '[A]moe.sp.[C]d.sp.[G]moe' }]);
+    ok(r.rows.length === 1 && r.rows[0].source === 'chain',
+        'a compound carrying a chain is converted by the existing converter: '
+        + JSON.stringify(r.rows[0] || r.skipped[0]));
+    ok(/2MOEr/.test(r.rows[0].idt), 'and comes back as IDT codes: ' + r.rows[0].idt);
+
+    // ---- A CONVERSION THAT DROPPED THE CHEMISTRY IS CAUGHT -----------------------------------
+    //
+    // The converter reads ONE spelling of a chain. A chain written another way falls through
+    // its unknown-sugar branch, which emits the BARE BASE -- so a MOE gapmer comes back as
+    // letters of DNA: not an error, not an empty string, a perfectly orderable wrong
+    // molecule. This is the failure that costs a synthesis run, and it is not hypothetical:
+    // the first version of this test wrote the chain the other way round and got "ACG" back.
+    r = await run([{ name: 'other-spelling', structure: 'moe[A]sp.d[C]sp.moe[G]' }]);
+    ok(r.rows.length === 0,
+        'a chain naming MOE that converts to plain letters is NOT written: '
+        + JSON.stringify(r.rows));
+    ok(r.skipped.length === 1 && /came back as plain DNA/.test(r.skipped[0].why),
+        'and is named as exactly that: ' + (r.skipped[0] || {}).why);
+
+    // A chain that genuinely has no modifications is not caught by that guard: unmodified
+    // DNA is a real thing to order, and refusing it would be the opposite mistake.
+    r = await run([{ name: 'real-dna', structure: '[A]d.sp.[C]d.sp.[G]d' }]);
+    ok(r.rows.length === 1 && r.rows[0].idt.indexOf('/') < 0,
+        'a genuinely unmodified chain still exports: ' + JSON.stringify(r.rows[0] || r.skipped[0]));
+
+    // ---- THE FILE AND THE REPORT AGREE ------------------------------------------------------
+    r = await run([
+        { name: 'ok1', notation: PLAIN },
+        { name: 'bad1', notation: NOTATION },
+        { name: 'bare1', sequence: 'ACGT' }
+    ]);
+    ok(r.rows.length === 1 && r.skipped.length === 2,
+        'one written, two left out: ' + r.rows.length + '/' + r.skipped.length);
+    ok(r.text.split('\n').length === 1, 'the file holds only the written one');
+    ok(r.text.indexOf('\t') > 0, 'as name TAB code, which pastes into an order form');
+    ok(/NOT in the file/.test(r.note), 'and the note says some were left out: '
+        + r.note.slice(r.note.indexOf('compound')));
+    ok(/would be synthesised and shipped/.test(r.note),
+        'saying why that matters rather than just that it happened');
+
+    // ---- NOTHING TO EXPORT -------------------------------------------------------------------
+    r = await run([]);
+    ok(!r.ok && /no compounds/i.test(r.reason), 'an empty selection says so: ' + r.reason);
+
+    console.log(fails ? ('\n' + fails + ' FAILED') : '\nall good');
+    process.exit(fails ? 1 : 0);
+})();

@@ -2320,7 +2320,7 @@ if [[ $DO_API -eq 1 ]]; then
   install_group "read a pasted synthesis quote and map its oligos to the tracks" \
     "baja/chem/oligo-notation.js:THE BASES ARE NEVER READ BY A MODEL" \
     "baja/chem/map-oligos-to-tracks.js:ONE IMPLEMENTATION OF THE SEARCH, with the index handed in" \
-    "baja/chem/place-oligo-compounds.js:PUTTING MAPPED OLIGOS ON THE TRACKS THEY MAPPED TO" \
+    "baja/chem/place-oligo-compounds.js:THE NOTATION ITSELF, KEPT" \
     "baja/data/paste-oligos.js:THE RESULT IS A PAGE, NOT A PANEL" \
     "baja/data/paste-oligos-view.js:THE PAGE IS PUT DOWN, NOT THROWN AWAY, WHEN YOU GO TO SOMETHING" \
     "baja/chem/select-one-compound.js:SELECT THIS COMPOUND AND NOTHING ELSE" \
@@ -2360,6 +2360,16 @@ if [[ $DO_API -eq 1 ]]; then
   # on a track where the hit happens to be in view already.
   install_group "zoom to a mapped sequence, or pick from the places it mapped" \
     "baja/manchester/menu/paste-sequence-map.js:THE COMPOUND THAT WAS JUST MAPPED, AND NOTHING ELSE"
+
+  # ---- compounds as IDT order codes ------------------------------------------------
+  #
+  # All-or-none. The menu entry in gene.js is the only way in and export-idt.js is what
+  # it runs, so the menu alone is a press that ends in a missing file. This export turns
+  # into a purchase order, which is why its refusals matter more than its output: a code
+  # missing a modification is a valid order for an unmodified oligo.
+  install_group "export compounds as IDT order codes" \
+    "baja/chem/export-idt.js:THIS EXPORT BECOMES A PURCHASE ORDER" \
+    "flexigraph/gene.js:IDT ORDER CODES. Unlike every other export here"
 fi
 
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------

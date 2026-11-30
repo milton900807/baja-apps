@@ -12727,6 +12727,40 @@ pattern, GGGG | Required`
                         } catch (e) { this.setMessage(' XLSX export failed: ' + e + ' '); }
                     };
 
+                    // IDT ORDER CODES. Unlike every other export here, this one becomes a
+                    // PURCHASE ORDER: a code with the modifications left out is a valid order
+                    // for an unmodified DNA oligo, and it would be synthesised, shipped and
+                    // used before anyone noticed the gapmer they paid for was 18 bases of DNA.
+                    // So baja/chem/export-idt.js leaves out any compound whose chemistry it
+                    // cannot fully write, and this says which ones and why rather than
+                    // reporting a file that quietly holds fewer compounds than were selected.
+                    const downloadIdt = async () => {
+                        try {
+                            const refs = items.map((e) => (e.entry && e.entry.ref)).filter(Boolean);
+                            if (!refs.length) { this.setMessage(' No compounds to export. '); return; }
+                            const r = await exec('baja/chem/export-idt.js', refs, {});
+                            if (!r || !r.ok) { this.setMessage(' ' + ((r && r.reason) || 'IDT export failed.') + ' '); return; }
+                            if (r.rows.length) {
+                                const blob = new Blob([r.text + '\n'], { type: 'text/plain' });
+                                const a = document.createElement('a');
+                                a.href = URL.createObjectURL(blob);
+                                a.download = 'compounds-idt.txt';
+                                document.body.appendChild(a); a.click();
+                                setTimeout(() => { try { URL.revokeObjectURL(a.href); a.remove(); } catch (e) { } }, 0);
+                            }
+                            const miss = (r.skipped || []).length;
+                            this.setMessage(' ' + r.rows.length + ' compound'
+                                + (r.rows.length === 1 ? '' : 's') + ' written as IDT codes'
+                                + (miss ? ('. ' + miss + ' left out and NOT ordered: '
+                                    + r.skipped.slice(0, 4).map((x) => x.name + ' (' + x.why + ')').join('; ')
+                                    + (miss > 4 ? ('; +' + (miss - 4) + ' more') : '')
+                                    + '. A code missing a modification orders as unmodified DNA, '
+                                    + 'so these are left for you rather than guessed at')
+                                    : '. Every selected compound is in the file')
+                                + '. ');
+                        } catch (e) { this.setMessage(' IDT export failed: ' + e + ' '); }
+                    };
+
                     // Filter the selection by SEQUENCE. Two actions a designer reaches for after a
                     // lasso: drop the compounds that repeat a sequence already in the set, and drop
                     // the ones whose sequence is low-value -- a homopolymer run, a short tandem
@@ -12989,6 +13023,7 @@ pattern, GGGG | Required`
                         { label: 'Copy target sequences', click: () => { close(); copySeqs('target'); }, move: () => { } },
                         { label: 'Copy synthesis sequences', click: () => { close(); copySeqs('synthesis'); }, move: () => { } },
                         { label: 'Download XLSX', click: () => { close(); downloadXlsx(); }, move: () => { } },
+                        { label: 'Download IDT codes', click: () => { close(); downloadIdt(); }, move: () => { } },
                         { label: 'Filter \u25b8', click: () => { openFilter(); }, move: () => { } },
                         {
                             label: 'Delete (' + items.length + ')', click: async () => {
