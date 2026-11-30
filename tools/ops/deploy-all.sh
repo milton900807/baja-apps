@@ -2342,7 +2342,7 @@ if [[ $DO_API -eq 1 ]]; then
   # that is taken from what is underneath with nothing to show for it.
   install_group "the track name tab owns its press and lights under the pointer" \
     "baja/bio/track.js:UNDER THE POINTER, THE TAB SAYS SO" \
-    "baja/manchester/menu/layer-row-press.js:A TRACK'S NAME TAB IS A BUTTON TOO"
+    "baja/manchester/menu/layer-row-press.js:THE PANELS IN THE TOP-LEFT OWN THEIR PIXELS TOO"
 
   # ---- compound location arrows stand down once the compound is visible ------------
   #
@@ -2373,12 +2373,26 @@ if [[ $DO_API -eq 1 ]]; then
   # one of the readers that was going round it. Ship one without the other and two
   # places on the same canvas give different answers for the same compound.
   install_group "a single-stranded compound orders as the antisense of its target" \
-    "baja/bio/compound-sequences.js:A SINGLE-STRANDED COMPOUND IS THE ANTISENSE OF WHAT IT BINDS" \
-    "baja/manchester/select-compounds.js:THROUGH THE ONE ACCESSOR, not off the field"
+    "baja/bio/compound-sequences.js:TWO SEQUENCES IN ONE FIELD ARE NOT ONE SEQUENCE" \
+    "baja/manchester/select-compounds.js:THROUGH THE ONE ACCESSOR, not off the field" \
+    "baja/manchester/menu/track-design-menu.js:sequence IS THE TARGET, synthesisSequence is what you order" \
+    "baja/chem/place-oligo-compounds.js:sequence IS THE TARGET and synthesisSequence is what would be ordered"
 
-  install_group "export compounds as IDT order codes" \
-    "baja/chem/export-idt.js:THIS EXPORT BECOMES A PURCHASE ORDER" \
-    "flexigraph/gene.js:IDT ORDER CODES. Unlike every other export here"
+  # ---- an IDT order is spelled with the strand you would order --------------------
+  #
+  # The chains in saved files were built from o.sequence back when half the writers put
+  # the TARGET there, so a code spelled out of such a chain orders the site the compound
+  # binds: a molecule that does nothing, on an order form that looks exactly right. The
+  # chemistry now says what each position IS and the synthesis sequence says which base
+  # sits in it, and a compound with no ordering strand is not exported at all.
+  #
+  # gene.js and the compound panel are here because both filled a "synthesis sequence"
+  # column from o.sequence when the field was empty, which is the target.
+  install_group "an IDT order is spelled with the synthesis sequence" \
+    "baja/chem/export-idt.js:THE LETTERS COME FROM THE SYNTHESIS SEQUENCE" \
+    "flexigraph/gene.js:NO FALLBACK TO r.sequence" \
+    "baja/manchester/menu/mouse-over-highlight.js:THE ORDERING STRAND, NOT THE FIELD" \
+    "baja/bio/compound-sequences.js:TWO SEQUENCES IN ONE FIELD ARE NOT ONE SEQUENCE"
 fi
 
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------

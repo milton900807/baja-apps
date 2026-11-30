@@ -12653,8 +12653,11 @@ pattern, GGGG | Required`
                     const synthSeqOf = (e) => {
                         const q = seqsOf(e);
                         if (q && q.synthesis) return q.synthesis;
+                        // NO FALLBACK TO r.sequence. That field holds the TARGET, so using it
+                        // here put the site the compound binds in a column headed "synthesis
+                        // sequence" and in every copy and export that reads this.
                         const r = e.entry && e.entry.ref;
-                        return '' + ((r && (r.synthesisSequence || r.sequence)) || '');
+                        return '' + ((r && r.synthesisSequence) || '');
                     };
                     const nameOf = (e, i) => ('' + (e.label || ('compound ' + (i + 1)))).trim();
 
@@ -12735,11 +12738,53 @@ pattern, GGGG | Required`
                     // cannot fully write, and this says which ones and why rather than
                     // reporting a file that quietly holds fewer compounds than were selected.
                     const downloadIdt = async () => {
+                        // EVERY BRANCH OF THIS SHOWS SOMETHING. It reported through
+                        // setMessage, a line in the corner that fades, and when every
+                        // compound is refused there is no file either -- so the whole action
+                        // was indistinguishable from a dead menu item. That is exactly how it
+                        // was reported: "download IDT codes does nothing".
+                        //
+                        // A refusal here is not a failure, it is the answer: these compounds
+                        // cannot be written as an order without claiming chemistry they do
+                        // not have. It has to be as visible as a download.
+                        const esc = (t) => ('' + t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+                        const panel = (title, html, extra) => {
+                            try {
+                                this.showSideMenu([
+                                    { type: 'html', label: ('' + html).replace(/<[^>]+>/g, ' '), html: html },
+                                    { type: 'separator' },
+                                    ...(extra || []),
+                                    { label: 'Close', click: () => { try { this.showSideMenu(null); } catch (e) { } }, move: () => { } }
+                                ], null, title);
+                            } catch (e) {
+                                try { this.setMessage(' ' + ('' + html).replace(/<[^>]+>/g, ' ') + ' '); } catch (e2) { }
+                            }
+                        };
                         try {
-                            const refs = items.map((e) => (e.entry && e.entry.ref)).filter(Boolean);
-                            if (!refs.length) { this.setMessage(' No compounds to export. '); return; }
-                            const r = await exec('baja/chem/export-idt.js', refs, {});
-                            if (!r || !r.ok) { this.setMessage(' ' + ((r && r.reason) || 'IDT export failed.') + ' '); return; }
+                            // The TRACK travels with each compound: a hand-placed one has no
+                            // stored target and its ordering strand can only be worked out
+                            // from the stretch of transcript underneath it.
+                            const refs = items.map((e) => {
+                                const pe = e.entry, ref = pe && pe.ref;
+                                return ref ? { oligo: ref, track: (pe && pe.track) || null } : null;
+                            }).filter(Boolean);
+                            if (!refs.length) { panel('IDT codes', 'No compounds to export.'); return; }
+                            let r = null;
+                            try { r = await exec('baja/chem/export-idt.js', refs, {}); }
+                            catch (e) {
+                                // A missing or broken module is its own answer, and saying so
+                                // beats a silent nothing: this is the branch a half-finished
+                                // deploy lands in.
+                                panel('IDT codes', 'The IDT exporter could not be loaded: '
+                                    + esc(e && e.message ? e.message : e)
+                                    + '<div style="font-size:11px;color:#9fc4d4;margin-top:6px">'
+                                    + 'Nothing was written.</div>');
+                                return;
+                            }
+                            if (!r || !r.ok) {
+                                panel('IDT codes', esc((r && r.reason) || 'The IDT export could not run.'));
+                                return;
+                            }
                             if (r.rows.length) {
                                 const blob = new Blob([r.text + '\n'], { type: 'text/plain' });
                                 const a = document.createElement('a');
@@ -12749,16 +12794,28 @@ pattern, GGGG | Required`
                                 setTimeout(() => { try { URL.revokeObjectURL(a.href); a.remove(); } catch (e) { } }, 0);
                             }
                             const miss = (r.skipped || []).length;
-                            this.setMessage(' ' + r.rows.length + ' compound'
-                                + (r.rows.length === 1 ? '' : 's') + ' written as IDT codes'
-                                + (miss ? ('. ' + miss + ' left out and NOT ordered: '
-                                    + r.skipped.slice(0, 4).map((x) => x.name + ' (' + x.why + ')').join('; ')
-                                    + (miss > 4 ? ('; +' + (miss - 4) + ' more') : '')
-                                    + '. A code missing a modification orders as unmodified DNA, '
-                                    + 'so these are left for you rather than guessed at')
-                                    : '. Every selected compound is in the file')
-                                + '. ');
-                        } catch (e) { this.setMessage(' IDT export failed: ' + e + ' '); }
+                            const head = r.rows.length
+                                ? ('<b>' + r.rows.length + ' compound' + (r.rows.length === 1 ? '' : 's')
+                                    + ' written to compounds-idt.txt.</b>')
+                                : ('<b>No file was written: none of the ' + refs.length + ' compound'
+                                    + (refs.length === 1 ? ' could' : 's could') + ' be expressed as '
+                                    + 'an IDT order.</b>');
+                            const why = miss
+                                ? ('<div style="margin-top:8px">' + miss + ' left out, with the reason '
+                                    + 'for each:</div><ul style="margin:6px 0 0 16px;padding:0">'
+                                    + r.skipped.slice(0, 12).map((x) => '<li style="margin:3px 0">'
+                                        + esc(x.name) + ' \u2014 ' + esc(x.why) + '</li>').join('')
+                                    + (miss > 12 ? ('<li style="margin:3px 0">+' + (miss - 12) + ' more</li>') : '')
+                                    + '</ul>')
+                                : '<div style="margin-top:8px">Every selected compound is in the file.</div>';
+                            const note = '<div style="font-size:11px;color:#9fc4d4;margin-top:8px">'
+                                + 'A code that leaves a modification out is a VALID order for an '
+                                + 'unmodified oligo, so a compound whose chemistry cannot be written '
+                                + 'in full is left out rather than guessed at.</div>';
+                            panel('IDT codes', head + why + note);
+                        } catch (e) {
+                            panel('IDT codes', 'The IDT export failed: ' + esc(e && e.message ? e.message : e));
+                        }
                     };
 
                     // Filter the selection by SEQUENCE. Two actions a designer reaches for after a

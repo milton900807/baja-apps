@@ -37,7 +37,7 @@ const $ = (id) => document.getElementById(id);
 const src = fs.readFileSync('baja/manchester/menu/layer-row-press.js', 'utf8');
 const defs = src.slice(src.indexOf("const OWNS_PRESS = "),
     src.indexOf('const describe = (el) =>'));
-const api = new Function(defs + '\nreturn { OWNS_PRESS, CONTROL, isOtherCanvas, onPaintedControl, onNameTab, setNameHot };')();
+const api = new Function(defs + '\nreturn { OWNS_PRESS, CONTROL, isOtherCanvas, onPaintedControl, onNameTab, setNameHot, onPaintedPanel };')();
 
 // The decision the press handler makes, in the order it makes it.
 const el = $('main'), box = el.parentElement;
@@ -94,6 +94,36 @@ const belongsToCanvas = (top) => {
     ok(api.onPaintedControl(geneLike, NaN, 18) === false, 'a press with no coordinates is not on anything');
     ok(api.onPaintedControl({ hitControlButton: () => { throw new Error('nope'); } }, 1, 1) === false,
        'and a graph that throws is not a press on a button');
+
+    // ---- AND THE CARDS IN THE TOP-LEFT ------------------------------------------------------
+    //
+    // The selection card and the stats card are painted on the main canvas, so nothing
+    // stacked above could shield them, and gene.js's own handler does act on them. But this
+    // handler runs first, at the window, and was reaching straight past them to what is drawn
+    // underneath -- and the cards sit over the top-left, which is exactly where the layer
+    // rows, the sashimi arcs and the domain blocks are. A press meant for "Compounds (1)"
+    // opened an arc's menu behind it.
+    const panelGene = {
+        hitSelectionPanel: (x, y) => (x >= 8 && x <= 180 && y >= 60 && y <= 140),
+        hitInfoPanel: (x, y) => (x >= 8 && x <= 180 && y >= 8 && y <= 55)
+    };
+    ok(api.onPaintedPanel(panelGene, 100, 100) === true, 'a press on the selection card is the card\'s');
+    ok(api.onPaintedPanel(panelGene, 100, 30) === true, 'and one on the stats card is the stats card\'s');
+    ok(api.onPaintedPanel(panelGene, 100, 400) === false, 'a press well below them is not');
+    ok(api.onPaintedPanel(panelGene, 600, 100) === false, 'nor one across the canvas from them');
+    ok(api.onPaintedPanel({ graph: panelGene }, 100, 100) === true, 'found when the graph is one level in');
+    ok(api.onPaintedPanel({}, 100, 100) === false, 'a graph with no cards simply has none');
+    ok(api.onPaintedPanel(panelGene, NaN, 100) === false, 'a press with no coordinates is not on anything');
+    ok(api.onPaintedPanel({ hitSelectionPanel: () => { throw new Error('nope'); } }, 1, 1) === false,
+        'and a graph that throws is not a press on a card');
+
+    // NOTHING IS CONSUMED: the press carries on to gene.js, whose own branches own the card.
+    // This handler only stops answering first.
+    const iPanel = src.indexOf("rec.control = 'panel'");
+    const iArc2 = src.indexOf('A SASHIMI ARC, ASKED BEFORE ANYTHING ABOUT MENUS');
+    ok(iPanel > 0 && iPanel < iArc2, 'the cards are asked before the arcs underneath them');
+    ok(src.slice(iPanel, iPanel + 200).indexOf('stopImmediatePropagation') < 0,
+        'and nothing is consumed, so gene.js still gets the press');
 
     // ---- A TRACK'S NAME TAB IS A BUTTON TOO -------------------------------------------------
     //

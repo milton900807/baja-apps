@@ -364,6 +364,32 @@ function (graph, genegraph_panel_layout) {
             return false;
         };
 
+        // THE PANELS IN THE TOP-LEFT OWN THEIR PIXELS TOO.
+        //
+        // The selection card and the stats card are PAINTED on the main canvas, which is why
+        // nothing stacked above could ever shield them, and gene.js's own mousedown handler
+        // does act on them. But this handler runs first -- at the window, in the capture
+        // phase -- and it was reaching straight past them to whatever is drawn underneath:
+        // the cards sit over the top-left of the canvas, which is exactly where the layer
+        // rows, the sashimi arcs and the domain blocks are. A press meant for "Compounds (1)"
+        // opened an arc's menu behind it.
+        //
+        // Asked here and then left alone: this handler stops, and the press carries on to
+        // gene.js, whose hitSelectionPanel/hitInfoPanel branches own it. Nothing is consumed,
+        // so the card still works exactly as it did -- the only change is that what is
+        // beneath it no longer answers first. Same shape as the toolbar test above.
+        const onPaintedPanel = (g, x, y) => {
+            if (!isFinite(x) || !isFinite(y)) return false;
+            for (const o of [g, (g && g.graph), (g && g.graph && g.graph.graph), (g && g.__gene)]) {
+                try {
+                    if (!o) continue;
+                    if (typeof o.hitSelectionPanel === 'function' && o.hitSelectionPanel(x, y)) return true;
+                    if (typeof o.hitInfoPanel === 'function' && o.hitInfoPanel(x, y)) return true;
+                } catch (e) { }
+            }
+            return false;
+        };
+
         // A TRACK'S NAME TAB IS A BUTTON TOO, and it owns its own pixels. Pressing it opens
         // the track's menu (mouse-over-highlight.js remembers the press and builds the menu
         // on the release), but nothing stopped whatever is drawn underneath from taking the
@@ -446,6 +472,11 @@ function (graph, genegraph_panel_layout) {
                 // hit-tested in.
                 if (onPaintedControl(g, p.x, p.y)) {
                     rec.control = 'toolbar';
+                    return;
+                }
+                // The selection and stats cards, for the same reason and in the same place.
+                if (onPaintedPanel(g, p.x, p.y)) {
+                    rec.control = 'panel';
                     return;
                 }
                 // THE NAME TAB, FOR THE SAME REASON AND IN THE SAME PLACE. The press is left
@@ -707,6 +738,22 @@ function (graph, genegraph_panel_layout) {
                 // handler's promise that a press will land; an arc glowing beneath the tab
                 // is a promise it cannot keep, because the press above belongs to the tab.
                 // Same reason, same shape, as the toolbar test that follows.
+                // AND NOTHING UNDER A PANEL LIGHTS UP EITHER. The glow is this handler's
+                // promise that a press will land; an arc glowing under the selection card is
+                // a promise it cannot keep, because the press belongs to the card.
+                if (onPaintedPanel(g, p.x, p.y)) {
+                    for (const o of [g, g && g.graph]) {
+                        try {
+                            if (!o) continue;
+                            if (o.__arcHover_transient_ || o.__cddHover_transient_) {
+                                o.__arcHover_transient_ = null;
+                                o.__cddHover_transient_ = null;
+                                if (g.wake) g.wake();
+                            }
+                        } catch (e) { }
+                    }
+                    return;
+                }
                 const __hotTab = onNameTab(g, p.x, p.y);
                 setNameHot(g, __hotTab);
                 if (__hotTab) {

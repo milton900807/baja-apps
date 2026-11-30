@@ -97,6 +97,49 @@ const ANTI = rc(TARGET);                     // what you would order against it
     ok(s.synthesis === ANTI && s.synthesis_from === 'stored',
         'and a target that is not bases is not reverse-complemented into one');
 
+    // ---- TWO SEQUENCES IN ONE FIELD ARE NOT ONE LONG OLIGO -----------------------------------------
+    //
+    // A target and its antisense pasted into the one cell, tab between them. Collapsing the
+    // whitespace first made that a clean-looking 36-mer that passed every base check and was
+    // offered as the strand to order, which is how it reached an order form.
+    s = S.of({ type: 'aso', synthesisSequence: TARGET + '\t' + ANTI });
+    ok(s.synthesis === '' && s.synthesis_from === 'none',
+        'no order is claimed from it: ' + JSON.stringify(s.synthesis));
+    ok(/not one sequence of bases/.test(s.synthesis_problem),
+        'and the reason says what is wrong with the data: ' + s.synthesis_problem);
+    ok(s.synthesis_stored.indexOf(TARGET) === 0,
+        'the field itself is still reported, so the compound can be found and fixed');
+    // With a target to derive from, the order is worked out regardless. It is not called a
+    // DISAGREEMENT, though: that word is for a stored strand that says something different,
+    // and this field does not say a strand at all. It is reported as a problem instead, so
+    // the two cases stay distinguishable to anything that reads them.
+    s = S.of({ type: 'aso', targetSequence: TARGET, synthesisSequence: TARGET + ' ' + ANTI });
+    ok(s.synthesis === ANTI, 'a derivable target still gives the order: ' + s.synthesis);
+    ok(s.synthesis_disagrees === false, 'not reported as a strand that disagrees');
+    ok(/not one sequence of bases/.test(s.synthesis_problem),
+        'but the broken field is still reported: ' + s.synthesis_problem);
+
+    // ---- o.sequence IS THE TARGET AND IS NEVER THE ORDER -------------------------------------------
+    //
+    // Nearly every writer in the editor puts the target in o.sequence. Falling back to it for
+    // a single strand handed back the site the compound binds AS THE STRAND TO ORDER: the one
+    // molecule that must never be synthesised, and indistinguishable on screen from the right
+    // one.
+    s = S.of({ type: 'aso', sequence: TARGET });
+    ok(s.synthesis === '' && s.synthesis_from === 'none',
+        'a compound with only o.sequence has no order: ' + JSON.stringify(s.synthesis));
+    ok(s.synthesis !== TARGET, 'and certainly not the target itself');
+    ok(/no target/.test(s.synthesis_problem), 'with the reason said plainly: ' + s.synthesis_problem);
+    // The target is still reported as the target, which is what that field does hold.
+    s = S.of({ type: 'aso', sequence: TARGET, targetSequence: TARGET });
+    ok(s.synthesis === ANTI, 'named as the target, it becomes an order: ' + s.synthesis);
+
+    // A FASTA record under the compound's bare name is the order, so there isn't one when
+    // there is no order. It used to be filled from o.sequence, which is the target.
+    const recs = S.records({ type: 'aso', name: 'x', sequence: TARGET }, null);
+    ok(!recs.some((r) => r.name === 'x'),
+        'no unsuffixed FASTA record either: ' + JSON.stringify(recs.map((r) => r.name)));
+
     // ---- AN EMPTY COMPOUND ------------------------------------------------------------------------
     s = S.of(null);
     ok(s.synthesis === '' && s.synthesis_disagrees === false, 'no compound, no claims');

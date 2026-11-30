@@ -1267,7 +1267,15 @@ function (graph, selectedTrack, genegraph_panel_layout, presetModality, presetWi
 
                                 // Core identity
                                 oligo.name = name;
-                                oligo.sequence = antisense;
+                                // sequence IS THE TARGET, synthesisSequence is what you order.
+                                // This wrote the antisense into both, which is why
+                                // select-compounds.js's "Copy target sequences" -- which reads
+                                // o.sequence -- handed back the ordering strand for every
+                                // compound a designer had made. Nearly every other writer in
+                                // the application already puts the track range here (see
+                                // modify-properties-panel.js, the paste panels, the ELN); these
+                                // two were the odd ones out.
+                                oligo.sequence = target;
                                 oligo.synthesisSequence = antisense;
                                 oligo.targetSequence = target;
                                 oligo.targetSite = target;
@@ -1928,7 +1936,15 @@ function (graph, selectedTrack, genegraph_panel_layout, presetModality, presetWi
 
                                 // Core identity
                                 oligo.name = name;
-                                oligo.sequence = antisense;
+                                // sequence IS THE TARGET, synthesisSequence is what you order.
+                                // This wrote the antisense into both, which is why
+                                // select-compounds.js's "Copy target sequences" -- which reads
+                                // o.sequence -- handed back the ordering strand for every
+                                // compound a designer had made. Nearly every other writer in
+                                // the application already puts the track range here (see
+                                // modify-properties-panel.js, the paste panels, the ELN); these
+                                // two were the odd ones out.
+                                oligo.sequence = target;
                                 oligo.synthesisSequence = antisense;
                                 oligo.targetSequence = target;
                                 oligo.targetSite = target;

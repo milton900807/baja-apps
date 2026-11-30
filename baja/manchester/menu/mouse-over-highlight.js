@@ -1097,6 +1097,23 @@ function (graph, genegraph_panel_layout) {
                                 click: async () => {
                                     const submenu = [];
 
+                                    // THE ORDERING STRAND, NOT THE FIELD. synthesisSequence is
+                                    // written by a dozen paths that have not agreed on what
+                                    // goes in it: some the antisense, some the target, and at
+                                    // least one a target and its antisense pasted into the one
+                                    // cell. baja/bio/compound-sequences.js is the single place
+                                    // that works out which strand would actually be ordered,
+                                    // so a column headed "Synthesis sequence" is filled from
+                                    // there and is empty when there is no answer.
+                                    let __S = null;
+                                    try { __S = await exec('baja/bio/compound-sequences.js'); }
+                                    catch (e) { __S = null; }
+                                    const synthOf = (o) => {
+                                        if (!__S) return '';
+                                        try { return __S.of(o, selectedTrack).synthesis || ''; }
+                                        catch (e) { return ''; }
+                                    };
+
                                     const hasAny = (accessor) =>
                                         ols.some(o => isNonEmpty(toStr(accessor(o)).trim()));
 
@@ -1165,7 +1182,7 @@ function (graph, genegraph_panel_layout) {
                                     };
 
                                     maybeAdd('Sequence', (o) => o.sequence);
-                                    maybeAdd('Synthesis sequence', (o) => o.synthesisSequence);
+                                    maybeAdd('Synthesis sequence', (o) => synthOf(o));
                                     maybeAdd('Sense', (o) => o.sense);
                                     maybeAdd('Antisense', (o) => o.antisense);
                                     maybeAdd('Sense duplex', (o) => o.senseDuplex);

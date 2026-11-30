@@ -60,14 +60,21 @@ function (graph, hits, opts) {
                 // notation is not HELM.
                 const o = new Oligo('aso', seq, '', lo, hi, 0);
                 o.name = seq;
-                o.sequence = seq;
+                // sequence IS THE TARGET and synthesisSequence is what would be ordered.
+                // This put the oligo in both, which made "copy target sequences" hand back
+                // the oligo, and left the compound disagreeing with the convention nearly
+                // every other writer in the application follows.
                 o.synthesisSequence = seq;
                 try {
                     const tseq = ('' + (t.sequence || '')).toUpperCase();
                     const txi = +t.xi || 0;
                     o.targetSequence = tseq.slice(lo - txi, hi - txi + 1);
                     o.targetSite = o.targetSequence;
+                    o.sequence = o.targetSequence;
                 } catch (e) { }
+                // Without a readable target there is nothing to put in sequence, and the
+                // oligo is not the target: left empty rather than filled with the wrong one.
+                if (!o.sequence) o.sequence = '';
                 try { o.setStrand(-1); } catch (e) { }
                 const src = h.oligo || {};
                 o.chemistry = src.chemistry || '';

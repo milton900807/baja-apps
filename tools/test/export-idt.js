@@ -9,6 +9,12 @@
 //
 // So the rule this pins is a refusal: a compound whose chemistry cannot be written in full
 // is left OUT of the file and named, never written as a bare sequence.
+//
+// AND THE LETTERS ARE THE ORDERING STRAND'S. The chains in saved files were built from
+// o.sequence while half the writers in the editor put the TARGET there, so a code spelled
+// out of such a chain orders the site the compound binds -- a molecule that does nothing,
+// on an order form that looks exactly right. The chemistry decides what each position is;
+// the synthesis sequence decides which base sits in it.
 const fs = require('fs');
 
 let fails = 0;
@@ -40,11 +46,17 @@ const PLAIN = '(moeT)*(moeC)(moeT) (moeT)(moeA)A* G*G*A* A*G*A* T*(moeA)(moeT) '
 
 const run = (list) => load('baja/chem/export-idt.js', list, {});
 
+// The bases PLAIN spells, and the stretch of transcript they are the antisense of. A
+// compound needs one or the other for there to be an order at all.
+const ORDER = 'TCTTAAGGAAGATATCAT';
+const TARGET = 'ATGATATCTTCCTTAAGA';
+const withOrder = (o) => Object.assign({ synthesisSequence: ORDER }, o);
+
 (async () => {
     // ---- A COMPOUND WITH NO CHEMISTRY AT ALL IS THE DANGEROUS ONE ------------------------
     // A bare sequence exports as a perfectly orderable unmodified DNA oligo: the wrong
     // molecule, bought at the right price.
-    let r = await run([{ name: 'bare', sequence: 'ACGTACGTACGTACGTACGT' }]);
+    let r = await run([{ name: 'bare', synthesisSequence: 'ACGTACGTACGTACGTACGT' }]);
     ok(r.ok, 'it runs');
     ok(r.rows.length === 0, 'a compound with no chemistry writes no code: ' + r.rows.length);
     ok(r.skipped.length === 1 && /would order as unmodified DNA/.test(r.skipped[0].why),
@@ -54,13 +66,13 @@ const run = (list) => load('baja/chem/export-idt.js', list, {});
     // ---- CHEMISTRY THE EDITOR CANNOT WRITE IS REFUSED, NOT APPROXIMATED --------------------
     // The 5-methyl cytosine has no code in the editor's own converter. A plausible-looking
     // guess at a vendor code is the failure this file exists to avoid.
-    r = await run([{ name: 'gapmer-5me', notation: NOTATION }]);
+    r = await run([withOrder({ name: 'gapmer-5me', notation: NOTATION })]);
     ok(r.rows.length === 0, '5-methyl MOE C is not guessed at: ' + JSON.stringify(r.rows));
     ok(r.skipped.length === 1 && /5-methyl/.test(r.skipped[0].why),
         'and the monomer that stopped it is named: ' + (r.skipped[0] || {}).why);
 
     // ---- WHAT IT CAN WRITE, IT WRITES ------------------------------------------------------
-    r = await run([{ name: 'gapmer', notation: PLAIN }]);
+    r = await run([withOrder({ name: 'gapmer', notation: PLAIN })]);
     ok(r.rows.length === 1, 'a MOE/DNA gapmer is written: ' + JSON.stringify(r.skipped));
     const idt = r.rows[0].idt;
     // IDT writes a modification as /5X/ at the 5' end, /iX/ inside and /3X/ at the 3' end,
@@ -77,7 +89,8 @@ const run = (list) => load('baja/chem/export-idt.js', list, {});
     // ---- A COMPOUND WITH A CHAIN GOES THROUGH THE EDITOR'S OWN CONVERTER ---------------------
     // One opinion on what /i2MOErA/ means, not two.
     // The converter reads the base in brackets with the sugar AFTER it.
-    r = await run([{ name: 'from-chain', structure: '[A]moe.sp.[C]d.sp.[G]moe' }]);
+    r = await run([{ name: 'from-chain', synthesisSequence: 'ACG',
+        structure: '[A]moe.sp.[C]d.sp.[G]moe' }]);
     ok(r.rows.length === 1 && r.rows[0].source === 'chain',
         'a compound carrying a chain is converted by the existing converter: '
         + JSON.stringify(r.rows[0] || r.skipped[0]));
@@ -90,7 +103,8 @@ const run = (list) => load('baja/chem/export-idt.js', list, {});
     // letters of DNA: not an error, not an empty string, a perfectly orderable wrong
     // molecule. This is the failure that costs a synthesis run, and it is not hypothetical:
     // the first version of this test wrote the chain the other way round and got "ACG" back.
-    r = await run([{ name: 'other-spelling', structure: 'moe[A]sp.d[C]sp.moe[G]' }]);
+    r = await run([{ name: 'other-spelling', synthesisSequence: 'ACG',
+        structure: 'moe[A]sp.d[C]sp.moe[G]' }]);
     ok(r.rows.length === 0,
         'a chain naming MOE that converts to plain letters is NOT written: '
         + JSON.stringify(r.rows));
@@ -99,15 +113,16 @@ const run = (list) => load('baja/chem/export-idt.js', list, {});
 
     // A chain that genuinely has no modifications is not caught by that guard: unmodified
     // DNA is a real thing to order, and refusing it would be the opposite mistake.
-    r = await run([{ name: 'real-dna', structure: '[A]d.sp.[C]d.sp.[G]d' }]);
+    r = await run([{ name: 'real-dna', synthesisSequence: 'ACG',
+        structure: '[A]d.sp.[C]d.sp.[G]d' }]);
     ok(r.rows.length === 1 && r.rows[0].idt.indexOf('/') < 0,
         'a genuinely unmodified chain still exports: ' + JSON.stringify(r.rows[0] || r.skipped[0]));
 
     // ---- THE FILE AND THE REPORT AGREE ------------------------------------------------------
     r = await run([
-        { name: 'ok1', notation: PLAIN },
-        { name: 'bad1', notation: NOTATION },
-        { name: 'bare1', sequence: 'ACGT' }
+        withOrder({ name: 'ok1', notation: PLAIN }),
+        withOrder({ name: 'bad1', notation: NOTATION }),
+        { name: 'bare1', synthesisSequence: 'ACGT' }
     ]);
     ok(r.rows.length === 1 && r.skipped.length === 2,
         'one written, two left out: ' + r.rows.length + '/' + r.skipped.length);
@@ -117,6 +132,62 @@ const run = (list) => load('baja/chem/export-idt.js', list, {});
         + r.note.slice(r.note.indexOf('compound')));
     ok(/would be synthesised and shipped/.test(r.note),
         'saying why that matters rather than just that it happened');
+
+    // ---- THE LETTERS ARE THE ORDERING STRAND'S, NOT THE CHAIN'S ------------------------------
+    //
+    // This is the case that cost a synthesis run: a chain built back when o.sequence held the
+    // TARGET spells the target, and the code that comes out of it orders the wrong molecule
+    // while looking perfectly well formed. The chemistry is kept exactly as the converter
+    // wrote it and only the bases are replaced.
+    r = await run([{ name: 'chain-spells-target', synthesisSequence: 'ACG',
+        structure: '[T]moe.sp.[G]d.sp.[C]moe' }]);
+    ok(r.rows.length === 1, 'it is exported rather than refused: ' + JSON.stringify(r.skipped));
+    ok(r.rows[0].idt === '/52MOErA/*C*/32MOErG/',
+        'with the synthesis sequence’s bases in the chain’s own chemistry: ' + r.rows[0].idt);
+    ok(r.rows[0].respelled === true, 'and it says the bases were not the chain’s own');
+
+    // A chain that already agrees is not reported as respelled, so the flag means something.
+    r = await run([{ name: 'agrees', synthesisSequence: 'ACG',
+        structure: '[A]moe.sp.[C]d.sp.[G]moe' }]);
+    ok(r.rows.length === 1 && r.rows[0].respelled === false,
+        'a chain that already spells the order is left alone: '
+        + JSON.stringify(r.rows[0] || r.skipped[0]));
+
+    // ---- A LENGTH THAT DOES NOT MATCH IS TWO MOLECULES ----------------------------------------
+    // One of the two is wrong and nothing here can say which, so neither is ordered.
+    r = await run([{ name: 'mismatch', synthesisSequence: 'ACGT',
+        structure: '[A]moe.sp.[C]d.sp.[G]moe' }]);
+    ok(r.rows.length === 0 && /different molecules/.test((r.skipped[0] || {}).why),
+        'a 3-position chain and a 4-base order are refused: '
+        + JSON.stringify(r.rows[0] || r.skipped[0]));
+
+    // ---- THE TARGET IS AN ORDER ONLY AFTER IT IS REVERSE-COMPLEMENTED -------------------------
+    // A hand-placed compound has no stored order at all: it is read off the track beneath it.
+    const track = { sequence: 'GGGG' + TARGET + 'GGGG', name: 't' };
+    r = await run([{ oligo: { name: 'placed', notation: PLAIN, xi: 4, xf: 22 }, track: track }]);
+    ok(r.rows.length === 1, 'a compound with only coordinates still exports: '
+        + JSON.stringify(r.skipped));
+    ok(r.rows[0].sequence === ORDER,
+        'spelled with the antisense of the transcript underneath it, not the transcript: '
+        + r.rows[0].sequence);
+
+    // ---- TWO SEQUENCES IN ONE FIELD ARE NOT ONE LONG OLIGO ------------------------------------
+    //
+    // A target and its antisense pasted into the one cell. Taking the bases out of it gives a
+    // clean-looking 36-mer that passes every check and is orderable, which is how it got as
+    // far as an order form in the first place.
+    r = await run([{ name: 'two-in-one', notation: PLAIN,
+        synthesisSequence: TARGET + '\t' + ORDER }]);
+    ok(r.rows.length === 0, 'it is not exported: ' + JSON.stringify(r.rows));
+    ok(/not one sequence of bases/.test((r.skipped[0] || {}).why),
+        'and the reason names the data error rather than the chemistry: '
+        + (r.skipped[0] || {}).why);
+
+    // ---- NO ORDERING STRAND IS NOT A BARE-SEQUENCE EXPORT --------------------------------------
+    r = await run([{ name: 'nothing', notation: PLAIN }]);
+    ok(r.rows.length === 0 && /no target/.test((r.skipped[0] || {}).why),
+        'full chemistry and nothing to spell it with is refused: '
+        + (r.skipped[0] || {}).why);
 
     // ---- NOTHING TO EXPORT -------------------------------------------------------------------
     r = await run([]);

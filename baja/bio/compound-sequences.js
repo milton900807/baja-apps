@@ -80,9 +80,14 @@ function () {
         // "not a sequence at all" into NTACNATAA and reverse-complements it into an order.
         // Whitespace is dropped because a pasted sequence carries it; anything else means
         // this is not a sequence and nothing is derived from it.
+        // TWO SEQUENCES IN ONE FIELD ARE NOT ONE SEQUENCE. Collapsing the whitespace first
+        // turned "TTCAGTTTATCACTCAGAAT<tab>ATTCTGAGTGATAAACTGAA" -- a target and its
+        // antisense pasted into one cell -- into a single clean-looking 40-mer, which then
+        // passed every base check and was offered as the strand to order. So internal
+        // whitespace is a rejection, not something to tidy away; only the ends are trimmed.
         const norm = (v) => {
-            const up = ('' + (v || '')).toUpperCase().replace(/\s+/g, '');
-            if (!up || /[^ACGTUN]/.test(up)) return '';
+            const up = ('' + (v || '')).toUpperCase().trim();
+            if (!up || /\s/.test(up) || /[^ACGTUN]/.test(up)) return '';
             return up.replace(/U/g, 'T');
         };
         const doubleStranded = (o) => {
@@ -96,23 +101,44 @@ function () {
         const of = (o, track) => {
             if (!o) return { sequence: '', target: '', synthesis: '', sense: '', antisense: '',
                 duplex: '', chemistry: '', synthesis_from: '', synthesis_stored: '',
-                synthesis_disagrees: false };
+                synthesis_disagrees: false, synthesis_problem: '' };
             const antisense = first(o.antisense, o.guide);
             const sense = first(o.sense, o.passenger);
             // What the designer wrote, whatever it wrote: kept, and reported, but not trusted
             // for a single strand.
             const stored = first(o.synthesisSequence, antisense, o.sequence, sense);
+            // AND o.sequence IS NOT A CANDIDATE FOR A SINGLE STRAND. It holds the TARGET by
+            // the convention the rest of the editor writes to, so falling back to it hands
+            // back the site the compound binds AS THE STRAND TO ORDER -- the exact molecule
+            // that must never be synthesised, and indistinguishable on screen from the right
+            // one. A single strand's stored order is synthesisSequence or the antisense, and
+            // nothing else.
+            const storedSingle = first(o.synthesisSequence, antisense);
             const target = targetOf(o, track);
 
             let synthesis = stored, from = stored ? 'stored' : '', disagrees = false;
+            let problem = '';
             if (!doubleStranded(o)) {
+                const st = norm(storedSingle);
                 const t = norm(target);
+                if (!st && clean(storedSingle)) {
+                    problem = 'the stored synthesis sequence is not one sequence of bases: '
+                        + JSON.stringify(('' + storedSingle).slice(0, 60));
+                }
                 if (t) {
-                    const derived = rc(t);
-                    const st = norm(stored);
-                    disagrees = !!(st && st !== derived);
-                    synthesis = derived;
+                    disagrees = !!(st && st !== rc(t));
+                    synthesis = rc(t);
                     from = 'target';
+                } else if (st) {
+                    synthesis = st;
+                    from = 'stored';
+                } else {
+                    // NOTHING TO DERIVE FROM AND NOTHING ORDERABLE STORED. An empty answer is
+                    // the honest one; the old fallback filled it with the target.
+                    synthesis = '';
+                    from = 'none';
+                    problem = problem || 'it has no target to derive the ordering strand from '
+                        + 'and no synthesis sequence of its own';
                 }
             }
             return {
@@ -122,8 +148,11 @@ function () {
                 // Where the ordering strand came from, and what was stored if the two differ.
                 // An export that is about to be sent to a vendor can say which it used.
                 synthesis_from: from,
-                synthesis_stored: stored,
+                synthesis_stored: doubleStranded(o) ? stored : storedSingle,
                 synthesis_disagrees: disagrees,
+                // Why there is no ordering strand, or why the stored one was unusable. Read
+                // by anything that is about to put this in front of a vendor.
+                synthesis_problem: problem,
                 sense: sense,
                 antisense: antisense,
                 duplex: first(o.synthesisSequenceDuplex, o.duplex),
@@ -142,7 +171,10 @@ function () {
             const nm = ('' + (name || o.name || o.id || 'compound')).replace(/\s+/g, '_');
             const out = [];
             const add = (suffix, seq) => { if (seq) out.push({ name: suffix ? (nm + '|' + suffix) : nm, sequence: seq }); };
-            add('', s.synthesis || s.sequence);
+            // The unsuffixed record is the strand you would order. When there isn't one it is
+            // left out rather than filled from s.sequence, which is the target: a FASTA record
+            // carrying the target under the compound's bare name reads as the order.
+            add('', s.synthesis);
             if (s.target && s.target !== s.synthesis) add('target', s.target);
             if (s.sense && s.sense !== s.synthesis) add('sense', s.sense);
             if (s.antisense && s.antisense !== s.synthesis) add('antisense', s.antisense);

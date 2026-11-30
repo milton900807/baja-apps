@@ -81,8 +81,13 @@ const paste = (g, text) => load('baja/data/paste-oligos.js', g, null, text, {});
     ok(o.strand === -1, 'and marked antisense: ' + o.strand);
 
     // ---- THE OLIGO IS THE ANTISENSE STRAND, THE TRACK HOLDS THE TARGET -------------------
-    ok(o.synthesisSequence === BASES && o.sequence === BASES,
+    // sequence IS THE TARGET and synthesisSequence is what would be ordered. Writing the
+    // oligo into both is what made "copy target sequences" hand back the oligo.
+    ok(o.synthesisSequence === BASES,
         'what would be synthesised is the oligo as the quote wrote it: ' + o.synthesisSequence);
+    ok(o.sequence === o.targetSequence,
+        'and sequence holds the TARGET, as nearly every writer in the application puts there: '
+        + o.sequence);
     ok(o.targetSequence === rc(BASES),
         'and the target is the track’s own bases, which are its reverse complement: '
         + o.targetSequence);

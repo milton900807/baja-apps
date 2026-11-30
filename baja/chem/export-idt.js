@@ -23,6 +23,21 @@ function (compounds, opts) {
     // 5-methyl cytosine -- is named as unrepresented rather than guessed at, because a
     // plausible-looking code for the wrong monomer is the failure this file exists to avoid.
     //
+    // THE LETTERS COME FROM THE SYNTHESIS SEQUENCE. The chain and the parsed units say what
+    // each position IS -- the sugar, the methyl, the linkage -- and that is the only thing
+    // they are read for here. Which bases are strung together is decided by the compound's
+    // ordering strand as baja/bio/compound-sequences.js works it out, because the chains in
+    // saved files were built from o.sequence at a time when half the writers put the TARGET
+    // there: a code spelled from such a chain orders the site the compound was designed to
+    // bind. That molecule is useless and looks entirely correct on the order form.
+    //
+    // So a compound with no ordering strand is not exported, and a chain whose length does
+    // not match that strand is not exported either -- one of the two is describing a
+    // different molecule and this cannot tell which.
+    //
+    // Each item is an oligo, or { oligo, track } where the target has to be read off the
+    // track underneath it -- which is the only place it exists for a hand-placed compound.
+    //
     // Resolves { ok, rows: [{ name, idt, source }], skipped: [{ name, why }], note }
 
     return (async () => {
@@ -31,6 +46,57 @@ function (compounds, opts) {
         if (!list.length) return { ok: false, reason: 'There are no compounds to export.', rows: [] };
 
         const rows = [], skipped = [];
+        const S = await exec('baja/bio/compound-sequences.js');
+
+        // One sequence of bases or nothing. Internal whitespace means two sequences in one
+        // field, which is a data error rather than a long oligo.
+        const bases = (v) => {
+            const up = ('' + (v || '')).toUpperCase().trim();
+            if (!up || /\s/.test(up) || /[^ACGTU]/.test(up)) return '';
+            return up.replace(/U/g, 'T');
+        };
+
+        // AN IDT CODE, RESPELLED OVER A GIVEN SEQUENCE.
+        //
+        // A code is a run of positions: /52MOErT/ or /i2MOErC/ or /32MOErA/ for a modified
+        // one, a bare letter for DNA, and a star between two of them for the
+        // phosphorothioate. Each position's base is the last character inside the slashes.
+        // Walking that run and writing the ordering strand's bases into it keeps the
+        // chemistry exactly as the converter wrote it and fixes only the letters.
+        //
+        // A position whose code does not end in a base is not a monomer this can place a
+        // base into -- /5Phos/, a spacer, a dye -- so the whole code is refused rather than
+        // respelled around it.
+        const respell = (idt, seq) => {
+            const out = [];
+            let i = 0, used = 0;
+            while (i < idt.length) {
+                const c = idt[i];
+                if (c === '*' || c === ' ') { out.push(c === ' ' ? '' : '*'); i++; continue; }
+                if (c === '/') {
+                    const end = idt.indexOf('/', i + 1);
+                    if (end < 0) return { bad: 'a modification code was left unclosed' };
+                    const body = idt.slice(i + 1, end);
+                    const last = body.slice(-1).toUpperCase();
+                    if (!/[ACGTU]/.test(last)) {
+                        return { bad: '/' + body + '/ is not a base and cannot be respelled' };
+                    }
+                    if (used >= seq.length) return { over: true };
+                    out.push('/' + body.slice(0, -1) + seq[used] + '/');
+                    used++; i = end + 1; continue;
+                }
+                if (/[A-Za-z]/.test(c)) {
+                    if (!/[ACGTUacgtu]/.test(c)) {
+                        return { bad: '"' + c + '" is not a base and cannot be respelled' };
+                    }
+                    if (used >= seq.length) return { over: true };
+                    out.push(seq[used]); used++; i++; continue;
+                }
+                return { bad: 'the code contains "' + c + '", which is not a position' };
+            }
+            if (used !== seq.length) return { count: used };
+            return { idt: out.join('') };
+        };
 
         // The two the converter knows. Kept beside the check that uses them so the list and
         // the refusal cannot drift apart.
@@ -58,8 +124,26 @@ function (compounds, opts) {
         };
 
         for (let i = 0; i < list.length; i++) {
-            const c = list[i];
+            const item = list[i];
+            const paired = item && !item.name && !item.structure && (item.oligo || item.ref);
+            const c = paired ? (item.oligo || item.ref) : item;
+            const track = paired ? (item.track || null) : (O.track || null);
+            if (!c) continue;
             const name = ('' + (c.name || c.id || ('compound ' + (i + 1)))).trim();
+
+            // THE ORDERING STRAND FIRST. Without it there is nothing to spell, and the
+            // chemistry on its own would be spelled from whatever the chain happened to
+            // hold.
+            let sq = null;
+            try { sq = S.of(c, track); } catch (e) { sq = null; }
+            const synth = bases(sq && sq.synthesis);
+            if (!synth) {
+                skipped.push({ name: name, why: (sq && sq.synthesis_problem)
+                    || 'it has no synthesis sequence, and the bases of an order cannot be '
+                    + 'taken from anything else' });
+                continue;
+            }
+
             const chain = '' + (c.structure || '');
             if (chain) {
                 let idt = '';
@@ -81,7 +165,23 @@ function (compounds, opts) {
                         + 'back as plain DNA, which would order as an unmodified oligo' });
                     continue;
                 }
-                if (idt) { rows.push({ name: name, idt: idt, source: 'chain' }); continue; }
+                if (idt) {
+                    const made = respell(idt, synth);
+                    if (made.idt) {
+                        rows.push({ name: name, idt: made.idt, source: 'chain',
+                            sequence: synth, respelled: made.idt !== idt });
+                        continue;
+                    }
+                    // A LENGTH THAT DOES NOT MATCH IS TWO DIFFERENT MOLECULES. The chain says
+                    // one length, the ordering strand another, and nothing here can say which
+                    // of them the designer meant.
+                    skipped.push({ name: name, why: made.bad
+                        || ('its chain is ' + ((made.count != null) ? made.count : 'a different')
+                            + ' position' + (made.count === 1 ? '' : 's') + ' long but its '
+                            + 'synthesis sequence is ' + synth.length + ' bases, so the two '
+                            + 'describe different molecules') });
+                    continue;
+                }
                 skipped.push({ name: name, why: 'its chain could not be converted' });
                 continue;
             }
@@ -101,7 +201,19 @@ function (compounds, opts) {
             }
             if (units && units.length) {
                 const made = codeFrom(units);
-                if (made.idt) { rows.push({ name: name, idt: made.idt, source: 'chemistry' }); continue; }
+                if (made.idt) {
+                    const fixed = respell(made.idt, synth);
+                    if (fixed.idt) {
+                        rows.push({ name: name, idt: fixed.idt, source: 'chemistry',
+                            sequence: synth, respelled: fixed.idt !== made.idt });
+                        continue;
+                    }
+                    skipped.push({ name: name, why: fixed.bad
+                        || ('its chemistry is ' + units.length + ' positions but its synthesis '
+                            + 'sequence is ' + synth.length + ' bases, so the two describe '
+                            + 'different molecules') });
+                    continue;
+                }
                 skipped.push({ name: name, why: made.bad + ' has no IDT code here' });
                 continue;
             }
@@ -113,6 +225,8 @@ function (compounds, opts) {
         }
 
         const note = 'IDT codes, one compound per line, name and code separated by a tab. '
+            + 'The bases are each compound’s synthesis sequence and the modifications are its '
+            + 'own chemistry. '
             + 'Modifications are written /5X/, /iX/ and /3X/ by position and a star is a '
             + 'phosphorothioate, as the editor’s own chain converter writes them. '
             + (skipped.length
