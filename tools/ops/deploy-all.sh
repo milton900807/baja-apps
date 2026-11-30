@@ -2205,6 +2205,16 @@ if [[ $DO_API -eq 1 ]]; then
     "baja/bio/conservation-for.js:THE ALIGNMENTS FOR ONE GENE, FETCHED ONCE" \
     "baja/manchester/menu/menu-factory.js:HOW CONSERVED IS THIS EXON, AND WHICH ORTHOLOGS STILL HAVE IT" \
     "baja/manchester/menu/editor-capabilities.js:LOOKED UP ONCE PER GENE, by baja/bio/conservation-for.js"
+
+  # ---- acceptor competition within a window of the exon's own acceptor -------------
+  #
+  # All-or-none. The menu item is the only way in and the module is what it runs, so the
+  # item without the module is a press that ends in a missing file, and the module without
+  # the item is unreachable. Both markers are phrases from comments written for this
+  # change, so a stale cached copy of either file cannot pass the served-check.
+  install_group "what competes with an exon acceptor, scored across a window" \
+    "baja/bio/splicing/acceptor-competition.js:WHAT ELSE COULD BE THE ACCEPTOR, WITHIN A WINDOW OF THE ONE THAT IS" \
+    "baja/manchester/menu/menu-factory.js:competing with it while it is intact, by score"
 fi
 
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------

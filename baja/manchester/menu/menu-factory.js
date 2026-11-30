@@ -1121,6 +1121,116 @@ function () {
                                 }
                             },
                             {
+                                // ACCEPTOR COMPETITION: WHAT ELSE COULD BE THIS EXON'S 3' SPLICE SITE.
+                                // A site's own score says little; its score against its neighbours says
+                                // whether it holds. A 0.4 acceptor with nothing above 0.1 near it is used
+                                // every time, and a 0.8 sitting thirty bases from a 0.9 is a site that
+                                // shifts.
+                                //
+                                // Next to Redirect acceptor above on purpose, and they answer different
+                                // questions off the same site: AG scanning asks what happens WHEN this
+                                // acceptor is destroyed, by the first-AG rule; this asks what is already
+                                // competing with it while it is intact, by score.
+                                //
+                                // SITE STRENGTH, NOT PSI. The model scores how much a position looks like
+                                // a 3' splice site, not what fraction of transcripts used it, and the
+                                // panel says so under every number.
+                                label: 'Acceptor competition (window)',
+                                click: async (xwc, ywc) => {
+                                    // THE PANEL OPENS BEFORE THE WORK: a floating menu ends its session
+                                    // ~80 ms after an item's click returns unless that item opened another
+                                    // menu, and an async click returns the moment it first awaits. There
+                                    // is a model load behind this one.
+                                    if (!selectedTrack) { graph.setMessage(' No track selected '); return; }
+                                    const esc = (t2) => ('' + t2).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+                                    // __orderMenu moves any row whose label holds Back / Cancel / Close /
+                                    // Done to the bottom as navigation; a zero-width space keeps a
+                                    // sentence where it was written.
+                                    const plain = (t2) => ('' + t2).replace(/\b(back|cancel|close|done)\b/gi, (w2) => w2[0] + '\u200b' + w2.slice(1));
+                                    const title = 'Acceptor competition \u00b7 ' + ((annotation && annotation.name) || 'this exon');
+                                    const back = { label: '\u2039 Back', click: () => { graph.showSideMenu(t); }, move: () => { } };
+                                    const close = { label: 'Close', click: () => { graph.showSideMenu(null); }, move: () => { } };
+
+                                    const show = async (win) => {
+                                        graph.showSideMenu([
+                                            { type: 'html', label: plain('Scoring\u2026'),
+                                              html: 'Scoring every acceptor position within ' + win.toLocaleString()
+                                                  + ' bases of this exon\u2019s acceptor\u2026' },
+                                            { type: 'separator' }, close
+                                        ], null, title);
+                                        let r = null, err = null;
+                                        try {
+                                            r = await exec('baja/bio/splicing/acceptor-competition.js',
+                                                selectedTrack, annotation, { window: win, top: 12 });
+                                        } catch (e) { r = null; err = ('' + (e && e.message ? e.message : e)); }
+                                        if (!r || !r.ok) {
+                                            const why = (r && r.reason) || err || 'This acceptor could not be scored.';
+                                            graph.showSideMenu([{ type: 'html', label: plain(why), html: esc(why) },
+                                                { type: 'separator' }, back, close], null, title);
+                                            return;
+                                        }
+                                        const colour = /outscored/i.test(r.verdict) ? '#c0392b'
+                                            : (/level/i.test(r.verdict) ? '#d97706'
+                                                : (/not scored/i.test(r.verdict) ? '#475569' : '#15803d'));
+                                        const chip = '<span style="display:inline-block;padding:2px 9px;border-radius:10px;background:'
+                                            + colour + ';color:#fff;font-size:11.5px;font-weight:700">'
+                                            + esc(r.verdict) + '</span>';
+                                        const body = chip + '<div style="margin-top:8px;font-weight:600">'
+                                            + esc(r.headline) + '</div>'
+                                            + '<div style="margin-top:6px;color:#9fc4d4">' + esc(r.scale) + '</div>';
+                                        const notes = '<ul style="margin:0 0 0 16px;padding:0">'
+                                            + r.lines.map((l) => '<li style="margin:3px 0">' + esc(l) + '</li>').join('')
+                                            + '</ul>';
+                                        const sgn = (v) => (v > 0 ? '+' : '') + v.toLocaleString();
+                                        const rowFor = (x) => {
+                                            const head = x.isAuthentic ? 'this exon\u2019s acceptor' : x.side;
+                                            const line = x.score + ' \u00b7 ' + head
+                                                + (x.isAuthentic ? '' : (' ' + Math.abs(x.distance).toLocaleString() + ' nt, ' + x.where))
+                                                + ' \u00b7 rank ' + x.rank + '/' + x.outOf
+                                                // ABOVE N% OF THE TRACK, which is what the number is.
+                                                // "top 0%" was what the strongest site on a track read as
+                                                // when this was written the other way round.
+                                                + ' \u00b7 above ' + x.percentile_track + '% of the track'
+                                                + (x.isAuthentic ? '' : (' \u00b7 5\u2032 end ' + sgn(x.shift) + ' nt, '
+                                                    + (x.inFrame ? 'in frame' : 'frameshift')));
+                                            return { type: 'html', label: plain(line),
+                                                html: '<div style="' + (x.isAuthentic ? 'font-weight:700;' : '')
+                                                    + '">' + esc(line) + '</div>' };
+                                        };
+                                        // THE WINDOW IS THE PARAMETER, so it is changeable here rather than
+                                        // being a number baked in: what competes with a site at 100 bases
+                                        // and at a kilobase are different questions and both get asked.
+                                        const widths = [100, 300, 1000].filter((v) => v !== win)
+                                            .map((v) => ({ label: 'Re-score over \u00b1' + v.toLocaleString() + ' nt',
+                                                click: async () => { await show(v); }, move: () => { } }));
+                                        graph.showSideMenu([
+                                            { type: 'html', label: plain(r.verdict + '. ' + r.headline), html: body },
+                                            { type: 'separator' },
+                                            { label: 'Sites in the window, strongest first', header: true },
+                                            ...r.rows.map(rowFor),
+                                            { type: 'separator' },
+                                            { type: 'html', label: plain(r.lines.join(' ')), html: notes },
+                                            { type: 'html', label: plain(r.note),
+                                              html: '<div style="font-size:11px;color:#9fc4d4">' + esc(r.note) + '</div>' },
+                                            { type: 'separator' },
+                                            ...widths,
+                                            back,
+                                            close
+                                        ], null, title);
+                                    };
+
+                                    // Drawn synchronously, before the first await, for the same reason as
+                                    // the scan above: this is what keeps the menu session open.
+                                    graph.showSideMenu([
+                                        { type: 'html', label: plain('Scoring\u2026'),
+                                          html: 'Scoring the acceptors around this exon\u2026' },
+                                        { type: 'separator' }, back, close
+                                    ], null, title);
+                                    await show(300);
+                                },
+                                move: () => { log('') }
+                            },
+                            {
                                 label: 'Remove exon',
                                 click: async (xwc, ywc) => {
 
