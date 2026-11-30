@@ -25,7 +25,8 @@ const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++
 const con = fs.readFileSync('project/console.js', 'utf8');
 const shell = fs.readFileSync('baja/ui/console-shell.js', 'utf8');
 const fund = fs.readFileSync('fundraise/console.js', 'utf8');
-const pick = fs.readFileSync('project/pick-file.js', 'utf8');
+const pick = fs.readFileSync('project/pick-from-files.js', 'utf8');
+const find = fs.readFileSync('project/find-files.js', 'utf8');
 const apps = fs.readFileSync('baja/applications.js', 'utf8');
 
 // THE WORD CHECKS BELOW READ THE CODE, NOT THE PROSE. Both files explain in comments what
@@ -115,28 +116,36 @@ ok(/pc-done/.test(con) && /DONE IS THE WAY BACK TO READING IT/.test(con),
 ok(/Save the project before opening a file/.test(con),
     'leaving with unsaved edits is refused, because a project is cheap to save');
 
-// ---- MY FILES IS THE SAME MY FILES --------------------------------------------------------
-ok(/wid: 'simple-file-browser'/.test(pick),
-    'the picker is the browser the editor Open screen uses, not a second one');
-ok(/a console is a fixed overlay|appears BEHIND it/i.test(pick),
-    'and the console is hidden while it is up, because a modal renders underneath it');
-// A MAXIMISED SCREEN, NOT A DIALOG. This went through showModal twice and came back wrong
-// both times: a small card with the names squeezed out, then a tall narrow strip with the
-// names still missing. A Material dialog sizes itself around its content, and a browser handed
-// no width reports back a grid of icons with nothing to read.
+// ---- ADDING A DESIGN LISTS THE DESIGNS -----------------------------------------------------
+//
+// "Add a file" opened the Angular file browser, which was unusable twice over: a dialog sizes
+// itself around its content so the names were squeezed out, and it showed EVERY file in the
+// account when the question was "which design?". "Add the open design" needed a design already
+// open in the editor, which from a project page reached from the home screen there never is --
+// it answered with a red "No design is open" and nothing else.
+ok(/A\('pc-add-design', 'Add Design', 'go'\)/.test(con), 'there is an Add Design button');
+ok(/\\.\(baja\|design\)\$/.test(con), 'and it asks for .baja and .design by extension');
+ok(!/addOpenDesign/.test(con), 'the button that needed a design already open is gone');
+ok(!/project\/pick-file\.js/.test(con), 'and so is the file browser it used to open');
+ok(/exclude: \(doc\.files \|\| \[\]\)\.map/.test(con),
+    'what is already in the project is not offered again, which would invite a duplicate');
+
 const pickCode = codeOf(pick);
-ok(!/showModal/.test(pickCode), 'it is not a dialog');
-ok(/clear\(\);\s*\n\s*showWidget\(\{/.test(pick),
-    'it is drawn the way My Files is drawn: clear, then one card filling the window');
-ok(/width: '100%',\s*\n\s*height: '100%'/.test(pick), 'at the full size of it');
-// A dialog came with a close control; a maximised screen does not, and a screen with no way
-// out is one someone has to reload the page to leave.
-ok(/wid: 'button'/.test(pick) && /finish\(null\)/.test(pick),
-    'with a way back that is a button widget, whose callback the framework wires');
-ok(/if \(done\) return;/.test(pick) && (pick.match(/finish\(null\)/g) || []).length >= 3,
-    'every way out answers exactly once, so the console cannot be left hidden');
-ok(/hide\.style\.display = prev/.test(pick) && /catch \(e\) \{ \}/.test(pick),
-    'and the console comes back whichever way the picker ends, including a throw');
+ok(!/showModal/.test(pickCode) && !/simple-file-browser/.test(pickCode),
+    'the chooser is drawn here, not handed to the widget layer that renders under these screens');
+ok(/exec\('project\/find-files\.js'/.test(pick), 'and the search is the shared one');
+ok(/hide\.style\.display = prev/.test(pick),
+    'the console comes back whichever way the chooser ends');
+
+// ---- ONE WALK ---------------------------------------------------------------------------------
+// The projects screen wants every .project; the design chooser wants every .baja and .design.
+// Two copies of a bounded recursive walk is two places for the cap, the de-duplication and the
+// ordering to drift apart.
+ok(/get-nodes/.test(find), 'the walk reads from the endpoint the file browser itself lists from');
+ok(/MAX_FOLDERS/.test(find) && /MAX_DEPTH/.test(find), 'it is bounded, because each folder is a request');
+ok(/whole = false/.test(find), 'and reports when a cap stopped it');
+ok(/const shortFolder = /.test(find), 'the account root is dropped from the folder it shows');
+ok(/seenDir\[q\]/.test(find), 'and no folder is walked twice');
 
 // ---- IT HAS A DOOR --------------------------------------------------------------------------
 ok(/label: 'Project Manager'/.test(apps) && /path: 'project\/console'/.test(apps),
@@ -176,17 +185,11 @@ ok(/exec\('project\/projects-screen\.js'/.test(con),
     'so does the console, rather than carrying a second list');
 
 const list = fs.readFileSync('project/projects-screen.js', 'utf8');
-ok(/get-nodes/.test(list), 'the list is read from the endpoint the file browser itself lists from');
-ok(/const projectsFor = async/.test(list),
-    'and every place a project can be is one function, because that is what groups widen');
-ok(/a group's folder becomes another root here/.test(list),
-    'which is said, so the next hand knows where to add one');
-// ANYWHERE IN THE ACCOUNT, not just a folder called "projects": people save files where the
-// work is. tools/test/projects-screen-walk.js runs the walk against a fake drive.
-ok(/MAX_DEPTH/.test(list) && /MAX_FOLDERS/.test(list),
-    'the walk is bounded, because each folder is a request');
-ok(/walkedAll = false/.test(list) && /may not be all of/.test(list),
-    'and says so when a cap stopped it, rather than passing a short list off as the whole answer');
+ok(/get-nodes/.test(list) || /find-files/.test(list),
+    'the list is read from the endpoint the file browser itself lists from');
+ok(/may not be all of/.test(list),
+    'and says so when a cap stopped the search, rather than passing a short list off as the '
+    + 'whole answer');
 ok(/esc\(r\.folder\)/.test(list),
     'each row shows which folder it is in, since two can share a name now');
 // A project that exists and cannot be parsed is exactly the one somebody needs to get at.

@@ -201,6 +201,36 @@ let SHELL = null;
     ok(/const confirmRow = /.test(srcText) && /ps-yes/.test(srcText) && /ps-no/.test(srcText),
         'it is two buttons on the row itself, which the screen cannot cover');
 
+    // ---- THE SHARED WALK, WITH THE DESIGN FILTER ----------------------------------------------
+    // The same walk serves "every .project in the account" and "every design in the account".
+    // Running it with the filter Add Design uses is what proves the second caller works, and
+    // that the filter is the only thing that differs between them.
+    {
+        const win = { env: { apiUrl: '' }, location: { origin: '' } };
+        const seen2 = [];
+        const get2 = async (u) => {
+            const m = /path=([^&]*)/.exec(u);
+            const q = decodeURIComponent(m ? m[1] : '');
+            seen2.push(q);
+            return { values: drive[q] || [] };
+        };
+        const findSrc = fs.readFileSync('project/find-files.js', 'utf8');
+        const find = new Function('window', 'GETJSON', 'getUser', 'return (' + findSrc + ')')(
+            win, get2, () => 'jeff@x.com');
+
+        const designs = await find({ match: /\.(baja|design)$/i });
+        const names = designs.files.map((f) => f.name).sort().join(',');
+        ok(names === 'design.baja', 'the design filter finds the design and nothing else: ' + names);
+        ok(designs.files[0].folder === 'SPTLC2',
+            'with the folder it is in, minus the account root: ' + designs.files[0].folder);
+        ok(designs.whole === true, 'and says the answer is complete');
+        ok(new Set(seen2).size === seen2.length, 'asking for no folder twice');
+
+        const projects = await find({ match: /\.project$/i });
+        ok(projects.files.length === 4,
+            'and the same walk with the other filter finds the projects: ' + projects.files.length);
+    }
+
     console.log(fails ? ('\n' + fails + ' FAILED') : '\nall good');
     process.exit(fails ? 1 : 0);
 })().catch((e) => { console.log('FAIL threw: ' + (e && e.stack || e)); process.exit(1); });

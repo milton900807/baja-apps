@@ -2526,12 +2526,14 @@ if [[ $DO_API -eq 1 ]]; then
     "project/projects-screen.js:THE CONFIRMATION IS DRAWN IN HERE" \
     "project/dashboard.js:ONE PROJECT, AT A GLANCE" \
     "project/file-kinds.js:WHAT A FILE IS, AND WHAT OPENS IT" \
-    "project/console.js:DONE IS THE WAY BACK TO READING IT"
+    "project/console.js:DONE IS THE WAY BACK TO READING IT" \
+    "project/console.js:ADD BY KIND, NOT BY BROWSING"
 
   install_group "the Project Manager, and one console shell under both consoles" \
     "baja/ui/console-shell.js:THE CONSOLE SHELL: the look every full-screen console" \
     "project/console.js:THE PROJECT MANAGER." \
-    "project/pick-file.js:PICK A FILE OUT OF MY FILES" \
+    "project/find-files.js:THE FILES IN AN ACCOUNT THAT MATCH SOMETHING" \
+    "project/pick-from-files.js:PICK ONE OF THE ACCOUNT" \
     "fundraise/console.js:THE LOOK COMES FROM baja/ui/console-shell.js" \
     "baja/applications.js:The project itself, as opposed to the workbook"
 

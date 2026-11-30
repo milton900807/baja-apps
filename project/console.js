@@ -226,7 +226,7 @@ function (path, config) {
                         + 'editor has moved on from. Mark the one design this project IS as its primary.'
                 })
                 + '<div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap;">'
-                + A('pc-add', 'Add a file') + A('pc-add-current', 'Add the open design')
+                + A('pc-add-design', 'Add Design', 'go') + A('pc-add', 'Add another file')
                 + '</div>'
                 + '<div id="pc-files" style="margin-top:6px;">'
                 + (files.length ? files.map(fileRow).join('')
@@ -271,10 +271,23 @@ function (path, config) {
             const st = $('pc-status');
             if (st) st.onchange = () => { doc.status = st.value; touch(); };
 
+            const addD = $('pc-add-design');
+            if (addD) addD.onclick = () => addKind({
+                title: 'Add a design',
+                blurb: 'The designs in your folders. The project points at one; it stays where '
+                    + 'it is and stays editable in the editor.',
+                match: /\.(baja|design)$/i,
+                empty: 'No .baja or .design files were found in your folders. Save a design in '
+                    + 'the editor first and it will appear here.'
+            });
             const add = $('pc-add');
-            if (add) add.onclick = () => addFile();
-            const cur = $('pc-add-current');
-            if (cur) cur.onclick = () => addOpenDesign();
+            if (add) add.onclick = () => addKind({
+                title: 'Add a file',
+                blurb: 'Everything else this project is made of: the workbook its costs are in, '
+                    + 'its data, a report.',
+                match: /\.[A-Za-z0-9]+$/,
+                empty: 'No files were found in your folders.'
+            });
 
             for (const el of wrap.querySelectorAll('.pc-note')) {
                 el.oninput = () => {
@@ -360,23 +373,29 @@ function (path, config) {
             return true;
         };
 
-        const addFile = async () => {
+        // ADD BY KIND, NOT BY BROWSING. "Add a file" opened the Angular file browser and
+        // "Add the open design" needed a design to already be open in the editor -- which, from
+        // a project page reached from the home screen, there never is: it answered with a red
+        // "No design is open" and nothing else. Both are replaced by a list of the files that
+        // could actually be the answer, found by extension.
+        //
+        // The caller says which extensions it is asking for, so a project asking for its design
+        // is not a file-system expedition through every file in the account.
+        const addKind = async (ask) => {
             try {
-                const picked = await exec('project/pick-file.js', { hide: wrap, title: 'Add a file to this project' });
+                const picked = await exec('project/pick-from-files.js', {
+                    hide: wrap,
+                    title: ask.title,
+                    blurb: ask.blurb,
+                    match: ask.match,
+                    empty: ask.empty,
+                    verb: 'Add',
+                    // What is already here is not a candidate: offering it again invites a
+                    // duplicate somebody then has to find and remove.
+                    exclude: (doc.files || []).map((f) => f.path)
+                });
                 if (picked && picked.path) addPath(picked.path, picked.name);
-            } catch (e) { alarm('Could not open My Files: ' + (e && e.message ? e.message : e)); }
-        };
-
-        // The design that is open in the editor right now, if this console was reached from
-        // it. Nothing is serialized: the project points at the file the editor has open.
-        const addOpenDesign = () => {
-            let p = '';
-            try { p = '' + ((window.__bajaEditorPath || (config && config.editorPath)) || ''); } catch (e) { p = ''; }
-            if (!p) {
-                alarm('No design is open. Open one in the editor, or use "Add a file".');
-                return;
-            }
-            addPath(p, (p.split('/').pop() || 'design.baja'));
+            } catch (e) { alarm('Could not read your files: ' + (e && e.message ? e.message : e)); }
         };
 
         const openFile = (i) => {
