@@ -30,7 +30,7 @@ shows which names were dropped.
 param(1): the request
 param(2): JSON catalogue: [{name, summary, needs?, destructive?, params?: {...}}]
 param(3): optional JSON context about the canvas
-param(4): model id (default "claude-sonnet-4-5": choosing among twenty operations and
+param(4): model id (default "claude-sonnet-5-5": choosing among twenty operations and
           filling their arguments is reasoning, not form-filling)
 
 Resolves {"status":"OK", "steps":[{capability, args}], "explain", "unsupported",
@@ -448,7 +448,7 @@ def _main() -> int:
                 context = json.loads(ctx_raw) if isinstance(ctx_raw, str) else ctx_raw
             except Exception:
                 context = None
-        model = str(works.param(4) or "claude-sonnet-4-5").strip() or "claude-sonnet-4-5"
+        model = str(works.param(4) or "claude-sonnet-5-5").strip() or "claude-sonnet-5-5"
         works.resolve(_clean(ask(model, request[:2000], catalogue, context), catalogue))
     except Exception as exc:                     # noqa: BLE001
         import traceback

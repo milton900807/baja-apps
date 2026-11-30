@@ -29,7 +29,7 @@ prompt is told what the record says and told to say when it disagrees and why.
 param(1): the question
 param(2): JSON list of variant records: [{i, name, gene, change, pos, consequence,
           clinsig, condition, source, type}]
-param(3): model id (default "claude-sonnet-4-5": this one reasons about the
+param(3): model id (default "claude-sonnet-5-5": this one reasons about the
           records rather than filling a schema, so it is not the cheap tier)
 
 Resolves {"status":"OK", "answer":…, "caveat":…, "verdicts":[…], "matches":[…]}
@@ -180,7 +180,7 @@ def _main() -> int:
             works.resolve({"status": "ERROR", "error": "no variants were sent"})
             return 0
         variants = variants[:MAX_VARIANTS]
-        model = str(works.param(3) or "claude-sonnet-4-5").strip() or "claude-sonnet-4-5"
+        model = str(works.param(3) or "claude-sonnet-5-5").strip() or "claude-sonnet-5-5"
         works.resolve(_clean(ask(model, question[:2000], variants), len(variants)))
     except Exception as exc:                     # noqa: BLE001
         import traceback

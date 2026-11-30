@@ -22,7 +22,7 @@ acted on.
 param(1): the text
 param(2): JSON {"from": "YYYY-MM-DD", "to": "YYYY-MM-DD", "sent": "YYYY-MM-DD", "today":
           "YYYY-MM-DD", "limit": n}
-param(3): model id (default "claude-sonnet-4-5")
+param(3): model id (default "claude-sonnet-5-5")
 
 Resolves {"status":"OK","events":[{title,kind,date|start,end,quote,confidence}],"note":...}
 """
@@ -187,7 +187,7 @@ def _main() -> int:
         except (TypeError, ValueError):
             limit = 60
         limit = max(1, min(limit, 200))
-        model = str(works.param(3) or "claude-sonnet-4-5").strip() or "claude-sonnet-4-5"
+        model = str(works.param(3) or "claude-sonnet-5-5").strip() or "claude-sonnet-5-5"
         works.resolve(_clean(ask(model, text[:120000], ctx), limit))
     except Exception as e:  # noqa: BLE001
         works.resolve({"status": "ERROR", "error": str(e)[:300]})

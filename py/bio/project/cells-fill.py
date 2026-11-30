@@ -21,7 +21,7 @@ leaves it as it is, and the note says so.
 
 param(1): what the cells should hold, in the user's words
 param(2): JSON {"table", "headings": [...], "cells": [{"id","row","column","label","heading","now"}]}
-param(3): model id (default "claude-sonnet-4-5")
+param(3): model id (default "claude-sonnet-5-5")
 
 Resolves {"status":"OK","values":{id: value},"note":"..."} or {"status":"ERROR","error":...}
 """
@@ -123,7 +123,7 @@ def _main() -> int:
             works.resolve({"status": "ERROR", "error": "no cells were sent"})
             return 0
         ids = {str(c.get("id")) for c in cells if isinstance(c, dict) and c.get("id") is not None}
-        model = str(works.param(3) or "claude-sonnet-4-5").strip() or "claude-sonnet-4-5"
+        model = str(works.param(3) or "claude-sonnet-5-5").strip() or "claude-sonnet-5-5"
         works.resolve(_clean(ask(model, request[:2000], table), ids))
     except Exception as e:  # noqa: BLE001
         works.resolve({"status": "ERROR", "error": str(e)})

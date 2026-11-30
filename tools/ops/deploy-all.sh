@@ -2405,6 +2405,39 @@ if [[ $DO_API -eq 1 ]]; then
     "baja/chem/paste-sequences-w.js:A PASTED LINE IS NOT A SEQUENCE UNTIL THE COLUMNS ARE OFF IT" \
     "baja/chem/paste-sequences-without-chemistry.js:A PASTED LINE IS NOT A SEQUENCE UNTIL THE COLUMNS ARE OFF IT" \
     "baja/parsers/sirna-syntax-to-sequence.js:A PASTED LINE IS NOT A SEQUENCE UNTIL THE COLUMNS ARE OFF IT"
+
+  # ---- SynOligo notation: the same order, written so it can be read ----------------
+  #
+  # An IDT code says /i2MOErC/ where this says (moeC), and it writes a methylated MOE
+  # cytosine as the same code as the unmethylated one, so a compound that is ambiguous
+  # as an IDT order is unambiguous here. chain-residues.js is the residue reader both
+  # exports go through, so the two cannot come to describe different molecules.
+  install_group "export compounds as SynOligo notation" \
+    "baja/chem/chain-residues.js:RESIDUES, ONE AT A TIME" \
+    "baja/chem/export-synoligo.js:COMPOUNDS AS SYNOLIGO NOTATION" \
+    "baja/chem/export-idt.js:A 5-METHYL CYTOSINE THE CODE DOES NOT DISTINGUISH" \
+    "flexigraph/gene.js:SYNOLIGO NOTATION: the same order, written so it can be read"
+
+  # ---- a retired model id is one line to fix, not twenty-two -----------------------
+  #
+  # claude-sonnet-4-5 was retired on 2026-11-30 and the API began answering 404 for it.
+  # Every python tool named its own default, so the editor prompt bar died at once.
+  # resolve_model now moves a retired id to its successor in one table, which keeps a
+  # saved project or a scheduled job that still names the old one working.
+  install_group "a retired model id is mapped in one place" \
+    "py/ion-lib/claude_chat.py:MODELS THAT NO LONGER EXIST, AND WHAT REPLACES THEM" \
+    "py/ion-lib/claude_usage.py:claude-sonnet-5-5" \
+    "py/bio/editor/plan.py:claude-sonnet-5-5" \
+    "py/bio/editor/variant-question.py:claude-sonnet-5-5" \
+    "py/bio/mirna/published-mirs.py:claude-sonnet-5-5" \
+    "py/bio/project/cells-fill.py:claude-sonnet-5-5" \
+    "py/bio/project/formula-write.py:claude-sonnet-5-5" \
+    "py/bio/project/menu-pick.py:claude-sonnet-5-5" \
+    "py/bio/project/rows-annotate.py:claude-sonnet-5-5" \
+    "py/bio/project/table-answer.py:claude-sonnet-5-5" \
+    "py/bio/project/table-fill.py:claude-sonnet-5-5" \
+    "py/bio/project/text-events.py:claude-sonnet-5-5" \
+    "py/ssaso/design-report.py:claude-sonnet-5-5"
 fi
 
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------

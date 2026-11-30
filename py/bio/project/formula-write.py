@@ -16,7 +16,7 @@ not say enough to write a formula, the answer is an empty formula and a note say
 
 param(1): what the formula should work out, in the user's words (or the broken formula)
 param(2): JSON context: the cell, what it holds, why it is red, its table, other tables
-param(3): model id (default "claude-sonnet-4-5")
+param(3): model id (default "claude-sonnet-5-5")
 
 Resolves {"status":"OK","formula":"=...","note":"..."} or {"status":"ERROR","error":...}
 """
@@ -117,7 +117,7 @@ def _main() -> int:
         if not isinstance(context, dict) or not context.get("cell"):
             works.resolve({"status": "ERROR", "error": "the cell was not sent"})
             return 0
-        model = str(works.param(3) or "claude-sonnet-4-5").strip() or "claude-sonnet-4-5"
+        model = str(works.param(3) or "claude-sonnet-5-5").strip() or "claude-sonnet-5-5"
         works.resolve(_clean(ask(model, request[:1000], context)))
     except Exception as e:  # noqa: BLE001
         works.resolve({"status": "ERROR", "error": str(e)})

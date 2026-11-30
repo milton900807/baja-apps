@@ -60,6 +60,28 @@ DEFAULT_MAX_TOKENS = 4096
 MAX_OUTPUT_TOKENS = 32000
 JSON_ONLY = "Respond with a single valid JSON value and nothing else: no prose, no markdown fences."
 
+# MODELS THAT NO LONGER EXIST, AND WHAT REPLACES THEM.
+#
+# A model id is retired on a date and the API then answers 404 for it. Every script here
+# names its own default, so on 2026-11-30 the whole editor prompt bar died at once with
+# "model: claude-sonnet-4-5 was not found" -- twenty-two separate literals, each of which
+# would have had to be found and changed while the application was down.
+#
+# This table is the one place that has to change. A retired id is moved to its successor
+# here, so a saved project, a scheduled job or a caller that still names the old one keeps
+# working, and the next retirement is one line rather than a sweep.
+#
+# IT IS SAID, NOT DONE QUIETLY. A substituted model is a different model: it reasons
+# differently, costs differently, and the caller asked for the other one.
+RETIRED = {
+    "claude-sonnet-4-5": "claude-sonnet-5-5",
+    "claude-sonnet-4": "claude-sonnet-5-5",
+    "claude-sonnet-5": "claude-sonnet-5-5",
+    "claude-3-5-sonnet": "claude-sonnet-5-5",
+    "claude-3-5-haiku": "claude-haiku-5-5",
+}
+_SAID_RETIRED = set()
+
 
 # ---------------------------------------------------------------- exceptions
 
@@ -98,9 +120,18 @@ OpenAIError = APIError  # some scripts catch this name
 
 def resolve_model(model: Optional[str]) -> str:
     m = ("" + (model or "")).strip()
-    if m.startswith("claude-"):
-        return m
-    return FAST_MODEL
+    if not m.startswith("claude-"):
+        return FAST_MODEL
+    now = RETIRED.get(m)
+    if now and now != m:
+        if m not in _SAID_RETIRED:
+            _SAID_RETIRED.add(m)
+            try:
+                sys.stderr.write("claude_chat: " + m + " has been retired; using " + now + "\n")
+            except Exception:
+                pass
+        return now
+    return m
 
 
 def _feature_name() -> str:

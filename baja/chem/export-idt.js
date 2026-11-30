@@ -146,6 +146,15 @@ function (compounds, opts) {
         const rowFor = (name, name_from, given, c, track, sq, synth, idt, source, respelled) => {
             const notes = [];
             const target = (sq && sq.target) || '';
+            // A 5-METHYL CYTOSINE THE CODE DOES NOT DISTINGUISH.
+            //
+            // An IDT code writes a MOE cytosine as /i2MOErC/ whether or not the chain
+            // recorded it as methylated: the two monomers come out as the same code. That is
+            // not something this can decide -- whether /i2MOErC/ means the methylated one is
+            // a house convention with the vendor -- but it is something the person sending
+            // the order should be told, because the SynOligo export writes (5Me-moeC) and
+            // this one cannot.
+            if (c.__methylNote) notes.push(c.__methylNote);
             if (respelled) {
                 notes.push('the bases are the synthesis sequence, not the ones its chain was '
                     + 'built with');
@@ -245,6 +254,20 @@ function (compounds, opts) {
                     + 'taken from anything else' });
                 continue;
             }
+
+            // The residues, read once, for the things the converters cannot say.
+            try {
+                const res = await exec('baja/chem/chain-residues.js', c, {});
+                if (res && res.ok) {
+                    const me = res.units.filter((u) => u.five_methyl
+                        && ('' + (u.sugar || 'd')).toLowerCase() !== 'd').length;
+                    if (me) {
+                        c.__methylNote = 'its chemistry records ' + me + ' 5-methyl cytosine'
+                            + (me === 1 ? '' : 's') + ' on a modified sugar, which an IDT code '
+                            + 'does not distinguish from the unmethylated monomer';
+                    }
+                }
+            } catch (e) { }
 
             const chain = '' + (c.structure || '');
             if (chain) {

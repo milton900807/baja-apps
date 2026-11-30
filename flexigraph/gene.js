@@ -12854,6 +12854,101 @@ pattern, GGGG | Required`
                         }
                     };
 
+                    // SYNOLIGO NOTATION: the same order, written so it can be read.
+                    //
+                    //   (moeG)*(moeT)(moeT) (moeT)(moeA)T* (5Me-dC)*A*(5Me-dC)* ...
+                    //
+                    // An IDT code says /i2MOErC/ where this says (moeC), and it writes a
+                    // methylated MOE cytosine as the same code as the unmethylated one. This
+                    // format names every residue, so a compound whose chemistry an IDT code
+                    // cannot tell apart is unambiguous here. Same rules otherwise: the bases
+                    // are the ordering strand's, and a chemistry that cannot be written in
+                    // full is left out and named.
+                    const downloadSynoligo = async () => {
+                        const esc = (t) => ('' + t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+                        const panel = (title, html) => {
+                            const body = '<div style="font:600 14px Arial;margin:0 0 10px 0;'
+                                + 'color:#0b2545;letter-spacing:.02em">' + esc(title) + '</div>'
+                                + '<div style="font:13px/1.55 Arial;color:#152a3f">' + html + '</div>';
+                            try { showModal({ wid: 'html', data: body }, 660, 480); return; }
+                            catch (e) { }
+                            try { this.setMessage(' ' + ('' + html).replace(/<[^>]+>/g, ' ') + ' '); }
+                            catch (e2) { }
+                        };
+                        try {
+                            const refs = items.map((e) => {
+                                const pe = e.entry, ref = pe && pe.ref;
+                                return ref ? { oligo: ref, track: (pe && pe.track) || null } : null;
+                            }).filter(Boolean);
+                            if (!refs.length) { panel('SynOligo codes', 'No compounds to export.'); return; }
+                            let r = null;
+                            try { r = await exec('baja/chem/export-synoligo.js', refs, {}); }
+                            catch (e) {
+                                panel('SynOligo codes', 'The SynOligo exporter could not be loaded: '
+                                    + esc(e && e.message ? e.message : e)
+                                    + '<div style="font-size:11px;color:#5a7183;margin-top:6px">'
+                                    + 'Nothing was written.</div>');
+                                return;
+                            }
+                            if (!r || !r.ok) {
+                                panel('SynOligo codes', esc((r && r.reason) || 'The export could not run.'));
+                                return;
+                            }
+                            if (r.rows.length) {
+                                const blob = new Blob([(r.csv || r.text) + '\n'],
+                                    { type: 'text/csv;charset=utf-8;' });
+                                const a = document.createElement('a');
+                                a.href = URL.createObjectURL(blob);
+                                a.download = 'compounds-synoligo.csv';
+                                document.body.appendChild(a); a.click();
+                                setTimeout(() => { try { URL.revokeObjectURL(a.href); a.remove(); } catch (e) { } }, 0);
+                            }
+                            const miss = (r.skipped || []).length;
+                            const head = r.rows.length
+                                ? ('<b>' + r.rows.length + ' compound' + (r.rows.length === 1 ? '' : 's')
+                                    + ' written to compounds-synoligo.csv.</b>')
+                                : ('<b>No file was written: none of the ' + refs.length + ' compound'
+                                    + (refs.length === 1 ? ' could' : 's could') + ' be written as '
+                                    + 'SynOligo notation.</b>');
+                            const why = miss
+                                ? ('<div style="margin-top:8px">' + miss + ' left out, with the reason '
+                                    + 'for each:</div><ul style="margin:6px 0 0 16px;padding:0">'
+                                    + r.skipped.slice(0, 12).map((x) => '<li style="margin:3px 0">'
+                                        + esc(x.name) + ' \u2014 ' + esc(x.why) + '</li>').join('')
+                                    + (miss > 12 ? ('<li style="margin:3px 0">+' + (miss - 12) + ' more</li>') : '')
+                                    + '</ul>')
+                                : '<div style="margin-top:8px">Every selected compound is in the file.</div>';
+                            const noted = r.rows.filter((x) => x.note);
+                            const flags = noted.length
+                                ? ('<div style="margin-top:10px">' + noted.length + ' carried something '
+                                    + 'worth saying:</div><ul style="margin:6px 0 0 16px;padding:0">'
+                                    + noted.slice(0, 8).map((x) => '<li style="margin:3px 0">'
+                                        + esc(x.name) + ' \u2014 ' + esc(x.note) + '</li>').join('')
+                                    + (noted.length > 8 ? ('<li style="margin:3px 0">+'
+                                        + (noted.length - 8) + ' more, all of them in the CSV</li>') : '')
+                                    + '</ul>')
+                                : '';
+                            const paste = r.rows.length
+                                ? ('<div style="margin-top:12px;font-size:12px;color:#152a3f">'
+                                    + 'Paste-ready, name and notation per line:</div>'
+                                    + '<textarea readonly onclick="this.select()" '
+                                    + 'style="width:100%;height:140px;box-sizing:border-box;'
+                                    + 'margin-top:4px;resize:vertical;font:11px/1.45 '
+                                    + '\'SFMono-Regular\',Consolas,Menlo,monospace;white-space:pre;'
+                                    + 'border:1px solid #ccd;border-radius:8px;padding:8px;'
+                                    + 'background:#fbfcff;color:#111">' + esc(r.text) + '</textarea>')
+                                : '';
+                            const note = '<div style="font-size:11px;color:#5a7183;margin-top:10px">'
+                                + 'The sugar is written in front of the base, 5Me- in front of a '
+                                + 'methylated cytosine, a bare letter is DNA, and a star is the '
+                                + 'phosphorothioate into the next residue.</div>';
+                            panel('SynOligo codes', head + why + flags + paste + note);
+                        } catch (e) {
+                            panel('SynOligo codes', 'The SynOligo export failed: '
+                                + esc(e && e.message ? e.message : e));
+                        }
+                    };
+
                     // Filter the selection by SEQUENCE. Two actions a designer reaches for after a
                     // lasso: drop the compounds that repeat a sequence already in the set, and drop
                     // the ones whose sequence is low-value -- a homopolymer run, a short tandem
@@ -13117,6 +13212,7 @@ pattern, GGGG | Required`
                         { label: 'Copy synthesis sequences', click: () => { close(); copySeqs('synthesis'); }, move: () => { } },
                         { label: 'Download XLSX', click: () => { close(); downloadXlsx(); }, move: () => { } },
                         { label: 'Download IDT codes', click: () => { close(); downloadIdt(); }, move: () => { } },
+                        { label: 'Download SynOligo codes', click: () => { close(); downloadSynoligo(); }, move: () => { } },
                         { label: 'Filter \u25b8', click: () => { openFilter(); }, move: () => { } },
                         {
                             label: 'Delete (' + items.length + ')', click: async () => {

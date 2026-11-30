@@ -29,7 +29,7 @@ supplies names.
 param(1): the request, in the user's words
 param(2): JSON {"columns": [...], "existing": [[...], ...], "rows_wanted": n, "table": name,
                 "sources": [{"table": name, "cells": [{"ref", "label", "column", "value"}]}]}
-param(3): model id (default "claude-sonnet-4-5")
+param(3): model id (default "claude-sonnet-5-5")
 
 Resolves {"status":"OK","rows":[[...], ...],"note":"..."} or {"status":"ERROR","error":...}
 """
@@ -218,7 +218,7 @@ def _main() -> int:
             wanted = int(table.get("rows_wanted") or 0)
         except (TypeError, ValueError):
             wanted = 0
-        model = str(works.param(3) or "claude-sonnet-4-5").strip() or "claude-sonnet-4-5"
+        model = str(works.param(3) or "claude-sonnet-5-5").strip() or "claude-sonnet-5-5"
         refs: List[str] = []
         srcs = table.get("sources")
         if isinstance(srcs, list):

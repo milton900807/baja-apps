@@ -41,7 +41,7 @@ item, which is a different action presented as the one that was asked for.
 param(1): the sentence
 param(2): JSON list of [{i, path, tooltip?}] -- the flattened menus
 param(3): optional JSON context (what is selected, what the app is showing)
-param(4): model id (default "claude-sonnet-4-5")
+param(4): model id (default "claude-sonnet-5-5")
 param(5): JSON list of [{name, summary, params}] -- the declared operations
 
 Resolves {"status":"OK", "operation": <name|null>, "args": {...}, "pick": <i|null>,
@@ -237,7 +237,7 @@ def _main() -> int:
                 context = json.loads(ctx_raw) if isinstance(ctx_raw, str) else ctx_raw
             except Exception:
                 context = None
-        model = str(works.param(4) or "claude-sonnet-4-5").strip() or "claude-sonnet-4-5"
+        model = str(works.param(4) or "claude-sonnet-5-5").strip() or "claude-sonnet-5-5"
         ops_raw = works.param(5)
         try:
             operations = json.loads(ops_raw) if isinstance(ops_raw, str) else (ops_raw or [])

@@ -33,7 +33,7 @@ ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 # Sonnet rather than Haiku: this is a written document a user will read and act on,
 # not a one-line lookup, and the difference shows in how well it holds five sections
 # of heterogeneous facts together.
-ANTHROPIC_MODEL = os.environ.get("ANTHROPIC_REPORT_MODEL") or "claude-sonnet-4-5"
+ANTHROPIC_MODEL = os.environ.get("ANTHROPIC_REPORT_MODEL") or "claude-sonnet-5-5"
 
 SYSTEM = (
     "You write short technical reports on antisense oligonucleotide designs for the "

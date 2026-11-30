@@ -19,7 +19,7 @@ begins with "=", which would make the note a formula.
 
 param(1): what the notes should say, in the user's words
 param(2): JSON {"table", "headings", "rows": [{"row", "label", "tags", "cells": [...]}], "other_tables": [...]}
-param(3): model id (default "claude-sonnet-4-5")
+param(3): model id (default "claude-sonnet-5-5")
 
 Resolves {"status":"OK","notes":{row: text}} or {"status":"ERROR","error":...}
 """
@@ -122,7 +122,7 @@ def _main() -> int:
             works.resolve({"status": "ERROR", "error": "no rows were sent"})
             return 0
         ids = {str(r.get("row")) for r in rows if isinstance(r, dict) and r.get("row") is not None}
-        model = str(works.param(3) or "claude-sonnet-4-5").strip() or "claude-sonnet-4-5"
+        model = str(works.param(3) or "claude-sonnet-5-5").strip() or "claude-sonnet-5-5"
         works.resolve(_clean(ask(model, request[:2000], table), ids))
     except Exception as e:  # noqa: BLE001
         works.resolve({"status": "ERROR", "error": str(e)})

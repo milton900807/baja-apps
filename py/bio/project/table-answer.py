@@ -28,7 +28,7 @@ is redone from "calc", which is why it must be plain numbers and + - * / ( ) onl
 
 param(1): the question, in the user's words
 param(2): JSON {"asked": name, "tables": [{"name", "columns", "rows", "cells": [{"at", "row", "column", "value", "formula"?, "tags"?}]}]}
-param(3): model id (default "claude-sonnet-4-5")
+param(3): model id (default "claude-sonnet-5-5")
 
 Resolves {"status":"OK","answer":{...}} or {"status":"ERROR","error":...}
 """
@@ -159,7 +159,7 @@ def _main() -> int:
         if not isinstance(canvas, dict) or not canvas.get("tables"):
             works.resolve({"status": "ERROR", "error": "no tables were sent"})
             return 0
-        model = str(works.param(3) or "claude-sonnet-4-5").strip() or "claude-sonnet-4-5"
+        model = str(works.param(3) or "claude-sonnet-5-5").strip() or "claude-sonnet-5-5"
         works.resolve(_clean(ask(model, question[:2000], canvas)))
     except Exception as e:  # noqa: BLE001
         works.resolve({"status": "ERROR", "error": str(e)})

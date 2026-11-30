@@ -84,10 +84,12 @@ PRICES = {
     "claude-opus-4-5": (15.0, 75.0),
     "claude-opus-4-1": (15.0, 75.0),
     "claude-opus-4": (15.0, 75.0),
+    "claude-sonnet-5-5": (3.0, 15.0),
     "claude-sonnet-5": (3.0, 15.0),
     "claude-sonnet-4-5": (3.0, 15.0),
     "claude-sonnet-4": (3.0, 15.0),
     "claude-fable-5-1": (3.0, 15.0),
+    "claude-haiku-5-5": (1.0, 5.0),
     "claude-haiku-4-5": (1.0, 5.0),
     "claude-3-5-haiku": (0.8, 4.0),
 }
