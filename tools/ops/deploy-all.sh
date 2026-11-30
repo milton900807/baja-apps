@@ -120,6 +120,25 @@ if [[ $DO_API -eq 1 ]]; then
     || die "Could not download install-donation-endpoint.py"
   python3 "$TMP/a.py" "$SERVER_DIR"
 
+  # ---- the server learns who is calling --------------------------------------------
+  #
+  # Every endpoint takes the caller's address out of the request and believes it, and
+  # /save-user-data picks which account's folder to write into from that field. This
+  # verifies the address ONCE, at the token exchange, where it came back from the
+  # provider rather than from the browser, and carries it afterwards in a token the
+  # server signs. Nothing is enforced yet: it mints, verifies, adds /session/whoami and
+  # logs a line when a verified session disagrees with the claim. A 403 today would lock
+  # out every client that is not sending the token yet.
+  #
+  # After this, watch for "[session] claim does not match" in the server log. Enforcement
+  # is the next change, once those lines have gone quiet.
+  step "The server learns who is calling"
+  if curl -fsSL "$RAW/$REF/tools/hotfix/install-session-identity.py" -o "$TMP/sess.py" 2>/dev/null; then
+    python3 "$TMP/sess.py" "$SERVER_DIR" || say "  Not applied (see above). Everything else carries on."
+  else
+    say "  install-session-identity.py is not at ${REF:0:12}; skipped."
+  fi
+
   # The credit gate and the status route used to answer "is this person entitled" with two
   # different implementations, and only one of them knew about the early-access year. One
   # function answers it now, and it reads EVERY Stripe customer record at the address: Stripe
