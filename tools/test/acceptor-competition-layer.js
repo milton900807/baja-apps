@@ -45,8 +45,12 @@ const load = async (p, ...a) => {
 };
 global.lion_engine = { exec: (p, ...a) => load(p, ...a), createIonFunction: (f) => f, getIonFunction: (r) => r };
 
+// A track 64 kb wide, which is the case that broke it: the window is a few hundred bases
+// inside it, and a layer built over the window's own span gets stretched across the whole
+// track by the per-frame setWidth in track.js.
+const T_XI = 0, T_XF = 64000;
 const mkTrack = () => {
-    const t = { name: 'STMN2', track_layers: [] };
+    const t = { name: 'STMN2', xi: T_XI, xf: T_XF, track_layers: [] };
     t.addLayer = (l) => { t.track_layers.push(l); };
     return t;
 };
@@ -93,6 +97,20 @@ const draw = (t, g, res) => load('baja/bio/splicing/acceptor-competition-layer.j
         + made.below_floor);
 
     const at = (x1, x2) => iv.find((i) => Math.min(i.x1, i.x2) === x1 && Math.max(i.x1, i.x2) === x2);
+
+    // ---- THE LAYER'S FRAME IS THE TRACK'S, NOT THE DATA'S ---------------------------------
+    // Every frame the track sets its layers' screen width to the TRACK's width, while the
+    // layer's x range stays whatever the constructor got. A layer built over its own data
+    // span is therefore stretched from that span across the whole track: a 221-base window
+    // on a 64 kb gene drew its first bar as a line across the entire screen. The intervals
+    // are in track coordinates either way; only the frame they are read against changes.
+    ok(L.tgraph && +L.tgraph.xmin === T_XI && +L.tgraph.xmax === T_XF,
+        'the layer spans the track, not the window: '
+        + (L.tgraph ? (L.tgraph.xmin + '..' + L.tgraph.xmax) : 'no tgraph')
+        + ' against ' + T_XI + '..' + T_XF);
+    ok(L.minIntervalPx > 0,
+        'and a two-base acceptor bar has a painted-width floor so it is not sub-pixel: '
+        + L.minIntervalPx);
 
     // ---- THE ACCEPTOR IS ITS OWN TWO BASES ------------------------------------------------
     ok(!!at(998, 999), 'the acceptor is drawn as the two bases of its own AG: '
@@ -167,6 +185,15 @@ const draw = (t, g, res) => load('baja/bio/splicing/acceptor-competition-layer.j
     ok(!spans.some((s) => s[0] < 1000 && s[1] > 1000),
         'nothing is drawn across the far end of the exon, which is what a plus-strand '
         + 'assumption would produce');
+
+    // ---- A TRACK WITH NO RANGE ------------------------------------------------------------
+    // Without xi/xf there is no frame to draw against, and guessing one is how the stretch
+    // got in. This fixture is also what the test itself used to pass, which is why it missed
+    // the bug entirely.
+    const noRange = mkTrack(); delete noRange.xi; delete noRange.xf;
+    made = await draw(noRange, mkGraph(), PLUS);
+    ok(made === null && noRange.track_layers.length === 0,
+        'a track with no coordinate range draws nothing rather than a stretched layer');
 
     // ---- NOTHING WORTH DRAWING ------------------------------------------------------------
     const weak = JSON.parse(JSON.stringify(PLUS));

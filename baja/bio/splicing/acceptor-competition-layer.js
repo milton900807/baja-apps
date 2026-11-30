@@ -91,8 +91,24 @@ function (graph, track, exon, result) {
             });
         }
 
-        const lo = Math.min.apply(null, spans.map((s) => s.x1));
-        const hi = Math.max.apply(null, spans.map((s) => s.x2));
+        // THE LAYER'S X DOMAIN IS THE TRACK'S, NOT THE DATA'S.
+        //
+        // Every frame the track sets each of its layers' screen width to the TRACK's full
+        // width (track.js: l.setWidth(graph.screenWidth(this.tgraph.width))), while the
+        // layer's own x range stays whatever the constructor was given. So a layer built
+        // over the span of its own data is stretched from that span across the whole track:
+        // this window is ~600 bases of a 64 kb gene, and its first bar came out as a line
+        // across the entire screen. baja/bio/conservation-layer.js builds over
+        // track.xi..track.xf for exactly this reason, and so does this.
+        //
+        // The intervals are in track coordinates either way. Only the frame they are read
+        // against changes, which is the whole of the fault.
+        const lo = Math.min(+t.xi, +t.xf), hi = Math.max(+t.xi, +t.xf);
+        if (!isFinite(lo) || !isFinite(hi) || hi <= lo) {
+            say('The competing acceptors could not be drawn: ' + (t.name || 'the track')
+                + ' has no coordinate range to draw against.');
+            return null;
+        }
         const layer = new TrackLayer(NAME, lo, 0, hi, 1);
         layer.type = 'TrackLayer';
         layer.data_type = 'ACCEPTOR_COMPETITION';
@@ -114,6 +130,11 @@ function (graph, track, exon, result) {
         const BASE = 0.40, STEP = 0.14, MAX_LANES = 5;
         layer.barHeightPx = 9;
         layer.laneStep = STEP;
+        // A FLOOR ON THE DRAWN WIDTH, NOT ON THE COORDINATES. The acceptor's own bar is the
+        // two bases of its AG, which at whole-gene zoom is a fraction of a pixel and draws
+        // as nothing at all. minIntervalPx widens what is PAINTED and leaves x1 and x2
+        // alone, so the tick sits exactly where the site is.
+        layer.minIntervalPx = 3;
         // Two rivals on opposite sides of the acceptor both end at the exon's 5' end, so
         // their spans overlap and can coincide exactly. addInterval drops a bar whose span
         // matches one already stored unless this is set.

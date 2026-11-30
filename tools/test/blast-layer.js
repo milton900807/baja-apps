@@ -54,6 +54,9 @@ const last = () => said[said.length - 1] || '';
 
 const PROT = 'MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQ';   // 33 residues
 // Residue n (1-based) has its codon starting at 1000 + 3(n-1) on a plus-strand track.
+// Wide enough for both strands: the minus-strand fixture walks its codons downward from
+// 1000, so the track has to reach below zero.
+const T_XI = -20000, T_XF = 64000;
 const mkTrack = (strand) => {
     const cdsi = [];
     let i = 1000;
@@ -63,7 +66,12 @@ const mkTrack = (strand) => {
         i += 3 * step;
     }
     return {
-        name: 'DNM1', strand: strand || 1, annotations: [], track_layers: [],
+        // A TRACK MUCH WIDER THAN THE HITS, which is the real case and the one this fixture
+        // used to leave out: a gene track is tens of kilobases and its CDS is a fraction of
+        // that. Without xi/xf here the layer's frame could not be checked at all, and the
+        // stretch below went unnoticed.
+        name: 'DNM1', strand: strand || 1, xi: T_XI, xf: T_XF,
+        annotations: [], track_layers: [],
         orf: { sequence: PROT, cdsi: cdsi },
         addLayer(l) { this.track_layers.push(l); },
         getProteinSequence() { return PROT; }
@@ -84,6 +92,16 @@ const layerOf = (t) => (t.track_layers || []).find((l) => l && l.data_type === '
         database_label: 'UniProtKB/Swiss-Prot (reviewed)', job: 'ncbiblast-X-p1m', queryLen: 33
     });
     ok(!!L && layerOf(t) === L, 'the layer goes on the track');
+    // THE LAYER'S FRAME IS THE TRACK'S, NOT THE HITS'. Every frame the track sets its
+    // layers' screen width to the TRACK's width while the layer's x range stays whatever
+    // the constructor got, so a layer built over the hits' own span is stretched from that
+    // span across the whole track: bars wrong by the ratio between the two, which looks
+    // entirely plausible. Every other layer in the editor builds over the track, and this
+    // one did not; the fixture had no xi/xf, so nothing here could see it.
+    ok(L && L.tgraph && +L.tgraph.xmin === T_XI && +L.tgraph.xmax === T_XF,
+        'the layer spans the track, not the hits: '
+        + (L && L.tgraph ? (L.tgraph.xmin + '..' + L.tgraph.xmax) : 'no tgraph')
+        + ' against ' + T_XI + '..' + T_XF);
     let iv = (L.intervals || [])[0];
     // Residue 1 starts at 1000; residue 33 starts at 1000 + 3*32 = 1096 and its last base
     // is 1098. Worked out here rather than read off the code.

@@ -2256,6 +2256,16 @@ if [[ $DO_API -eq 1 ]]; then
   install_group "draw the competing acceptors on the track" \
     "baja/bio/splicing/acceptor-competition-layer.js:THE BAR IS THE CONSEQUENCE, NOT THE SITE" \
     "baja/bio/splicing/acceptor-competition-view.js:ONTO THE TRACK, AND THEN OUT OF THE WAY"
+
+  # ---- a layer is read against the TRACK's x range, not its own data's -------------
+  #
+  # Two files, one fault. The track sets every layer's screen width to its own width each
+  # frame, so a layer built over the span of its data is stretched from that span across
+  # the whole track. blast-layer.js had it from the start and nothing saw it, because its
+  # test fixture had no xi/xf either.
+  install_group "layers are drawn in the track's frame, not their data's" \
+    "baja/bio/splicing/acceptor-competition-layer.js:THE LAYER'S X DOMAIN IS THE TRACK'S, NOT THE DATA'S" \
+    "baja/bio/protein/blast-layer.js:THE LAYER'S X DOMAIN IS THE TRACK'S, NOT THE HITS'"
 fi
 
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------

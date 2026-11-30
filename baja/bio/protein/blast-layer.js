@@ -89,8 +89,27 @@ function (graph, track, rows, meta) {
             return null;
         }
 
-        const lo = Math.min(...spans.map((s) => s.x1));
-        const hi = Math.max(...spans.map((s) => s.x2));
+        // THE LAYER'S X DOMAIN IS THE TRACK'S, NOT THE HITS'.
+        //
+        // Every frame the track sets each layer's screen width to the TRACK's full width
+        // (track.js: l.setWidth(graph.screenWidth(this.tgraph.width))) while the layer's own
+        // x range stays whatever the constructor was given. Built over the hits' own span,
+        // this layer was therefore stretched from that span across the whole track: for a
+        // whole-protein BLAST on a gene track the CDS is a fraction of the gene, and for a
+        // BLAST of a SELECTION it is a fraction of that again. The bars landed in the wrong
+        // place by the ratio between the two, which is a picture that looks entirely
+        // plausible.
+        //
+        // Every other layer in the editor builds over the track -- conservation-layer.js,
+        // cdd-domain-layer.js, cis-attribution.js, aso-walk.js -- and this was the outlier.
+        // The intervals are in track coordinates either way; only the frame they are read
+        // against changes.
+        const lo = Math.min(+t.xi, +t.xf), hi = Math.max(+t.xi, +t.xf);
+        if (!isFinite(lo) || !isFinite(hi) || hi <= lo) {
+            say('The hits could not be drawn: ' + (t.name || 'the track')
+                + ' has no coordinate range to draw them against. The table has them.');
+            return null;
+        }
         const layer = new TrackLayer(NAME, lo, 0, hi, 1);
         layer.type = 'TrackLayer';
         layer.data_type = 'BLAST';
