@@ -20,8 +20,15 @@ function (compound, opts) {
     // Three spellings exist and all three are read here:
     //
     //   moe(A)sp.d(5meC)p     what generateCompound writes, wrapped as RNA1{...}$$$$
+    //   [moe](A)[sp]          the same thing with the monomer names bracketed, which is what
+    //                         the saved files on the server actually hold
     //   [A]moe.sp.[5meC]d     the older spelling, base in brackets ahead of the sugar
     //   units / notation      what a pasted quote carries
+    //
+    // THE BRACKETED LINKAGE IS THE ONE THAT MATTERED. A linkage written "[sp]" rather than
+    // "sp" was read as no linkage at all, so a fully phosphorothioated gapmer came back with
+    // twenty phosphodiester bonds: an oligo that would be made, shipped, and degraded in
+    // serum before it reached anything.
     //
     // Resolves { ok, units, problems, source }
 
@@ -57,9 +64,10 @@ function (compound, opts) {
             const toks = ('' + chains[0]).split('.').map((x) => x.trim()).filter((x) => x.length);
             for (let i = 0; i < toks.length; i++) {
                 const t = toks[i];
-                // A bare linkage token between residues attaches to the residue before it.
-                if (t === 'sp' || t === 'p') {
-                    if (units.length && t === 'sp') units[units.length - 1].ps_after = true;
+                // A linkage token between residues attaches to the residue before it, whether
+                // it is written bare or bracketed.
+                if (/^\[?(sp|p)\]?$/.test(t)) {
+                    if (units.length && /sp/.test(t)) units[units.length - 1].ps_after = true;
                     continue;
                 }
                 let sugar = '', raw = '';
@@ -81,9 +89,10 @@ function (compound, opts) {
                 if (!/^[ACGTUN]$/.test(base)) { say('cannot read the base in "' + t + '"'); continue; }
 
                 units.push({ base: base, sugar: key, sugar_name: SUGAR[key],
-                    five_methyl: fiveMe, ps_after: /\)\s*sp$/.test(t) || /^sp/i.test('') });
-                // The linkage written ON this residue, as these templates do.
-                if (/\)\s*sp$/.test(t)) units[units.length - 1].ps_after = true;
+                    five_methyl: fiveMe, ps_after: false });
+                // The linkage written ON this residue, as these templates do -- "moe(A)sp"
+                // and "[moe](A)[sp]" are the same bond.
+                if (/\)\s*\[?sp\]?$/.test(t)) units[units.length - 1].ps_after = true;
             }
             // The last residue's linkage is a linkage to nothing.
             if (units.length) units[units.length - 1].ps_after = false;

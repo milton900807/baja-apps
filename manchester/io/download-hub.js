@@ -19,6 +19,37 @@ function (graph, layout) {
         const trackChrom = (t) => (t && t.chr != null && ('' + t.chr) !== '') ? ('chr' + ('' + t.chr).replace(/^chr/i, '')) : '';
         const trackStrandSym = (t) => (t && t.strand == 1) ? '+' : (t && (t.strand == -1 || t.strand == 0) ? '-' : '.');
 
+        // THE SEQUENCES, THROUGH THE ONE ACCESSOR.
+        //
+        // These rows read o.sequence and o.synthesisSequence straight off the compound, and
+        // on a minus-strand track generateCompound writes the SAME string into both: a
+        // download came out with "sequence" and "synthesisSequence" holding the identical
+        // eighteen bases, which is the target twice and an order nowhere.
+        // baja/bio/compound-sequences.js is the one place that works out which strand would
+        // actually be ordered, and it is what every other export here goes through.
+        let __S = null;
+        try { __S = await exec('baja/bio/compound-sequences.js'); } catch (e) { __S = null; }
+        const seqsOf = (o, t) => {
+            try { if (__S) return __S.of(o, t); } catch (e) { }
+            return { sequence: '', target: '', synthesis: '', sense: '', antisense: '',
+                duplex: '', chemistry: '', synthesis_problem: '' };
+        };
+        // A SEQUENCE IS NOT A NAME. A compound placed from a two-column paste takes the first
+        // column as its name and that column is the target, so the name column of a download
+        // read as a sequence sitting beside its own antisense.
+        const isSeq = (v) => { const u = ('' + (v == null ? '' : v)).trim();
+            return u.length >= 8 && !/[^ACGTUNacgtun]/.test(u); };
+        const nameOf = (o, t) => {
+            const given = ('' + (o.name == null ? '' : o.name)).trim();
+            if (given && !isSeq(given)) return given;
+            const id = ('' + (o.id == null ? '' : o.id)).trim();
+            if (id && !isSeq(id)) return id;
+            if (t && t.name && num(o.xi) !== '' && num(o.xf) !== '') {
+                return ('' + t.name).replace(/\s+/g, '_') + '_' + num(o.xi) + '-' + num(o.xf);
+            }
+            return given || id || 'oligo';
+        };
+
         // Download a text blob straight from the browser.
         const saveText = (text, filename, mime) => {
             try {
@@ -73,19 +104,26 @@ function (graph, layout) {
 
         // ---- flatten the graph into rows / json / bed for a given scope -----------------
         const oligoRow = (t, o) => {
-            const row = {
+            const q = seqsOf(o, t);
+            // target_sequence and synthesis_sequence are separate columns with different
+            // contents: what the compound binds, and the strand you would order. A download
+            // with one sequence column, or two holding the same string, cannot say which of
+            // them it is holding, and that is the whole question when the file goes to a
+            // vendor. synthesis_note says why there is no ordering strand when there is none,
+            // rather than leaving an empty cell to be guessed at.
+            return {
                 track: t.name || '', chrom: trackChrom(t), strand: trackStrandSym(t),
-                id: o.id != null ? o.id : '', name: o.name != null ? o.name : '',
+                id: o.id != null ? o.id : '', name: nameOf(o, t),
                 type: o.type != null ? o.type : '', start: num(o.xi), end: num(o.xf) !== '' ? num(o.xf) + 1 : '',
                 structure: o.structure != null ? o.structure : '',
-                sequence: o.sequence != null ? o.sequence : '',
-                synthesisSequence: o.synthesisSequence != null ? o.synthesisSequence : ''
+                target_sequence: q.target || '',
+                synthesis_sequence: q.synthesis || '',
+                synthesis_note: q.synthesis_problem || ''
             };
-            return row;
         };
         const oligoBed = (t, o) => ({
             chrom: trackChrom(t), start: num(o.xi), end: num(o.xf) !== '' ? num(o.xf) + 1 : '',
-            name: (o.id != null ? o.id : (o.name || 'oligo')) + (o.synthesisSequence ? ('_' + o.synthesisSequence) : ''),
+            name: nameOf(o, t) + ((seqsOf(o, t).synthesis) ? ('_' + seqsOf(o, t).synthesis) : ''),
             score: '.', strand: trackStrandSym(t)
         });
         const snpRow = (t, v) => ({
@@ -287,12 +325,16 @@ function (graph, layout) {
         };
         // One detailed row per ASO/compound, with everything a report wants to show.
         const asoReportRow = (t, o) => ({
-            track: t.name || '', id: o.id != null ? o.id : '', name: o.name != null ? o.name : '',
+            track: t.name || '', id: o.id != null ? o.id : '', name: nameOf(o, t),
             type: o.type || '', chrom: trackChrom(t), strand: trackStrandSym(t),
             start: num(o.xi), end: num(o.xf) !== '' ? num(o.xf) + 1 : '',
-            length: (o.sequence || '').length || (num(o.xf) !== '' && num(o.xi) !== '' ? Math.abs(num(o.xf) - num(o.xi)) + 1 : ''),
-            target_sequence: o.sequence != null ? o.sequence : '',
-            synthesis_sequence: o.synthesisSequence != null ? o.synthesisSequence : '',
+            length: (seqsOf(o, t).synthesis || '').length || (num(o.xf) !== '' && num(o.xi) !== '' ? Math.abs(num(o.xf) - num(o.xi)) + 1 : ''),
+            // o.sequence is the target by the convention the editor writes to, but it is not
+            // the target on every compound, and synthesisSequence holds the target too on a
+            // minus-strand track. Both come from the one accessor.
+            target_sequence: seqsOf(o, t).target || '',
+            synthesis_sequence: seqsOf(o, t).synthesis || '',
+            synthesis_note: seqsOf(o, t).synthesis_problem || '',
             chemistry: o.structure != null ? o.structure : '',
             off_target: offSummary(o),
             mismatches: (Array.isArray(o.mismatch) && o.mismatch.length) ? o.mismatch.join(', ') : '',

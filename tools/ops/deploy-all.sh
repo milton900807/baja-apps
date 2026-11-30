@@ -2390,7 +2390,7 @@ if [[ $DO_API -eq 1 ]]; then
   # column from o.sequence when the field was empty, which is the target.
   install_group "an IDT order is spelled with the synthesis sequence" \
     "baja/chem/export-idt.js:two chain spellings in the application" \
-    "flexigraph/gene.js:A MODAL, NOT A SIDE MENU" \
+    "flexigraph/gene.js:NO FALLBACK TO r.sequence" \
     "baja/manchester/menu/mouse-over-highlight.js:THE ORDERING STRAND, NOT THE FIELD" \
     "baja/bio/compound-sequences.js:TWO SEQUENCES IN ONE FIELD ARE NOT ONE SEQUENCE"
 
@@ -2416,7 +2416,7 @@ if [[ $DO_API -eq 1 ]]; then
     "baja/chem/chain-residues.js:RESIDUES, ONE AT A TIME" \
     "baja/chem/export-synoligo.js:COMPOUNDS AS SYNOLIGO NOTATION" \
     "baja/chem/export-idt.js:A 5-METHYL CYTOSINE THE CODE DOES NOT DISTINGUISH" \
-    "flexigraph/gene.js:SYNOLIGO NOTATION: the same order, written so it can be read"
+    "flexigraph/gene.js:the two formats that are ORDERS"
 
   # ---- the panels in the top left open their options ------------------------------
   #
@@ -2427,6 +2427,34 @@ if [[ $DO_API -eq 1 ]]; then
   # selection's menu instead of consuming the click and doing nothing.
   install_group "the top-left panels open their options on a click" \
     "flexigraph/gene.js:THE OPTIONS, NOT A PILL"
+
+  # ---- one exporter, four shapes, two menus ---------------------------------------
+  #
+  # The selection menu and the whole-board Oligos menu were each going to carry their
+  # own copy of every format, and the one that matters -- an IDT code, which becomes a
+  # purchase order -- would have had two implementations with one of them going stale.
+  # exportCompounds is the single definition; each menu decides only WHICH compounds.
+  install_group "export compounds as IDT, SynOligo, sequences or BED" \
+    "flexigraph/gene.js:EXPORT A SET OF COMPOUNDS, IN ONE OF THE FOUR SHAPES"
+
+  # ---- the chain spelling the saved files actually hold ----------------------------
+  #
+  # A compound's chain on the server is "[moe](T)[sp]", not "moe(T)sp". Both readers
+  # matched the bare form only, so a linkage written "[sp]" was read as NO LINKAGE: a
+  # fully phosphorothioated gapmer came out of the IDT export with no stars anywhere.
+  # That orders the same bases with phosphodiester bonds -- made, shipped, and degraded
+  # in serum before it reaches anything, with nothing about the file looking wrong.
+  install_group "a bracketed linkage is a phosphorothioate" \
+    "baja/chem/chain-residues.js:THE BRACKETED LINKAGE IS THE ONE THAT MATTERED" \
+    "baja/chem/structure/idt/idt-format.js:BRACKETED OR BARE: the saved files hold"
+
+  # ---- the download hub had the target in both sequence columns --------------------
+  #
+  # It read o.sequence and o.synthesisSequence off the compound, and on a minus-strand
+  # track generateCompound writes the same string into both: an XLSX with the target
+  # twice and the ordering strand nowhere. The name column held the target too.
+  install_group "a download names the target and the ordering strand apart" \
+    "manchester/io/download-hub.js:THE SEQUENCES, THROUGH THE ONE ACCESSOR"
 
   # ---- a retired model id is one line to fix, not twenty-two -----------------------
   #

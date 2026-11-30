@@ -10958,6 +10958,27 @@ pattern, GGGG | Required`
                         },
                         move: () => { }
                     });
+                    // EXPORT EVERY COMPOUND ON THE BOARD, WITHOUT SELECTING THEM FIRST.
+                    //
+                    // "Highlight all oligos & Download" above does select them: it is a
+                    // different action that happens to end in a download, and wanting a file
+                    // is not wanting the canvas lit up and the selection replaced. This is
+                    // just the file, in whichever of the four shapes is being asked for.
+                    sub.push({
+                        label: 'Export ▸',
+                        click: () => {
+                            const pairs = items.map((x) => ({ oligo: x.o, track: x.t }));
+                            const go = (fmt) => { close(); this.exportCompounds(fmt, pairs); };
+                            show([
+                                { label: 'IDT codes (' + items.length + ')', click: () => { go('idt'); }, move: () => { } },
+                                { label: 'SynOligo notation (' + items.length + ')', click: () => { go('synoligo'); }, move: () => { } },
+                                { label: 'Sequences → CSV', click: () => { go('sequences'); }, move: () => { } },
+                                { label: 'Positions → BED', click: () => { go('bed'); }, move: () => { } },
+                                { label: '‹ Back', click: () => { openOligos(offset); }, move: () => { } },
+                            ]);
+                        },
+                        move: () => { }
+                    });
                     // Alongside "Select all oligos", offer running off-targets on all —
                     // but never in a read-only (viewer) screen.
                     if (!this.readonly) sub.push({ label: 'Run off-targets: all', click: () => { runOffTargetsAll(); }, move: () => { } });
@@ -12750,217 +12771,24 @@ pattern, GGGG | Required`
                     // So baja/chem/export-idt.js leaves out any compound whose chemistry it
                     // cannot fully write, and this says which ones and why rather than
                     // reporting a file that quietly holds fewer compounds than were selected.
-                    const downloadIdt = async () => {
-                        // EVERY BRANCH OF THIS SHOWS SOMETHING. It reported through
-                        // setMessage, a line in the corner that fades, and when every
-                        // compound is refused there is no file either -- so the whole action
-                        // was indistinguishable from a dead menu item. That is exactly how it
-                        // was reported: "download IDT codes does nothing".
-                        //
-                        // A refusal here is not a failure, it is the answer: these compounds
-                        // cannot be written as an order without claiming chemistry they do
-                        // not have. It has to be as visible as a download.
-                        const esc = (t) => ('' + t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-                        // A MODAL, NOT A SIDE MENU. A side-menu row is one line of a fixed
-                        // width and the text is cut off with an ellipsis, so the report that
-                        // was added to say WHY nothing was written read "none of the 1
-                        // compound could be expressed as an IDT ord…" -- the sentence that
-                        // carries the answer is the part that does not fit. The reasons are
-                        // paragraphs and a list, so they get a window.
-                        const panel = (title, html) => {
-                            const body = '<div style="font:600 14px Arial;margin:0 0 10px 0;'
-                                + 'color:#0b2545;letter-spacing:.02em">' + esc(title) + '</div>'
-                                + '<div style="font:13px/1.55 Arial;color:#152a3f">' + html + '</div>';
-                            try { showModal({ wid: 'html', data: body }, 620, 460); return; }
-                            catch (e) { }
-                            try { this.setMessage(' ' + ('' + html).replace(/<[^>]+>/g, ' ') + ' '); }
-                            catch (e2) { }
-                        };
-                        try {
-                            // The TRACK travels with each compound: a hand-placed one has no
-                            // stored target and its ordering strand can only be worked out
-                            // from the stretch of transcript underneath it.
-                            const refs = items.map((e) => {
-                                const pe = e.entry, ref = pe && pe.ref;
-                                return ref ? { oligo: ref, track: (pe && pe.track) || null } : null;
-                            }).filter(Boolean);
-                            if (!refs.length) { panel('IDT codes', 'No compounds to export.'); return; }
-                            let r = null;
-                            try { r = await exec('baja/chem/export-idt.js', refs, {}); }
-                            catch (e) {
-                                // A missing or broken module is its own answer, and saying so
-                                // beats a silent nothing: this is the branch a half-finished
-                                // deploy lands in.
-                                panel('IDT codes', 'The IDT exporter could not be loaded: '
-                                    + esc(e && e.message ? e.message : e)
-                                    + '<div style="font-size:11px;color:#5a7183;margin-top:6px">'
-                                    + 'Nothing was written.</div>');
-                                return;
-                            }
-                            if (!r || !r.ok) {
-                                panel('IDT codes', esc((r && r.reason) || 'The IDT export could not run.'));
-                                return;
-                            }
-                            // THE FILE IS A CSV WITH COLUMN TITLES. A file of bare columns
-                            // is read wrongly once and then trusted, and this one carries the
-                            // target beside the strand being ordered so the two can be checked
-                            // against each other. The paste-ready two columns are in the
-                            // window instead, where they can be copied straight into a vendor
-                            // form without a round trip through a file.
-                            if (r.rows.length) {
-                                const blob = new Blob([(r.csv || r.text) + '\n'],
-                                    { type: 'text/csv;charset=utf-8;' });
-                                const a = document.createElement('a');
-                                a.href = URL.createObjectURL(blob);
-                                a.download = 'compounds-idt.csv';
-                                document.body.appendChild(a); a.click();
-                                setTimeout(() => { try { URL.revokeObjectURL(a.href); a.remove(); } catch (e) { } }, 0);
-                            }
-                            const miss = (r.skipped || []).length;
-                            const head = r.rows.length
-                                ? ('<b>' + r.rows.length + ' compound' + (r.rows.length === 1 ? '' : 's')
-                                    + ' written to compounds-idt.csv.</b>')
-                                : ('<b>No file was written: none of the ' + refs.length + ' compound'
-                                    + (refs.length === 1 ? ' could' : 's could') + ' be expressed as '
-                                    + 'an IDT order.</b>');
-                            const why = miss
-                                ? ('<div style="margin-top:8px">' + miss + ' left out, with the reason '
-                                    + 'for each:</div><ul style="margin:6px 0 0 16px;padding:0">'
-                                    + r.skipped.slice(0, 12).map((x) => '<li style="margin:3px 0">'
-                                        + esc(x.name) + ' \u2014 ' + esc(x.why) + '</li>').join('')
-                                    + (miss > 12 ? ('<li style="margin:3px 0">+' + (miss - 12) + ' more</li>') : '')
-                                    + '</ul>')
-                                : '<div style="margin-top:8px">Every selected compound is in the file.</div>';
-                            const note = '<div style="font-size:11px;color:#5a7183;margin-top:10px">'
-                                + 'A code that leaves a modification out is a VALID order for an '
-                                + 'unmodified oligo, so a compound whose chemistry cannot be written '
-                                + 'in full is left out rather than guessed at.</div>';
-                            // ANYTHING THE EXPORT HAD TO SAY ABOUT A ROW IT DID WRITE. A row
-                            // whose stored target disagrees with the track under it is still
-                            // ordered -- the track is the site -- but which allele was meant
-                            // is the designer's call and cannot be made here.
-                            const noted = r.rows.filter((x) => x.note);
-                            const flags = noted.length
-                                ? ('<div style="margin-top:10px">' + noted.length + ' of the '
-                                    + 'written compound' + (r.rows.length === 1 ? '' : 's')
-                                    + ' carried something worth saying:</div>'
-                                    + '<ul style="margin:6px 0 0 16px;padding:0">'
-                                    + noted.slice(0, 8).map((x) => '<li style="margin:3px 0">'
-                                        + esc(x.name) + ' \u2014 ' + esc(x.note) + '</li>').join('')
-                                    + (noted.length > 8 ? ('<li style="margin:3px 0">+'
-                                        + (noted.length - 8) + ' more, all of them in the CSV</li>') : '')
-                                    + '</ul>')
-                                : '';
-                            const paste = r.rows.length
-                                ? ('<div style="margin-top:12px;font-size:12px;color:#152a3f">'
-                                    + 'Paste-ready, name and code per line:</div>'
-                                    + '<textarea readonly onclick="this.select()" '
-                                    + 'style="width:100%;height:120px;box-sizing:border-box;'
-                                    + 'margin-top:4px;resize:vertical;font:11px/1.45 '
-                                    + '\'SFMono-Regular\',Consolas,Menlo,monospace;white-space:pre;'
-                                    + 'border:1px solid #ccd;border-radius:8px;padding:8px;'
-                                    + 'background:#fbfcff;color:#111">' + esc(r.text) + '</textarea>')
-                                : '';
-                            panel('IDT codes', head + why + flags + paste + note);
-                        } catch (e) {
-                            panel('IDT codes', 'The IDT export failed: ' + esc(e && e.message ? e.message : e));
-                        }
-                    };
-
-                    // SYNOLIGO NOTATION: the same order, written so it can be read.
+                    // THE SAME EXPORTS AS THE WHOLE-BOARD MENU, OVER THE SELECTION.
                     //
-                    //   (moeG)*(moeT)(moeT) (moeT)(moeA)T* (5Me-dC)*A*(5Me-dC)* ...
+                    // These were written out here in full, which meant an IDT code -- the one
+                    // export that becomes a purchase order -- had two implementations, and the
+                    // one that was not being looked at would have gone stale. exportCompounds
+                    // is the single definition; this decides only WHICH compounds.
                     //
-                    // An IDT code says /i2MOErC/ where this says (moeC), and it writes a
-                    // methylated MOE cytosine as the same code as the unmethylated one. This
-                    // format names every residue, so a compound whose chemistry an IDT code
-                    // cannot tell apart is unambiguous here. Same rules otherwise: the bases
-                    // are the ordering strand's, and a chemistry that cannot be written in
-                    // full is left out and named.
-                    const downloadSynoligo = async () => {
-                        const esc = (t) => ('' + t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-                        const panel = (title, html) => {
-                            const body = '<div style="font:600 14px Arial;margin:0 0 10px 0;'
-                                + 'color:#0b2545;letter-spacing:.02em">' + esc(title) + '</div>'
-                                + '<div style="font:13px/1.55 Arial;color:#152a3f">' + html + '</div>';
-                            try { showModal({ wid: 'html', data: body }, 660, 480); return; }
-                            catch (e) { }
-                            try { this.setMessage(' ' + ('' + html).replace(/<[^>]+>/g, ' ') + ' '); }
-                            catch (e2) { }
-                        };
-                        try {
-                            const refs = items.map((e) => {
-                                const pe = e.entry, ref = pe && pe.ref;
-                                return ref ? { oligo: ref, track: (pe && pe.track) || null } : null;
-                            }).filter(Boolean);
-                            if (!refs.length) { panel('SynOligo codes', 'No compounds to export.'); return; }
-                            let r = null;
-                            try { r = await exec('baja/chem/export-synoligo.js', refs, {}); }
-                            catch (e) {
-                                panel('SynOligo codes', 'The SynOligo exporter could not be loaded: '
-                                    + esc(e && e.message ? e.message : e)
-                                    + '<div style="font-size:11px;color:#5a7183;margin-top:6px">'
-                                    + 'Nothing was written.</div>');
-                                return;
-                            }
-                            if (!r || !r.ok) {
-                                panel('SynOligo codes', esc((r && r.reason) || 'The export could not run.'));
-                                return;
-                            }
-                            if (r.rows.length) {
-                                const blob = new Blob([(r.csv || r.text) + '\n'],
-                                    { type: 'text/csv;charset=utf-8;' });
-                                const a = document.createElement('a');
-                                a.href = URL.createObjectURL(blob);
-                                a.download = 'compounds-synoligo.csv';
-                                document.body.appendChild(a); a.click();
-                                setTimeout(() => { try { URL.revokeObjectURL(a.href); a.remove(); } catch (e) { } }, 0);
-                            }
-                            const miss = (r.skipped || []).length;
-                            const head = r.rows.length
-                                ? ('<b>' + r.rows.length + ' compound' + (r.rows.length === 1 ? '' : 's')
-                                    + ' written to compounds-synoligo.csv.</b>')
-                                : ('<b>No file was written: none of the ' + refs.length + ' compound'
-                                    + (refs.length === 1 ? ' could' : 's could') + ' be written as '
-                                    + 'SynOligo notation.</b>');
-                            const why = miss
-                                ? ('<div style="margin-top:8px">' + miss + ' left out, with the reason '
-                                    + 'for each:</div><ul style="margin:6px 0 0 16px;padding:0">'
-                                    + r.skipped.slice(0, 12).map((x) => '<li style="margin:3px 0">'
-                                        + esc(x.name) + ' \u2014 ' + esc(x.why) + '</li>').join('')
-                                    + (miss > 12 ? ('<li style="margin:3px 0">+' + (miss - 12) + ' more</li>') : '')
-                                    + '</ul>')
-                                : '<div style="margin-top:8px">Every selected compound is in the file.</div>';
-                            const noted = r.rows.filter((x) => x.note);
-                            const flags = noted.length
-                                ? ('<div style="margin-top:10px">' + noted.length + ' carried something '
-                                    + 'worth saying:</div><ul style="margin:6px 0 0 16px;padding:0">'
-                                    + noted.slice(0, 8).map((x) => '<li style="margin:3px 0">'
-                                        + esc(x.name) + ' \u2014 ' + esc(x.note) + '</li>').join('')
-                                    + (noted.length > 8 ? ('<li style="margin:3px 0">+'
-                                        + (noted.length - 8) + ' more, all of them in the CSV</li>') : '')
-                                    + '</ul>')
-                                : '';
-                            const paste = r.rows.length
-                                ? ('<div style="margin-top:12px;font-size:12px;color:#152a3f">'
-                                    + 'Paste-ready, name and notation per line:</div>'
-                                    + '<textarea readonly onclick="this.select()" '
-                                    + 'style="width:100%;height:140px;box-sizing:border-box;'
-                                    + 'margin-top:4px;resize:vertical;font:11px/1.45 '
-                                    + '\'SFMono-Regular\',Consolas,Menlo,monospace;white-space:pre;'
-                                    + 'border:1px solid #ccd;border-radius:8px;padding:8px;'
-                                    + 'background:#fbfcff;color:#111">' + esc(r.text) + '</textarea>')
-                                : '';
-                            const note = '<div style="font-size:11px;color:#5a7183;margin-top:10px">'
-                                + 'The sugar is written in front of the base, 5Me- in front of a '
-                                + 'methylated cytosine, a bare letter is DNA, and a star is the '
-                                + 'phosphorothioate into the next residue.</div>';
-                            panel('SynOligo codes', head + why + flags + paste + note);
-                        } catch (e) {
-                            panel('SynOligo codes', 'The SynOligo export failed: '
-                                + esc(e && e.message ? e.message : e));
-                        }
-                    };
+                    // The track travels with each compound: a hand-placed one has no stored
+                    // target and its ordering strand can only be worked out from the stretch of
+                    // transcript underneath it.
+                    const selectedPairs = () => items.map((e) => {
+                        const pe = e.entry, ref = pe && pe.ref;
+                        return ref ? { oligo: ref, track: (pe && pe.track) || null } : null;
+                    }).filter(Boolean);
+                    const downloadIdt = () => this.exportCompounds('idt', selectedPairs());
+                    const downloadSynoligo = () => this.exportCompounds('synoligo', selectedPairs());
+                    const downloadSeqCsv = () => this.exportCompounds('sequences', selectedPairs());
+                    const downloadBed = () => this.exportCompounds('bed', selectedPairs());
 
                     // Filter the selection by SEQUENCE. Two actions a designer reaches for after a
                     // lasso: drop the compounds that repeat a sequence already in the set, and drop
@@ -13226,6 +13054,8 @@ pattern, GGGG | Required`
                         { label: 'Download XLSX', click: () => { close(); downloadXlsx(); }, move: () => { } },
                         { label: 'Download IDT codes', click: () => { close(); downloadIdt(); }, move: () => { } },
                         { label: 'Download SynOligo codes', click: () => { close(); downloadSynoligo(); }, move: () => { } },
+                        { label: 'Download sequences (CSV)', click: () => { close(); downloadSeqCsv(); }, move: () => { } },
+                        { label: 'Download positions (BED)', click: () => { close(); downloadBed(); }, move: () => { } },
                         { label: 'Filter \u25b8', click: () => { openFilter(); }, move: () => { } },
                         {
                             label: 'Delete (' + items.length + ')', click: async () => {
@@ -13469,6 +13299,180 @@ pattern, GGGG | Required`
                         trackRef: s.track,
                     };
                 });
+            }
+
+            // EXPORT A SET OF COMPOUNDS, IN ONE OF THE FOUR SHAPES THEY ARE ASKED FOR.
+            //
+            //   await this.exportCompounds('idt', pairs)
+            //
+            // pairs is [{ oligo, track }] -- the track travels with the compound because a
+            // hand-placed one has no stored target and its ordering strand can only be worked
+            // out from the stretch of transcript underneath it.
+            //
+            // ONE DEFINITION, THREE PLACES THAT OPEN IT. The selection menu and the
+            // whole-board menu were going to grow their own copies of each format, and the
+            // one that mattered -- an IDT code, which becomes a purchase order -- would then
+            // have had two implementations and one of them would have gone stale.
+            //
+            //   idt        /52MOErA/*C*/32MOErG/  --  pastes into a vendor form
+            //   synoligo   (moeA)*C*(moeG)        --  names every residue, including the
+            //                                         methylated MOE cytosine an IDT code
+            //                                         cannot distinguish
+            //   sequences  the target, the ordering strand and the strands of a duplex
+            //   bed        where each compound sits, for a genome browser
+            //
+            // Every one of them is a CSV with column titles except BED, which has a format of
+            // its own. A file of bare columns is read wrongly once and then trusted.
+            async exportCompounds(fmt, pairs) {
+                const esc = (t) => ('' + t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+                const TITLE = { idt: 'IDT codes', synoligo: 'SynOligo codes',
+                    sequences: 'Sequences', bed: 'Positions' };
+                const title = TITLE[fmt] || 'Export';
+                const panel = (html) => {
+                    const body = '<div style="font:600 14px Arial;margin:0 0 10px 0;'
+                        + 'color:#0b2545;letter-spacing:.02em">' + esc(title) + '</div>'
+                        + '<div style="font:13px/1.55 Arial;color:#152a3f">' + html + '</div>';
+                    try { showModal({ wid: 'html', data: body }, 660, 480); return; }
+                    catch (e) { }
+                    try { this.setMessage(' ' + ('' + html).replace(/<[^>]+>/g, ' ') + ' '); } catch (e2) { }
+                };
+                const list = (pairs || []).filter((p) => p && p.oligo);
+                if (!list.length) { panel('No compounds to export.'); return; }
+
+                // ---- the two formats that are ORDERS -------------------------------------
+                if (fmt === 'idt' || fmt === 'synoligo') {
+                    const mod = (fmt === 'idt') ? 'baja/chem/export-idt.js' : 'baja/chem/export-synoligo.js';
+                    const file = (fmt === 'idt') ? 'compounds-idt.csv' : 'compounds-synoligo.csv';
+                    let r = null;
+                    try { r = await exec(mod, list, {}); }
+                    catch (e) {
+                        panel('The exporter could not be loaded: ' + esc(e && e.message ? e.message : e)
+                            + '<div style="font-size:11px;color:#5a7183;margin-top:6px">Nothing was written.</div>');
+                        return;
+                    }
+                    if (!r || !r.ok) { panel(esc((r && r.reason) || 'The export could not run.')); return; }
+                    if (r.rows.length) this._download(file, (r.csv || r.text) + '\n', 'text/csv;charset=utf-8;');
+                    const miss = (r.skipped || []).length;
+                    const head = r.rows.length
+                        ? ('<b>' + r.rows.length + ' compound' + (r.rows.length === 1 ? '' : 's')
+                            + ' written to ' + file + '.</b>')
+                        : ('<b>No file was written: none of the ' + list.length + ' compound'
+                            + (list.length === 1 ? ' could' : 's could') + ' be written as ' + title + '.</b>');
+                    const why = miss
+                        ? ('<div style="margin-top:8px">' + miss + ' left out, with the reason for each:'
+                            + '</div><ul style="margin:6px 0 0 16px;padding:0">'
+                            + r.skipped.slice(0, 12).map((x) => '<li style="margin:3px 0">'
+                                + esc(x.name) + ' \u2014 ' + esc(x.why) + '</li>').join('')
+                            + (miss > 12 ? ('<li style="margin:3px 0">+' + (miss - 12) + ' more</li>') : '')
+                            + '</ul>')
+                        : '<div style="margin-top:8px">Every compound is in the file.</div>';
+                    const noted = r.rows.filter((x) => x.note);
+                    const flags = noted.length
+                        ? ('<div style="margin-top:10px">' + noted.length + ' carried something worth '
+                            + 'saying:</div><ul style="margin:6px 0 0 16px;padding:0">'
+                            + noted.slice(0, 8).map((x) => '<li style="margin:3px 0">'
+                                + esc(x.name) + ' \u2014 ' + esc(x.note) + '</li>').join('')
+                            + (noted.length > 8 ? ('<li style="margin:3px 0">+' + (noted.length - 8)
+                                + ' more, all of them in the CSV</li>') : '')
+                            + '</ul>')
+                        : '';
+                    const paste = r.rows.length
+                        ? ('<div style="margin-top:12px;font-size:12px;color:#152a3f">Paste-ready, '
+                            + 'name and code per line:</div><textarea readonly onclick="this.select()" '
+                            + 'style="width:100%;height:130px;box-sizing:border-box;margin-top:4px;'
+                            + 'resize:vertical;font:11px/1.45 \'SFMono-Regular\',Consolas,Menlo,monospace;'
+                            + 'white-space:pre;border:1px solid #ccd;border-radius:8px;padding:8px;'
+                            + 'background:#fbfcff;color:#111">' + esc(r.text) + '</textarea>')
+                        : '';
+                    const note = '<div style="font-size:11px;color:#5a7183;margin-top:10px">'
+                        + 'A code that leaves a modification out is a VALID order for an unmodified '
+                        + 'oligo, so a compound whose chemistry cannot be written in full is left out '
+                        + 'rather than guessed at.</div>';
+                    panel(head + why + flags + paste + note);
+                    return;
+                }
+
+                // ---- the two that describe where a compound is and what it is -------------
+                if (!this.__seqHelper) {
+                    try { this.__seqHelper = await exec('baja/bio/compound-sequences.js'); }
+                    catch (e) { this.__seqHelper = null; }
+                }
+                const S = this.__seqHelper;
+                const nameOf = (o, t, i) => {
+                    // A SEQUENCE IS NOT A NAME, here as in the order exports: a compound
+                    // placed from a two-column paste takes the first column as its name and
+                    // that column is usually the target.
+                    const given = ('' + (o.name == null ? '' : o.name)).trim();
+                    if (given && !(given.length >= 8 && !/[^ACGTUNacgtun]/.test(given))) return given;
+                    const id = ('' + (o.id == null ? '' : o.id)).trim();
+                    if (id && !(id.length >= 8 && !/[^ACGTUNacgtun]/.test(id))) return id;
+                    if (t && t.name && isFinite(+o.xi) && isFinite(+o.xf)) {
+                        return ('' + t.name).replace(/\s+/g, '_') + '_'
+                            + Math.round(Math.min(+o.xi, +o.xf)) + '-' + Math.round(Math.max(+o.xi, +o.xf));
+                    }
+                    return 'compound ' + (i + 1);
+                };
+                const rows = list.map((p, i) => {
+                    const o = p.oligo, t = p.track || null;
+                    let q = null;
+                    try { q = S ? S.of(o, t) : null; } catch (e) { q = null; }
+                    q = q || { sequence: '', target: '', synthesis: '', sense: '', antisense: '',
+                        duplex: '', chemistry: '', synthesis_problem: '' };
+                    return {
+                        name: nameOf(o, t, i),
+                        chr: ('' + ((t && (t.chr || t.chromosome)) || o.chr || '')).trim(),
+                        start: isFinite(+o.xi) ? Math.round(Math.min(+o.xi, +o.xf)) : '',
+                        end: isFinite(+o.xf) ? Math.round(Math.max(+o.xi, +o.xf)) : '',
+                        type: ('' + (o.type == null ? '' : o.type)).trim(),
+                        track: (t && t.name) || '',
+                        strand: (+o.strand < 0) ? '-' : '+',
+                        q: q
+                    };
+                });
+
+                if (fmt === 'bed') {
+                    // BED is half-open and zero-based, and a browser reading it will not ask
+                    // which convention was meant. A row with no chromosome is written with "."
+                    // rather than dropped, so the count in the file matches the count on screen.
+                    const txt = rows.map((r) => [r.chr || '.', r.start, r.end,
+                        ('' + (r.name || '.')).replace(/\s+/g, '_'), 0, r.strand].join('\t')).join('\n') + '\n';
+                    this._download('compounds.bed', txt, 'text/plain');
+                    const noChr = rows.filter((r) => !r.chr).length;
+                    panel('<b>' + rows.length + ' compound' + (rows.length === 1 ? '' : 's')
+                        + ' written to compounds.bed.</b>'
+                        + '<div style="margin-top:8px">chrom, start, end, name, score, strand.</div>'
+                        + (noChr ? ('<div style="margin-top:8px">' + noChr + ' of them have no '
+                            + 'chromosome on their track and are written with a "." there, which a '
+                            + 'genome browser will not place. They are in the file so the count '
+                            + 'matches what is on screen.</div>') : '')
+                        + '<div style="font-size:11px;color:#5a7183;margin-top:10px">The coordinates '
+                        + 'are the ones the editor holds for each compound, written as BED reads '
+                        + 'them: zero-based and half-open.</div>');
+                    return;
+                }
+
+                // Sequences. The target AND the ordering strand, side by side: a sheet with one
+                // sequence column cannot say which of them it is holding.
+                const SEQCOLS = S ? S.COLUMNS.slice(1)
+                    : ['target_sequence', 'synthesis_sequence', 'sense_strand', 'antisense_strand',
+                        'synthesis_duplex', 'chemistry_helm'];
+                const head = ['name', 'type', 'track', 'chr', 'start', 'end', 'strand', 'sequence']
+                    .concat(SEQCOLS, ['notes']);
+                const cell = (v) => '"' + ('' + (v == null ? '' : v)).replace(/"/g, '""') + '"';
+                const body = rows.map((r) => [r.name, r.type, r.track, r.chr, r.start, r.end,
+                    r.strand, r.q.sequence, r.q.target, r.q.synthesis, r.q.sense, r.q.antisense,
+                    r.q.duplex, r.q.chemistry, r.q.synthesis_problem || ''].map(cell).join(','));
+                this._download('compounds-sequences.csv',
+                    [head.map(cell).join(',')].concat(body).join('\n') + '\n', 'text/csv;charset=utf-8;');
+                const noOrder = rows.filter((r) => !r.q.synthesis).length;
+                panel('<b>' + rows.length + ' compound' + (rows.length === 1 ? '' : 's')
+                    + ' written to compounds-sequences.csv.</b>'
+                    + '<div style="margin-top:8px">The target and the strand that would be '
+                    + 'synthesised are separate columns, so the file can say which of them it is '
+                    + 'holding.</div>'
+                    + (noOrder ? ('<div style="margin-top:8px">' + noOrder + ' of them have no '
+                        + 'ordering strand that could be worked out; the notes column says why for '
+                        + 'each.</div>') : ''));
             }
 
             _download(filename, content, mime) {

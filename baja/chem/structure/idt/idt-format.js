@@ -290,9 +290,11 @@ function () {
                 const seen = new Set();
                 for (let k = 0; k < units.length; k++) {
                     const u = units[k];
-                    // A bare linkage token between residues; the linkage is read off the
-                    // residue it is attached to, below.
-                    if (u === 'sp' || u === 'p') continue;
+                    // A linkage token between residues; the linkage is read off the residue
+                    // it is attached to, below. BRACKETED OR BARE: the saved files hold
+                    // "[moe](A)[sp]" and the templates hold "moe(A)sp", and they are the same
+                    // bond.
+                    if (/^\[?(sp|p)\]?$/.test(u)) continue;
                     const sugar = this.idtSugarOf(u);
                     const base = this.parseBase(u);
                     if (!sugar || !base) {
@@ -329,7 +331,13 @@ function () {
                     // The linkage FOLLOWING this residue. Written on the residue in these
                     // templates, so the last residue's linkage is a linkage to nothing: a
                     // trailing * is not valid and is dropped.
-                    if (/\)sp$/.test(u) && k < units.length - 1) unit += '*';
+                    //
+                    // "[sp]" COUNTS. A linkage written with brackets was read as no linkage at
+                    // all, so a fully phosphorothioated gapmer -- which is what the saved files
+                    // hold -- came out of this with no stars anywhere: a valid order for an
+                    // oligo with twenty phosphodiester bonds, made, shipped, and degraded in
+                    // serum before it reached anything.
+                    if (/\)\s*\[?sp\]?$/.test(u) && k < units.length - 1) unit += '*';
                     out.push(unit);
                 }
                 return { idt: out.join(''), problems: problems };
