@@ -54,14 +54,91 @@ function (graph, genegraph_panel_layout, text, opts) {
             byOligo.get(h.oligo).push(h);
         }
 
+        // ---- PLACED AS ANTISENSE COMPOUNDS ------------------------------------------------
+        //
+        // A quote's oligos ARE compounds, and reading them onto a panel and stopping leaves
+        // the work of putting ninety-six of them on the board by hand. So each antisense
+        // placement becomes a compound on the track it matched.
+        //
+        // ANTISENSE ONLY. A sense hit means the oligo matches the transcript AS WRITTEN,
+        // which is a control, a sense strand or a design error -- it is not an antisense
+        // compound against that track, and placing it as one would assert a design nobody
+        // made. Those are reported and left on the panel.
+        //
+        // AND IT DOES NOT CREATE THE DUPLICATES IT WOULD THEN BE ASKED TO REMOVE. Pasting
+        // the same quote twice is an ordinary thing to do. A compound already on the track
+        // over the same span with the same sequence and type is left alone rather than
+        // doubled, on the same key baja/bio/duplicate-compounds.js uses.
+        let Oligo = null;
+        try { Oligo = await exec('flexigraph/oligo.js'); } catch (e) { Oligo = null; }
+        const senseHits = hits.filter((h) => h.orientation === 'sense');
+        const placed = [];
+        let skippedExisting = 0;
+        if (typeof Oligo === 'function') {
+            for (const h of hits) {
+                if (h.orientation !== 'antisense') continue;
+                const t = h.track;
+                const lo = Math.min(h.start, h.end), hi = Math.max(h.start, h.end);
+                const seq = ('' + h.oligo.bases).toUpperCase();
+                const already = ((t.oligos || []) || []).some((x) => {
+                    if (!x) return false;
+                    const xlo = Math.min(+x.xi, +(x.xf != null ? x.xf : x.xi));
+                    const xhi = Math.max(+x.xi, +(x.xf != null ? x.xf : x.xi));
+                    const xs = ('' + (x.synthesisSequence || x.sequence || '')).toUpperCase();
+                    return xlo === lo && xhi === hi && xs === seq
+                        && ('' + (x.type || '')).toLowerCase() === 'aso';
+                });
+                if (already) { skippedExisting++; continue; }
+                try {
+                    // The STRUCTURE is left empty on purpose. track-flexi.js's addOligo posts
+                    // every compound that has both a sequence and a structure to /verify, so a
+                    // hundred-oligo paste would be a hundred round trips; and the vendor
+                    // notation is not HELM, so putting it in the structure field would be
+                    // claiming a representation this has not built. The chemistry is kept
+                    // beside it instead, where it says what it is.
+                    const o = new Oligo('aso', seq, '', lo, hi, 0);
+                    o.name = seq;
+                    // THE OLIGO IS THE ANTISENSE STRAND and the track holds the target, which
+                    // is the pairing the rest of the editor expects on an ASO: sequence is
+                    // what would be synthesised, targetSequence is what it binds.
+                    o.sequence = seq;
+                    o.synthesisSequence = seq;
+                    try {
+                        const tseq = ('' + (t.sequence || '')).toUpperCase();
+                        const txi = +t.xi || 0;
+                        o.targetSequence = tseq.slice(lo - txi, hi - txi + 1);
+                        o.targetSite = o.targetSequence;
+                    } catch (e) { }
+                    try { o.setStrand(-1); } catch (e) { }
+                    // What the notation said, kept as data rather than squeezed into a field
+                    // meant for something else.
+                    o.chemistry = h.oligo.chemistry || '';
+                    o.gapmer = h.oligo.gapmer || null;
+                    o.backbone = h.oligo.backbone || '';
+                    o.pastedFrom = 'synthesis quote';
+                    try { t.addOligo(o); }
+                    catch (e) { t.oligos = (t.oligos || []).concat([o]); }
+                    placed.push({ track: t.name || '(unnamed)', lo: lo, hi: hi, bases: seq });
+                } catch (e) { }
+            }
+            try { if (graph.wake) graph.wake(); } catch (e) { }
+        }
+
         const shape = (o) => (o.gapmer
             ? (o.gapmer.pattern + ' ' + o.gapmer.wing5 + '/DNA')
             : (o.chemistry || ''));
         const rows = [];
         rows.push(['read', oligos.length + ' oligo' + (oligos.length === 1 ? '' : 's')
-            + ' parsed from the notation, ' + hits.length + ' placed on '
+            + ' parsed from the notation; ' + placed.length + ' placed as antisense compound'
+            + (placed.length === 1 ? '' : 's') + ' on '
             + ((mapped && mapped.tracks) || 0) + ' track'
-            + (((mapped && mapped.tracks) || 0) === 1 ? '' : 's') + '.']);
+            + (((mapped && mapped.tracks) || 0) === 1 ? '' : 's') + '.'
+            + (skippedExisting ? (' ' + skippedExisting + ' were already on the board over the '
+                + 'same span and were not doubled.') : '')
+            + (senseHits.length ? (' ' + senseHits.length + ' matched a track in the SENSE '
+                + 'orientation and were not placed: an oligo matching the transcript as written '
+                + 'is a control, a sense strand or a design error, not an antisense compound '
+                + 'against it.') : '')]);
         let shown = 0;
         for (const o of oligos) {
             if (shown >= 24) break;
@@ -101,6 +178,7 @@ function (graph, genegraph_panel_layout, text, opts) {
         } catch (e) { say(oligos.length + ' oligos read from the paste'); }
 
         return { ok: true, oligos: oligos, hits: hits, unmatched: unmatched,
+            placed: placed, skippedExisting: skippedExisting, senseNotPlaced: senseHits.length,
             parsed: parsed, mapped: mapped };
     })();
 }
