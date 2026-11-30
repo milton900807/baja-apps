@@ -43,14 +43,34 @@ function (graph, track, sweep) {
 
         // A BAR PER ROW, so the ranking is visible without reading two columns of decimals:
         // the acceptor's own strength, with the rival drawn against it on the same scale.
-        const pair = (mine, rival) => {
+        // ONE MEANING PER COLOUR, THE SAME ONE THE DRAWING USES. Orange is "this reaches the
+        // acceptor" on the per-exon picture, and here it was painted on every rival bar
+        // whatever it scored: a 0.05 rival drew the same orange as a 0.9993 one, so the
+        // colour contradicted both the contested chip beside it and the picture the row
+        // opens. A rival that does not compete is grey-blue, as it is everywhere else.
+        const CC = { self: '#36d1c4', hot: '#e8743b', cold: '#6f94a8' };
+        const pair = (mine, rival, contested) => {
             const w = 150, h = 9;
             const bar = (v, colour, y) => (v == null) ? '' :
                 ('<rect x="0" y="' + y + '" width="' + Math.max(1, w * Math.max(0, Math.min(1, v)))
                     + '" height="' + h + '" fill="' + colour + '" rx="2"/>');
             return '<svg width="' + w + '" height="' + (h * 2 + 4) + '" style="display:block">'
                 + '<rect x="0" y="0" width="' + w + '" height="' + (h * 2 + 4) + '" fill="rgba(159,196,212,0.07)" rx="2"/>'
-                + bar(mine, '#36d1c4', 0) + bar(rival, '#e8743b', h + 4) + '</svg>';
+                + bar(mine, CC.self, 0) + bar(rival, contested ? CC.hot : CC.cold, h + 4) + '</svg>';
+        };
+
+        // Written out rather than left to be inferred: a short orange bar and a short
+        // grey-blue bar are the same height and opposite findings.
+        const legend = () => {
+            const sw = (colour, label) => '<span style="display:inline-flex;align-items:center;gap:6px;">'
+                + '<span style="width:11px;height:11px;border-radius:2px;background:' + colour
+                + ';"></span>' + esc(label) + '</span>';
+            return '<div style="display:flex;gap:18px;flex-wrap:wrap;font-size:11.5px;color:#9fc4d4;'
+                + 'padding:10px 4px 0 4px;">'
+                + sw(CC.self, 'the exon\u2019s own acceptor (upper bar)')
+                + sw(CC.hot, 'its strongest rival, where that rival competes (lower bar)')
+                + sw(CC.cold, 'its strongest rival, where it does not reach the acceptor')
+                + '</div>';
         };
 
         const th = (t) => '<th style="text-align:left;padding:0 12px 7px 0;color:#9fc4d4;'
@@ -64,7 +84,7 @@ function (graph, track, sweep) {
                 ? '<span style="display:inline-block;padding:1px 8px;border-radius:9px;'
                     + 'background:#d97706;color:#fff;font-size:11px;font-weight:700">contested</span>'
                 : '<span style="color:#9fc4d4;font-size:11px;">clear</span>')
-            + td(pair(x.acceptor, x.rival))
+            + td(pair(x.acceptor, x.rival, x.contested))
             + td(x.acceptor == null ? '<span style="color:#9fc4d4">not scored</span>' : esc(x.acceptor))
             + td(x.rival == null ? '<span style="color:#9fc4d4">—</span>'
                 : (esc(x.rival) + ' <span style="color:#9fc4d4">'
@@ -94,7 +114,7 @@ function (graph, track, sweep) {
             + '<table style="width:100%;border-collapse:collapse;font-size:12px;"><tr>'
             + th('exon') + th('') + th('acceptor vs rival') + th('acceptor') + th('strongest rival')
             + th('margin') + th('5′ end would move') + th('') + '</tr>'
-            + sweep.rows.map(row).join('') + '</table></div>'
+            + sweep.rows.map(row).join('') + '</table>' + legend() + '</div>'
             + (sweep.skipped && sweep.skipped.length
                 ? ('<div style="font-size:12px;color:#ffd9a0;padding:10px 4px 0 4px;">'
                     + 'Not measured: ' + sweep.skipped.map((s) => esc(s.exon) + ' — '

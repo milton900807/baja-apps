@@ -2237,6 +2237,16 @@ if [[ $DO_API -eq 1 ]]; then
     "baja/bio/splicing/acceptor-competition-sweep-view.js:WHICH EXON IS THE CONTESTED ONE, as a list you can open" \
     "baja/manchester/menu/editor-capabilities.js:WHAT COMPETES WITH AN ACCEPTOR, OVER WHATEVER EXONS ARE IN FRONT OF YOU" \
     "baja/manchester/menu/editor-capabilities.js:VISIBLE MEANS ON THE CANVAS RIGHT NOW, tested rather than assumed"
+
+  # ---- the colours mean one thing each, and say so on the screen -------------------
+  #
+  # All-or-none across both views on purpose: the whole point of this change is that a
+  # colour carries the same meaning in the table as in the drawing. Shipping the key
+  # without the table fix, or the other way round, leaves exactly the contradiction it
+  # was written to remove.
+  install_group "one meaning per colour, written on both views" \
+    "baja/bio/splicing/acceptor-competition-view.js:THE COLOURS SAY WHAT THEY MEAN, ON THE SCREEN" \
+    "baja/bio/splicing/acceptor-competition-sweep-view.js:ONE MEANING PER COLOUR, THE SAME ONE THE DRAWING USES"
 fi
 
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------

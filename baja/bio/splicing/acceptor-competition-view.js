@@ -81,7 +81,12 @@ function (graph, track, exon, result) {
             // acceptor dead centre. Not genomic order, which would mirror on a minus-strand
             // gene and put "upstream" on the right for half of all genes.
             const X = (d) => PAD + innerW * ((d + win) / (2 * win));
-            const topY = 34, baseY = topY + PLOT_H;
+            // ROOM ABOVE THE PLOT FOR THE TWO SIDE LABELS. They have now collided with both
+            // ends: at the top they ran through the rule and the tallest bar's own number,
+            // and moved down to the axis they ran through the SHORT bars instead. There is
+            // no empty row inside a plot whose bars can be any height, so they get a band of
+            // their own outside it.
+            const topY = 54, baseY = topY + PLOT_H;
             const Y = (s) => baseY - Math.max(0, Math.min(1, s)) * PLOT_H;
 
             const exonLen = Math.max(1, (+res.exon.hi - +res.exon.lo + 1));
@@ -100,13 +105,9 @@ function (graph, track, exon, result) {
                 s += '<rect x="' + X(exonRight) + '" y="' + topY + '" width="' + (X(win) - X(exonRight))
                     + '" height="' + PLOT_H + '" fill="' + C.intron + '"/>';
             }
-            // JUST ABOVE THE AXIS, in the band that is empty whatever the scores are. Up at
-            // the top these ran through the rule and into the tallest bar: a strong site
-            // sits exactly where a label near 1.0 wants to be, and the strong sites are the
-            // ones worth reading.
-            s += '<text x="' + (PAD + 8) + '" y="' + (baseY - 10) + '" fill="' + C.dim
+            s += '<text x="' + (PAD + 8) + '" y="' + (topY - 34) + '" fill="' + C.dim
                 + '" font-size="11">upstream · intron · a site here LENGTHENS the exon</text>';
-            s += '<text x="' + (X(0) + 8) + '" y="' + (baseY - 10) + '" fill="' + C.dim
+            s += '<text x="' + (X(0) + 8) + '" y="' + (topY - 34) + '" fill="' + C.dim
                 + '" font-size="11">downstream · into the exon · a site here SHORTENS it</text>';
 
             // score grid
@@ -254,10 +255,36 @@ function (graph, track, exon, result) {
                 + '</table>';
         };
 
+        // THE COLOURS SAY WHAT THEY MEAN, ON THE SCREEN. Teal, orange and grey-blue each
+        // carry one fact here, and a reader who has to infer which is which from context
+        // will get it wrong in the case that matters: a short orange bar and a short
+        // grey-blue bar are the same height and opposite findings. The threshold is written
+        // out rather than described, because "reaches it" is a number and hiding the number
+        // is how a legend becomes decoration.
+        const legend = (res) => {
+            const mine = (res.rows || []).find((x) => x.isAuthentic);
+            const at = mine ? (' \u2014 at or above ' + (+(mine.score - 0.05)).toFixed(4)) : '';
+            const sw = (colour, label) => '<span style="display:inline-flex;align-items:center;gap:6px;">'
+                + '<span style="width:11px;height:11px;border-radius:2px;background:' + colour
+                + ';"></span>' + esc(label) + '</span>';
+            return '<div style="display:flex;gap:18px;flex-wrap:wrap;font-size:11.5px;'
+                + 'color:#9fc4d4;padding:9px 4px 0 4px;">'
+                + sw(C.self, 'this exon\u2019s own acceptor')
+                + sw(C.rivalHot, 'competes with it: within 0.05 of its score, or above' + at)
+                + sw(C.rival, 'scored here, but does not reach it')
+                + '<span style="display:inline-flex;align-items:center;gap:6px;">'
+                + '<span style="width:16px;border-top:2px dashed ' + C.rule + ';"></span>'
+                + 'the acceptor\u2019s own score: the line a bar must reach to be a rival</span>'
+                + '<span>background: <span style="color:' + C.self + '">exon side</span>'
+                + ' \u00b7 <span style="color:' + C.rival + '">intron side</span></span>'
+                + '</div>';
+        };
+
         const paint = (res) => {
             el.innerHTML = header(res)
                 + '<div data-id="picture" style="background:#07202f;border-radius:9px;padding:10px 0;">'
                 + build(res) + '</div>'
+                + legend(res)
                 + '<div style="background:#07202f;border-radius:9px;padding:12px;margin-top:10px;">'
                 + rowsTable(res) + '</div>'
                 + '<ul style="margin:10px 0 0 18px;padding:0;font-size:12px;color:#cfe9f3;">'

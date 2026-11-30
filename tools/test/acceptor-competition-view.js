@@ -104,6 +104,21 @@ const open = (res) => load('baja/bio/splicing/acceptor-competition-view.js', {},
     // ---- IT IS NOT PSI, ON THE PICTURE TOO -----------------------------------------------
     ok(/not PSI/.test(t), 'the panel says these are site strengths and not PSI');
 
+    // ---- THE COLOURS SAY WHAT THEY MEAN ---------------------------------------------------
+    // A short orange bar and a short grey-blue bar are the same height and opposite
+    // findings, so the key has to be on the screen and has to carry the actual threshold:
+    // "reaches it" is a number, and a legend that hides the number is decoration.
+    ok(/this exon\u2019s own acceptor/.test(pop.el.textContent)
+        || /this exon’s own acceptor/.test(pop.el.textContent),
+        'the key names the teal as the exon’s own acceptor');
+    ok(/within 0\.05 of its score, or above/.test(pop.el.textContent),
+        'and states the threshold at which a rival turns orange');
+    ok(/at or above 0\.9498/.test(pop.el.textContent),
+        'worked out against this acceptor rather than described in the abstract: '
+        + (/at or above ([\d.]+)/.exec(pop.el.textContent) || [])[1]);
+    ok(/the line a bar must reach to be a rival/.test(pop.el.textContent),
+        'and the dashed rule is explained as that same line');
+
     // ---- A WIDER WINDOW IS A NEW QUESTION, NOT A ZOOM ------------------------------------
     // Re-scoring has to go back to the model: there may be sites outside this result that
     // are not in it at all, and redrawing the same rows wider would hide them.
