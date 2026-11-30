@@ -5405,6 +5405,12 @@ function (progress, options) {
                             // selected -- the card has room for a dozen rows, and that is where
                             // the rest of them live.
                             else if (row && row.item.more) this.openSelectionBrowser();
+                            // THE CARD'S OWN SURFACE IS NOT DEAD. Its header and the padding
+                            // between rows consumed the click and did nothing, so a click that
+                            // landed a few pixels off a row looked like the card was ignoring
+                            // it. The whole selection's menu is the answer to a click on the
+                            // card itself, which is what the rows are rows OF.
+                            else this.openSelectionMenu();
                             return;
                         }
 
@@ -10781,6 +10787,13 @@ pattern, GGGG | Required`
                 const show = (list) => {
                     const b = this.__infoPanelBounds;
                     const anchor = b ? { x: b.x, y: b.y + b.h + 4 } : undefined;
+                    // THE OPTIONS, NOT A PILL. A side menu normally opens as a title chip
+                    // that expands on hover, which keeps the canvas clear for a menu nobody
+                    // asked for. This one WAS asked for: the panel was clicked, and the
+                    // answer to that click is the list of things that can be done. Opening a
+                    // chip reading "Select…" makes the user reach a second time for what
+                    // they already asked for.
+                    try { list.__noCollapse = true; } catch (e) { }
                     this.showSideMenu(list, anchor, 'Select…');
                 };
                 const tracks = this.track || [];

@@ -2418,6 +2418,16 @@ if [[ $DO_API -eq 1 ]]; then
     "baja/chem/export-idt.js:A 5-METHYL CYTOSINE THE CODE DOES NOT DISTINGUISH" \
     "flexigraph/gene.js:SYNOLIGO NOTATION: the same order, written so it can be read"
 
+  # ---- the panels in the top left open their options ------------------------------
+  #
+  # A side menu opens as a title chip that expands on hover, which is right for a menu
+  # nobody asked for and wrong for one the user just clicked a panel to get: the chip
+  # read "Select..." and the options were a second reach for the same thing. The stats
+  # card now opens its items, and the selection card's header and padding open the whole
+  # selection's menu instead of consuming the click and doing nothing.
+  install_group "the top-left panels open their options on a click" \
+    "flexigraph/gene.js:THE OPTIONS, NOT A PILL"
+
   # ---- a retired model id is one line to fix, not twenty-two -----------------------
   #
   # claude-sonnet-4-5 was retired on 2026-11-30 and the API began answering 404 for it.
