@@ -95,6 +95,11 @@ ok(/wid: 'simple-file-browser'/.test(pick),
     'the picker is the browser the editor Open screen uses, not a second one');
 ok(/a console is a fixed overlay|appears BEHIND it/i.test(pick),
     'and the console is hidden while it is up, because a modal renders underneath it');
+// A default-sized dialog gave the rows no width to put a file name in, so the picker came up
+// as a grid of icons with nothing to read. 'full' is a size showModal actually honours; the
+// numbers it also accepts have never been read.
+ok(/showModal\(browser, 'full'\)/.test(pick), 'it opens at full screen');
+ok(!/wid: 'card'/.test(pick), 'with no card wrapped around it to squeeze the names out');
 ok(/finish\(null\)/.test(pick) && /clearInterval/.test(pick),
     'closing it any other way still answers, so the console cannot be left hidden');
 

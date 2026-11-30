@@ -65,18 +65,18 @@ function (opts) {
                 }
             };
 
-            showModal({
-                wid: 'card',
-                width: '900px',
-                data: {
-                    cards: [[{
-                        title: ' ',
-                        body: O.title || 'Pick a file',
-                        width: '1900px',
-                        component: browser
-                    }]]
-                }
-            }, 960, 680);
+            // FULL SCREEN, AND NOT WRAPPED IN A CARD.
+            //
+            // The first version put the browser inside a card inside a default-sized dialog,
+            // and what came up was a grid of icons with no names under them: the rows had no
+            // width to put a file name in, so the one thing the picker exists to show was the
+            // thing it dropped. The card bought nothing either -- its title and body were a
+            // heading over a file browser that already has a path bar of its own.
+            //
+            // 'full' is a size showModal actually reads. The numbers it also takes have never
+            // been honoured (see app.component.ts), so passing 960 x 680 was asking politely
+            // for something nothing was listening for.
+            showModal(browser, 'full');
 
             // CLOSING IT ANY OTHER WAY IS STILL AN ANSWER. The modal has its own close
             // control and Escape, and neither tells this code anything, so a console that
