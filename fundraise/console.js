@@ -22,6 +22,7 @@ function (path, config) {
     // (/save-user-data into `public`, a .share marker beside it, /share-alias for the short
     // code), which is why the display can be read by `public` with no session.
     return (async () => {
+        const SHELL = await exec('baja/ui/console-shell.js');
         const host = (window['env'] && window['env']['apiUrl']) || window.location.origin;
         const esc = (t) => ('' + (t == null ? '' : t)).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
         const user = ('' + ((typeof getUser === 'function' ? getUser() : '') || '')).trim();
@@ -332,38 +333,26 @@ function (path, config) {
         // fourteen fields reads as fourteen obligations. So each one says "(optional)" and
         // the single required field says that instead. Currency and the look of the display
         // are not marked: they are choices between given values, never blank.
-        const lbl = 'display:block;font:600 12px system-ui;color:#9fb3c8;margin:14px 0 5px;';
-        const inp = 'width:100%;box-sizing:border-box;background:#0a1e3a;color:#e8f0fb;border:1px solid rgba(255,255,255,0.16);'
-            + 'border-radius:8px;padding:9px 11px;font:14px system-ui;';
+        // THE LOOK COMES FROM baja/ui/console-shell.js, which is where the project manager
+        // gets it too. This vocabulary -- a dotted rule between sections, "optional" said
+        // once beside a heading rather than on every label, an amber frame on the one field
+        // that must be filled -- grew here while this was the only console, and none of it is
+        // about fundraising. A second copy would have drifted from this one by the first time
+        // either was touched, and two consoles in the same product that look nearly but not
+        // quite alike read as carelessness rather than as two things.
+        const lbl = SHELL.lbl;
+        const inp = SHELL.inp;
         // SECTIONS. The form is long, and with every field the same label over the same box
         // it ran together into one column nobody could find their place in. Each group now
         // opens with a dotted rule, room above it, and a heading that says what it is for;
         // whether it is optional is said once, beside the heading, rather than on every label.
-        const tag = (kind) => kind === 'required'
-            ? '<span style="margin-left:8px;padding:2px 8px;border-radius:999px;background:#fbbf24;color:#3a2600;'
-                + 'font:800 10px system-ui;letter-spacing:.08em;text-transform:uppercase;vertical-align:1px;">Required</span>'
-            : (kind === 'optional' ? '<span style="margin-left:8px;font:600 10.5px system-ui;letter-spacing:.06em;'
-                + 'text-transform:uppercase;color:#5f8599;vertical-align:1px;">optional</span>' : '');
-        const sec = (title, o2) => {
-            const o3 = o2 || {};
-            return '<div style="' + (o3.first ? 'margin-top:4px;' : 'margin-top:34px;padding-top:24px;'
-                + 'border-top:2px dotted rgba(159,195,214,0.28);') + '">'
-                + '<div style="font:700 13px system-ui;letter-spacing:.09em;text-transform:uppercase;color:#a9d3e3;">'
-                + title + tag(o3.tag) + '</div>'
-                + (o3.sub ? '<div style="margin-top:6px;font:12.5px/1.55 system-ui;color:#9fb3c8;max-width:60ch;">' + o3.sub + '</div>' : '')
-                + '</div>';
-        };
-        // A part of the form that holds several sections: a banner rather than a rule.
-        const part = (title, sub) => '<div style="margin-top:40px;padding:14px 16px;border-radius:10px;'
-            + 'background:rgba(79,208,230,0.07);border:1px solid rgba(79,208,230,0.22);">'
-            + '<div style="font:800 14px system-ui;letter-spacing:.06em;text-transform:uppercase;color:#cfeef6;">' + title + '</div>'
-            + (sub ? '<div style="margin-top:4px;font:12.5px/1.5 system-ui;color:#9fc4d4;">' + sub + '</div>' : '') + '</div>';
+        const tag = SHELL.tag;
+        const sec = SHELL.sec;
+        const part = SHELL.part;
         // THE REQUIRED FIELD LOOKS REQUIRED: an amber frame and a "Required" badge while it is
         // empty, a quiet green one once it is filled (see reqUI below).
-        const reqInp = inp + 'border:1.5px solid #fbbf24;box-shadow:0 0 0 3px rgba(251,191,36,0.16);';
-        const btn = (id, label, kind) => '<button id="' + id + '" style="cursor:pointer;border-radius:8px;padding:9px 16px;font:700 12.5px system-ui;white-space:nowrap;'
-            + (kind === 'go' ? 'border:1px solid #22c55e;background:#22c55e;color:#04210f;'
-                : 'border:1px solid rgba(255,255,255,0.22);background:transparent;color:#fff;') + '">' + label + '</button>';
+        const reqInp = SHELL.reqInp;
+        const btn = SHELL.btn;
 
         wrap.innerHTML = ''
             + '<div class="fc-head" style="display:flex;align-items:center;gap:16px;padding:16px 22px 14px;background:#0b2545;'

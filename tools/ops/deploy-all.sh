@@ -2482,6 +2482,26 @@ if [[ $DO_API -eq 1 ]]; then
   install_group "the IDT order file spells the ordering strand" \
     "manchester/io/download-hub.js:THE LETTERS ARE THE ORDERING STRAND"
 
+  # ---- the Project Manager --------------------------------------------------------
+  #
+  # The work of getting one thing done is spread across four apps -- a design in the
+  # editor, a workbook of costs in Project, data in Analytics, files in My Files -- and
+  # each knows its own file and nothing about the others, so there was nowhere to see
+  # what a project IS. This holds PATHS, not copies: a copy is a second version of a
+  # design the editor no longer updates. First cut is the shell and the file set; cost,
+  # schedule and the compound summary follow, read from the workbook and the design the
+  # project already points at.
+  #
+  # console-shell.js is the look both consoles wear. The vocabulary grew in fundraising
+  # while that was the only console and none of it is about fundraising; a second copy
+  # would have drifted by the first time either was touched.
+  install_group "the Project Manager, and one console shell under both consoles" \
+    "baja/ui/console-shell.js:THE CONSOLE SHELL: the look every full-screen console" \
+    "project/console.js:THE PROJECT MANAGER." \
+    "project/pick-file.js:PICK A FILE OUT OF MY FILES" \
+    "fundraise/console.js:THE LOOK COMES FROM baja/ui/console-shell.js" \
+    "baja/applications.js:The project itself, as opposed to the workbook"
+
   # ---- Share opens the sharing dialog ---------------------------------------------
   #
   # The editor's Share printed a URL into an infoPrompt: the owner's own path under the

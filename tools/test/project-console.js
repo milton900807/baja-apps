@@ -1,0 +1,111 @@
+// A PROJECT IS THE WORK, NOT ONE OF THE FILES IT IS MADE OF.
+//
+//     node tools/test/project-console.js
+//
+// The work of getting one thing done is spread across four apps: a design in the editor, a
+// workbook of costs and stages in Baja Project, data in Analytics, and whatever else is in My
+// Files. Each knows its own file and nothing about the others, so there has been nowhere to
+// see what a project IS -- which design is the one that matters, what it is costing, where it
+// has got to.
+//
+// The two decisions this pins:
+//
+//   PATHS, NOT COPIES. A copy is a second version of a design the editor no longer updates:
+//   the project shows last week's while the editor shows today's, and nothing on either
+//   screen says which. A path keeps every file editable where it belongs.
+//
+//   NOT A FUNDRAISING PAGE. The console it is dressed as publishes a public display that
+//   re-reads itself every few seconds, takes card payments and lists donors. A project needs
+//   none of that and must not quietly acquire it. What the two share is how a console LOOKS.
+const fs = require('fs');
+
+let fails = 0;
+const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
+
+const con = fs.readFileSync('project/console.js', 'utf8');
+const shell = fs.readFileSync('baja/ui/console-shell.js', 'utf8');
+const fund = fs.readFileSync('fundraise/console.js', 'utf8');
+const pick = fs.readFileSync('project/pick-file.js', 'utf8');
+const apps = fs.readFileSync('baja/applications.js', 'utf8');
+
+// THE WORD CHECKS BELOW READ THE CODE, NOT THE PROSE. Both files explain in comments what
+// they deliberately are NOT -- "takes card payments and lists donors; a project needs none of
+// that" -- and a check that counted those would be scoring the explanation of the boundary as
+// a breach of it.
+const codeOf = (src) => src.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
+const conCode = codeOf(con);
+const shellCode = codeOf(shell);
+
+// ---- PATHS, NOT COPIES -----------------------------------------------------------------
+ok(/files: \[\]/.test(con) && /\{ path, name, role, kind, note, added \}/.test(con),
+    'the document holds a list of files by path');
+ok(!/graph-to-json|stringifyGraph|JSON\.stringify\(design/.test(con),
+    'and nothing serialises a design into it');
+ok(/a path that no longer opens/.test(con),
+    'with the cost of that said: a file moved elsewhere leaves a path that does not open');
+ok(/primary: ''/.test(con) && /doc\.primary = f\.path/.test(con),
+    'one design can be marked as the one the project IS');
+// Two ways to say the same thing that could disagree is worse than one.
+ok(/Choosing "Primary design" as a role and marking a primary are the same/.test(con),
+    'and the role and the badge are kept as one statement, not two that can disagree');
+// A project usually has one design, so the first one added is the obvious primary.
+ok(/const firstDesign = /.test(con), 'the first design added becomes the primary by itself');
+ok(/A second one changes nothing/.test(con),
+    'and a second does not, because by then it is a real choice');
+
+// ---- REMOVING FROM A PROJECT IS NOT DELETING -------------------------------------------
+ok(/The file itself stays \+?\s*\n?\s*\+? ?'?in My Files|file itself stays/.test(con),
+    'removing a file from the project says the file itself stays in My Files');
+ok(/confirm\.js/.test(con), 'and asks first');
+
+// ---- NOT A FUNDRAISING PAGE --------------------------------------------------------------
+for (const no of ['stripe', 'checkout', 'donor', 'gifts', 'goal', 'raised', 'thermometer']) {
+    ok(conCode.toLowerCase().indexOf(no) < 0, 'no ' + no + ' in the code');
+}
+ok(/NOT A FUNDRAISING PAGE/.test(con), 'and it says so, so the next hand knows it is deliberate');
+// Raising money against a project already has a door.
+ok(/Add to a fundraising campaign/.test(con),
+    'pointing at the button that already exists for that');
+
+// ---- ONE SHELL, SHARED --------------------------------------------------------------------
+ok(/exec\('baja\/ui\/console-shell\.js'\)/.test(con), 'the project console takes its look from the shell');
+ok(/exec\('baja\/ui\/console-shell\.js'\)/.test(fund), 'and so does the fundraising console');
+ok(/const sec = SHELL\.sec/.test(fund) && /const tag = SHELL\.tag/.test(fund),
+    'the helpers that grew in fundraising are now the shared ones');
+// The shell must know how a console LOOKS and nothing about what either is for.
+for (const no of ['stripe', 'campaign', 'project', 'donor', 'save-user-data']) {
+    ok(shellCode.toLowerCase().indexOf(no) < 0, 'the shell code says nothing about ' + no);
+}
+
+// ---- THE FILE SET OPENS IN THE APP THAT OWNS EACH FILE -------------------------------------
+// One table for what an extension means, because a row's buttons, its label and the app it
+// opens all read from it.
+ok(/const KINDS = \[/.test(con), 'there is one table of what an extension means');
+for (const [ext, app] of [['baja', 'manchester/editor'], ['design', 'manchester/design-viewer'],
+    ['mutmax', 'manchester/mutmatrix-viewer'], ['project', 'project/console']]) {
+    ok(con.indexOf(app) > 0, '.' + ext + ' opens in ' + app);
+}
+ok(/There is no app here that opens a/.test(con),
+    'and a file nothing here can open says so rather than failing when pressed');
+ok(/Save the project before opening a file/.test(con),
+    'leaving with unsaved edits is refused, because a project is cheap to save');
+
+// ---- MY FILES IS THE SAME MY FILES --------------------------------------------------------
+ok(/wid: 'simple-file-browser'/.test(pick),
+    'the picker is the browser the editor Open screen uses, not a second one');
+ok(/a console is a fixed overlay|appears BEHIND it/i.test(pick),
+    'and the console is hidden while it is up, because a modal renders underneath it');
+ok(/finish\(null\)/.test(pick) && /clearInterval/.test(pick),
+    'closing it any other way still answers, so the console cannot be left hidden');
+
+// ---- IT HAS A DOOR --------------------------------------------------------------------------
+ok(/label: 'Project Manager'/.test(apps) && /path: 'project\/console'/.test(apps),
+    'the app is registered, so there is a way in that is not a typed URL');
+
+// ---- AND IT SAYS WHAT IS NOT BUILT YET --------------------------------------------------------
+ok(/Still to come/.test(con), 'the sections that are not built yet are named');
+ok(/fundraise\/plan-editor\.js and plan-view\.js/.test(con),
+    'with where they will come from, which is code that already exists');
+
+console.log(fails ? ('\n' + fails + ' FAILED') : '\nall good');
+process.exit(fails ? 1 : 0);

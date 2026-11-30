@@ -96,6 +96,17 @@ function (options) {
                 blurb: 'The work around the science.',
                 apps: [
                     {
+                        // The project itself, as opposed to the workbook its numbers are in:
+                        // which design this project IS, which files it is made of, and where
+                        // it has got to. Build > "Tx discovery & development" in Project is
+                        // still where the cost model is worked out; this is what the work is
+                        // attached to.
+                        label: 'Project Manager',
+                        description: 'One project in one place: the editor design it IS, the workbook its costs are in, its data and reports, and where it has got to.',
+                        icon: 'icons/svg/programme',
+                        path: 'project/console'
+                    },
+                    {
                         label: 'Project',
                         description: 'Development timelines, milestones, budget assumptions and capital models, built from plain-language descriptions.',
                         icon: 'icons/svg/programme',
