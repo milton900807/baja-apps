@@ -1,0 +1,503 @@
+rbp	region	call	direction	auroc	cell_lines_tested	auroc_HepG2	z_HepG2	responders_in_band	eclip_auroc	eclip	other_models_agree	core_splicing_factor	auroc_K562	z_K562
+ABCF1	up_distal			0.420	HepG2	0.420	-0.090	40				False		
+ABCF1	up_prox			0.552	HepG2	0.552	-0.029	40				False		
+ABCF1	exon			0.432	HepG2	0.432	-0.651	40				False		
+ABCF1	down_prox			0.740	HepG2	0.740	1.063	40				False		
+AGGF1	up_distal			0.583	K562			504				False	0.583	1.045
+AGGF1	up_prox			0.567	K562			504				False	0.567	0.251
+AGGF1	exon			0.539	K562			504				False	0.539	0.736
+AGGF1	down_prox			0.501	K562			504				False	0.501	0.292
+AGGF1	down_distal			0.469	K562			504				False	0.469	0.102
+AKAP1	up_distal			0.425	HepG2	0.425	-1.285	237				False		
+AKAP1	up_prox			0.438	HepG2	0.438	-0.722	237				False		
+AKAP1	exon			0.564	HepG2	0.564	-0.003	237				False		
+AKAP1	down_prox			0.439	HepG2	0.439	-0.927	237				False		
+AKAP1	down_distal			0.494	HepG2	0.494	-1.235	237				False		
+AKAP8L	up_distal			0.605	K562			465				False	0.605	0.771
+AKAP8L	up_prox			0.491	K562			465				False	0.491	-0.938
+AKAP8L	exon			0.388	K562			465				False	0.388	-0.977
+AKAP8L	down_prox			0.490	K562			465				False	0.490	-0.508
+AKAP8L	down_distal			0.494	K562			465				False	0.494	0.203
+APOBEC3C	up_distal			0.434	K562			91				False	0.434	-1.019
+APOBEC3C	up_prox			0.378	K562			91				False	0.378	-1.032
+APOBEC3C	exon			0.466	K562			91				False	0.466	-0.960
+APOBEC3C	down_prox			0.458	K562			91				False	0.458	-1.072
+APOBEC3C	down_distal			0.500	K562			91				False	0.500	0.177
+BCCIP	up_distal			0.500	HepG2	0.500	-0.013	35				False		
+BCCIP	up_prox			0.234	HepG2	0.234	-1.850	35				False		
+BCCIP	exon			0.748	HepG2	0.748	1.312	35				False		
+BCCIP	down_prox			0.580	HepG2	0.580	0.774	35				False		
+BCCIP	down_distal			0.792	HepG2	0.792	1.723	35				False		
+BCLAF1	up_distal			0.472	HepG2	0.472	-0.872	51				False		
+BCLAF1	up_prox			0.544	HepG2,K562	0.534	0.508	78				False	0.562	1.686
+BCLAF1	exon			0.578	HepG2,K562	0.527	0.548	78				False	0.676	2.058
+BCLAF1	down_prox			0.544	HepG2,K562	0.531	1.257	78				False	0.568	1.303
+BCLAF1	down_distal			0.454	HepG2	0.454	-1.256	51				False		
+CPSF6	up_distal			0.495	HepG2,K562	0.497	-1.043	263				False	0.493	-1.629
+CPSF6	up_prox			0.394	HepG2,K562	0.398	-1.564	263				False	0.388	-1.404
+CPSF6	exon			0.474	HepG2,K562	0.505	-0.529	263				False	0.434	-1.032
+CPSF6	down_prox			0.379	HepG2,K562	0.341	-1.661	263				False	0.426	-1.826
+CPSF6	down_distal			0.466	HepG2,K562	0.510	-0.562	263				False	0.410	-1.852
+CSTF2	up_prox			0.500	K562			26				False	0.500	0.218
+CSTF2	exon			0.834	K562			26				False	0.834	2.167
+CSTF2	down_prox			0.550	K562			26				False	0.550	0.888
+DDX21	up_distal			0.485	HepG2	0.485	0.373	77				False		
+DDX21	up_prox			0.275	HepG2	0.275	-2.023	77				False		
+DDX21	exon			0.515	HepG2	0.515	0.040	77				False		
+DDX21	down_prox			0.539	HepG2	0.539	0.422	77				False		
+DDX21	down_distal			0.531	HepG2	0.531	0.160	77				False		
+DDX3X	up_distal			0.550	HepG2	0.550	0.704	151				False		
+DDX3X	up_prox			0.527	HepG2	0.527	-0.559	151				False		
+DDX3X	exon			0.478	HepG2	0.478	-1.036	151				False		
+DDX3X	down_prox			0.489	HepG2	0.489	-0.528	151				False		
+DDX3X	down_distal			0.524	HepG2	0.524	0.024	151				False		
+DDX47	up_distal			0.568	K562			306				False	0.568	0.622
+DDX47	up_prox			0.548	K562			306				False	0.548	0.725
+DDX47	exon			0.631	K562			306				False	0.631	1.382
+DDX47	down_prox			0.549	K562			306				False	0.549	1.148
+DDX47	down_distal			0.539	K562			306				False	0.539	0.520
+DDX55	up_distal			0.575	HepG2	0.575	0.159	80				False		
+DDX55	up_prox			0.423	HepG2	0.423	-0.733	80				False		
+DDX55	exon			0.592	HepG2	0.592	1.133	80				False		
+DDX55	down_prox			0.550	HepG2	0.550	0.338	80				False		
+DDX55	down_distal			0.725	HepG2	0.725	2.313	80				False		
+DDX59	up_distal			0.544	HepG2	0.544	0.533	108				False		
+DDX59	up_prox			0.630	HepG2	0.630	1.364	108				False		
+DDX59	exon			0.673	HepG2	0.673	1.201	108				False		
+DDX59	down_prox			0.674	HepG2	0.674	1.444	108				False		
+DDX59	down_distal			0.701	HepG2	0.701	1.715	108				False		
+DDX6	up_distal			0.438	HepG2	0.438	-0.871	146				False		
+DDX6	up_prox			0.458	HepG2	0.458	0.454	146				False		
+DDX6	exon			0.362	HepG2	0.362	-0.868	146				False		
+DDX6	down_prox			0.482	HepG2	0.482	-0.025	146				False		
+DDX6	down_distal			0.441	HepG2	0.441	-0.926	146				False		
+DKC1	up_distal			0.652	HepG2	0.652	0.535	44				False		
+DKC1	up_prox			0.660	HepG2	0.660	0.552	44				False		
+DKC1	exon			0.531	HepG2	0.531	0.433	44				False		
+DKC1	down_prox			0.540	HepG2	0.540	1.001	44				False		
+DKC1	down_distal			0.518	HepG2	0.518	0.317	44				False		
+DROSHA	up_distal			0.579	K562			62				False	0.579	1.755
+DROSHA	up_prox			0.500	K562			62				False	0.500	0.274
+DROSHA	exon			0.456	K562			62				False	0.456	0.127
+DROSHA	down_prox			0.521	K562			62				False	0.521	-0.275
+DROSHA	down_distal			0.312	K562			62				False	0.312	-1.654
+EEF2	up_distal			0.504	HepG2	0.504	-0.017	62				False		
+EEF2	up_prox			0.585	HepG2	0.585	0.531	62				False		
+EEF2	exon			0.533	HepG2	0.533	0.532	62				False		
+EEF2	down_prox			0.409	HepG2	0.409	-0.496	62				False		
+EEF2	down_distal			0.534	HepG2	0.534	-1.472	62				False		
+EFTUD2	up_distal			0.434	HepG2,K562	0.718	2.186	251				True	0.357	-1.372
+EFTUD2	up_prox			0.474	HepG2,K562	0.674	1.393	251				True	0.420	-0.119
+EFTUD2	exon			0.413	HepG2,K562	0.633	0.633	251				True	0.353	-1.042
+EFTUD2	down_prox			0.391	HepG2,K562	0.609	-0.280	251				True	0.332	-1.257
+EFTUD2	down_distal			0.342	HepG2,K562	0.573	0.462	251				True	0.279	-1.694
+EIF3D	up_distal			0.488	K562			149				False	0.488	-0.186
+EIF3D	up_prox			0.265	K562			149				False	0.265	-1.660
+EIF3D	exon			0.522	K562			149				False	0.522	-0.036
+EIF3D	down_prox			0.500	K562			149				False	0.500	0.479
+EIF3D	down_distal			0.515	K562			149				False	0.515	-0.101
+EIF3G	up_distal			0.526	K562			67				False	0.526	0.890
+EIF3G	up_prox			0.482	K562			67				False	0.482	-0.088
+EIF3G	exon			0.535	K562			67				False	0.535	-0.511
+EIF3G	down_prox			0.480	K562			67				False	0.480	-0.721
+EIF3G	down_distal			0.429	K562			67				False	0.429	0.273
+EIF4G2	up_distal			0.646	HepG2,K562	0.717	1.858	137				False	0.620	1.705
+EIF4G2	up_prox			0.607	HepG2,K562	0.625	0.697	137				False	0.600	1.272
+EIF4G2	exon			0.651	HepG2,K562	0.539	0.054	137				False	0.693	1.706
+EIF4G2	down_prox			0.647	HepG2,K562	0.637	0.461	137				False	0.651	2.050
+EIF4G2	down_distal			0.497	HepG2,K562	0.562	0.583	137				False	0.473	-0.391
+EWSR1	up_distal			0.603	HepG2	0.603	1.152	152				False		
+EWSR1	up_prox			0.682	HepG2	0.682	1.862	152				False		
+EWSR1	exon			0.676	HepG2	0.676	1.623	152				False		
+EWSR1	down_prox			0.673	HepG2	0.673	1.413	152				False		
+EWSR1	down_distal			0.572	HepG2	0.572	0.818	152				False		
+FMR1	up_distal			0.547	K562			84				False	0.547	-0.732
+FMR1	up_prox			0.448	K562			84				False	0.448	-0.028
+FMR1	exon			0.597	K562			84				False	0.597	0.775
+FMR1	down_prox			0.584	K562			84				False	0.584	0.258
+FMR1	down_distal			0.426	K562			84				False	0.426	-0.671
+FTO	up_distal			0.571	HepG2,K562	0.554	0.633	204				False	0.626	0.547
+FTO	up_prox			0.673	HepG2,K562	0.687	1.535	204				False	0.626	0.965
+FTO	exon			0.552	HepG2,K562	0.543	0.036	204				False	0.579	1.527
+FTO	down_prox			0.665	HepG2,K562	0.644	0.866	204				False	0.738	2.403
+FTO	down_distal			0.618	HepG2,K562	0.612	0.850	204				False	0.638	0.942
+FUBP3	up_distal			0.454	HepG2	0.454	0.462	40				False		
+FUBP3	up_prox			0.436	HepG2	0.436	-0.998	40				False		
+FUBP3	exon			0.552	HepG2	0.552	1.082	40				False		
+FUBP3	down_prox			0.447	HepG2	0.447	-0.803	40				False		
+FUBP3	down_distal			0.369	HepG2	0.369	-0.721	40				False		
+FUS	up_prox			0.278	HepG2	0.278	-0.579	37				False		
+FUS	exon			0.493	HepG2	0.493	0.279	37				False		
+FUS	down_prox			0.481	HepG2	0.481	0.998	37				False		
+FXR1	up_distal			0.451	HepG2,K562	0.547	1.084	459				False	0.434	-0.686
+FXR1	up_prox			0.491	HepG2,K562	0.546	0.513	459				False	0.481	-0.517
+FXR1	exon			0.549	HepG2,K562	0.562	-0.288	459				False	0.547	-0.088
+FXR1	down_prox			0.489	HepG2,K562	0.521	0.797	459				False	0.483	-0.447
+FXR1	down_distal			0.446	HepG2,K562	0.367	-0.432	459				False	0.460	-1.492
+FXR2	up_distal			0.478	K562			39				False	0.478	0.059
+FXR2	up_prox			0.472	K562			39				False	0.472	-0.959
+FXR2	exon			0.306	K562			39				False	0.306	-1.792
+FXR2	down_prox			0.372	K562			39				False	0.372	-1.713
+FXR2	down_distal			0.518	K562			39				False	0.518	-0.188
+G3BP1	up_prox			0.372	HepG2	0.372	-1.584	116				False		
+G3BP1	exon			0.385	HepG2	0.385	-1.835	116				False		
+G3BP1	down_prox			0.432	HepG2	0.432	0.017	116				False		
+G3BP1	down_distal			0.380	HepG2	0.380	-1.462	116				False		
+GEMIN5	up_distal			0.730	HepG2	0.730	1.156	33				False		
+GEMIN5	up_prox			0.515	HepG2	0.515	-0.076	33				False		
+GEMIN5	exon			0.654	HepG2	0.654	0.324	33				False		
+GEMIN5	down_prox			0.570	HepG2	0.570	0.035	33				False		
+GEMIN5	down_distal			0.750	HepG2	0.750	0.510	33				False		
+GPKOW	up_distal			0.499	HepG2,K562	0.534	-0.035	204				True	0.352	-1.631
+GPKOW	up_prox			0.464	HepG2,K562	0.447	-0.637	204				True	0.537	1.080
+GPKOW	exon			0.560	HepG2,K562	0.528	0.519	204				True	0.695	2.495
+GPKOW	down_prox			0.553	HepG2,K562	0.526	0.240	204				True	0.668	1.183
+GPKOW	down_distal			0.497	HepG2,K562	0.529	0.504	204				True	0.360	-0.760
+GRSF1	up_distal			0.346	K562			61				False	0.346	-0.425
+GRSF1	up_prox			0.525	HepG2,K562	0.590	0.150	86				False	0.499	0.862
+GRSF1	exon			0.449	HepG2,K562	0.436	-0.453	86				False	0.455	-0.509
+GRSF1	down_prox			0.489	HepG2,K562	0.641	0.067	86				False	0.426	-1.216
+GRSF1	down_distal			0.536	HepG2,K562	0.654	1.214	86				False	0.487	0.966
+HNRNPA1	up_distal	single	destabilizes	0.390	HepG2,K562	0.331	-3.095	139			2/3	False	0.461	-0.583
+HNRNPA1	up_prox	single	destabilizes	0.330	HepG2,K562	0.342	-1.843	139			0/3	False	0.316	-3.647
+HNRNPA1	exon			0.413	HepG2,K562	0.527	-0.416	139				False	0.275	-1.654
+HNRNPA1	down_prox			0.406	HepG2,K562	0.323	-1.129	139				False	0.507	-0.409
+HNRNPA1	down_distal			0.573	HepG2,K562	0.656	0.718	139				False	0.472	-1.610
+HNRNPC	up_distal			0.444	HepG2,K562	0.419	-2.037	829				False	0.456	-0.530
+HNRNPC	up_prox	replicated	destabilizes	0.301	HepG2,K562	0.304	-3.685	829			3/3	False	0.300	-3.922
+HNRNPC	exon	replicated	destabilizes	0.291	HepG2,K562	0.291	-4.230	829			3/3	False	0.291	-3.709
+HNRNPC	down_prox	replicated	destabilizes	0.273	HepG2,K562	0.255	-3.766	829			3/3	False	0.282	-3.805
+HNRNPC	down_distal			0.439	HepG2,K562	0.413	-1.842	829				False	0.453	-0.945
+HNRNPK	up_distal			0.456	HepG2,K562	0.460	-0.793	662	0.498			False	0.448	-0.379
+HNRNPK	up_prox			0.412	HepG2,K562	0.420	-1.511	662				False	0.399	-2.476
+HNRNPK	exon	single	destabilizes	0.262	HepG2,K562	0.295	-2.847	662			3/3	False	0.205	-2.426
+HNRNPK	down_prox	single	destabilizes	0.370	HepG2,K562	0.397	-2.645	662			1/3	False	0.323	-2.108
+HNRNPK	down_distal			0.479	HepG2,K562	0.505	0.467	662				False	0.433	-1.303
+HNRNPL	up_distal			0.541	HepG2,K562	0.577	1.033	349				False	0.514	0.886
+HNRNPL	up_prox	single	destabilizes	0.368	HepG2,K562	0.355	-2.563	349			2/3	False	0.377	-1.250
+HNRNPL	exon	single	destabilizes	0.331	HepG2,K562	0.378	-2.413	349			3/3	False	0.297	-3.818
+HNRNPL	down_prox	single	destabilizes	0.329	HepG2,K562	0.364	-2.462	349			3/3	False	0.303	-3.858
+HNRNPL	down_distal			0.545	HepG2,K562	0.554	-0.227	349				False	0.539	1.413
+HNRNPM	up_distal			0.399	HepG2,K562	0.444	1.047	185				False	0.346	-0.354
+HNRNPM	up_prox			0.387	HepG2,K562	0.429	-1.397	185				False	0.338	-1.030
+HNRNPM	exon			0.464	HepG2,K562	0.483	-0.902	185				False	0.442	-0.067
+HNRNPM	down_prox	single	destabilizes	0.328	HepG2,K562	0.389	-2.930	185			3/3	False	0.256	-1.503
+HNRNPM	down_distal			0.329	HepG2,K562	0.381	-1.214	185				False	0.269	-1.647
+HNRNPU	up_distal			0.567	HepG2,K562	0.668	1.461	679				False	0.499	-0.068
+HNRNPU	up_prox			0.537	HepG2,K562	0.561	2.101	679				False	0.521	1.469
+HNRNPU	exon			0.491	HepG2,K562	0.530	0.395	679				False	0.465	-0.416
+HNRNPU	down_prox			0.551	HepG2,K562	0.618	0.901	679				False	0.506	-0.268
+HNRNPU	down_distal			0.519	HepG2,K562	0.551	0.657	679				False	0.496	0.353
+HNRNPUL1	up_distal			0.580	HepG2,K562	0.615	0.464	160				False	0.565	0.412
+HNRNPUL1	up_prox			0.553	HepG2,K562	0.635	0.705	160				False	0.516	1.007
+HNRNPUL1	exon			0.459	HepG2,K562	0.603	1.495	160				False	0.395	0.385
+HNRNPUL1	down_prox			0.525	HepG2,K562	0.632	1.012	160				False	0.478	0.541
+HNRNPUL1	down_distal			0.512	HepG2,K562	0.569	0.059	160				False	0.486	-0.321
+IGF2BP2	up_distal			0.411	HepG2	0.411	0.095	99				False		
+IGF2BP2	up_prox			0.503	HepG2	0.503	0.335	99				False		
+IGF2BP2	exon			0.513	HepG2	0.513	-0.461	99				False		
+IGF2BP2	down_prox			0.569	HepG2	0.569	-0.211	99				False		
+IGF2BP2	down_distal			0.484	HepG2	0.484	0.024	99				False		
+IGF2BP3	up_distal			0.350	HepG2	0.350	-1.609	143				False		
+IGF2BP3	up_prox			0.423	HepG2	0.423	-0.778	143				False		
+IGF2BP3	exon			0.475	HepG2	0.475	-1.125	143				False		
+IGF2BP3	down_prox			0.446	HepG2	0.446	-0.817	143				False		
+IGF2BP3	down_distal			0.569	HepG2	0.569	1.848	143				False		
+ILF3	up_prox			0.604	HepG2	0.604	0.044	59				False		
+ILF3	exon			0.744	HepG2	0.744	0.662	59				False		
+ILF3	down_prox			0.794	HepG2	0.794	0.881	59				False		
+KHDRBS1	up_prox	single	destabilizes	0.214	HepG2	0.214	-2.536	39			3/3	False		
+KHDRBS1	exon			0.474	HepG2	0.474	-0.862	39				False		
+KHDRBS1	down_prox			0.227	HepG2	0.227	-2.060	39				False		
+KHSRP	up_distal			0.671	HepG2	0.671	1.885	69				False		
+KHSRP	up_prox			0.477	HepG2	0.477	-0.069	69				False		
+KHSRP	exon			0.512	HepG2	0.512	-0.195	69				False		
+KHSRP	down_prox			0.505	HepG2	0.505	-0.146	69				False		
+KHSRP	down_distal			0.396	HepG2	0.396	-0.238	69				False		
+LARP4	up_distal			0.558	HepG2,K562	0.605	0.694	186				False	0.461	-1.939
+LARP4	up_prox			0.567	HepG2,K562	0.622	0.643	186				False	0.452	0.002
+LARP4	exon			0.502	HepG2,K562	0.565	0.426	186				False	0.374	-1.369
+LARP4	down_prox			0.596	HepG2,K562	0.660	0.807	186				False	0.465	0.193
+LARP4	down_distal			0.573	HepG2,K562	0.621	1.232	186				False	0.474	0.464
+MATR3	up_distal			0.314	HepG2,K562	0.338	-2.335	383				False	0.236	-1.753
+MATR3	up_prox	single	destabilizes	0.346	HepG2,K562	0.368	-2.135	383			3/3	False	0.276	-3.128
+MATR3	exon			0.486	HepG2,K562	0.478	-0.998	383				False	0.511	-0.270
+MATR3	down_prox	replicated	destabilizes	0.314	HepG2,K562	0.323	-2.975	383			3/3	False	0.288	-3.718
+MATR3	down_distal	replicated	destabilizes	0.311	HepG2,K562	0.322	-2.926	383			3/3	False	0.276	-2.643
+MBNL1	up_distal			0.364	K562			166				False	0.364	-0.242
+MBNL1	up_prox			0.398	K562			166				False	0.398	-0.691
+MBNL1	exon			0.348	K562			166				False	0.348	-0.910
+MBNL1	down_prox			0.356	K562			166				False	0.356	-1.876
+MBNL1	down_distal			0.499	K562			166				False	0.498	1.054
+METAP2	up_distal			0.594	HepG2,K562	0.572	1.182	151				False	0.655	0.606
+METAP2	up_prox			0.548	HepG2,K562	0.519	0.435	151				False	0.629	1.495
+METAP2	exon			0.461	HepG2,K562	0.476	-0.415	151				False	0.418	-0.298
+METAP2	down_prox			0.605	HepG2,K562	0.616	1.193	151				False	0.574	0.450
+METAP2	down_distal			0.484	HepG2,K562	0.501	-0.694	151				False	0.436	0.572
+MTPAP	up_distal			0.352	K562			66				False	0.352	-0.673
+MTPAP	up_prox			0.359	K562			66				False	0.359	-1.017
+MTPAP	exon			0.610	K562			66				False	0.610	1.708
+MTPAP	down_prox			0.545	K562			66				False	0.545	0.380
+MTPAP	down_distal			0.483	K562			66				False	0.483	-0.407
+NCBP2	up_distal			0.436	HepG2,K562	0.454	0.524	229				False	0.308	-0.545
+NCBP2	up_prox			0.532	HepG2,K562	0.510	0.169	229				False	0.698	0.005
+NCBP2	exon			0.563	HepG2,K562	0.552	-0.282	229				False	0.651	0.294
+NCBP2	down_prox			0.469	HepG2,K562	0.468	-1.115	229				False	0.478	-1.093
+NCBP2	down_distal			0.442	HepG2,K562	0.447	-0.570	229				False	0.409	-1.272
+NOL12	up_distal			0.550	HepG2,K562	0.555	-0.222	77				False	0.544	-0.588
+NOL12	up_prox			0.417	HepG2,K562	0.351	-1.496	77				False	0.492	-0.500
+NOL12	exon			0.521	HepG2,K562	0.395	-1.364	77				False	0.666	0.241
+NOL12	down_prox			0.557	HepG2,K562	0.410	-1.073	77				False	0.725	0.984
+NOL12	down_distal			0.685	HepG2,K562	0.691	-0.112	77				False	0.679	0.687
+NONO	up_distal			0.661	HepG2	0.661	1.562	67				False		
+NONO	up_prox			0.594	HepG2	0.594	1.805	67				False		
+NONO	exon			0.503	HepG2	0.503	0.416	67				False		
+NONO	down_prox			0.441	HepG2	0.441	0.886	67				False		
+NONO	down_distal			0.571	HepG2	0.571	1.571	67				False		
+NPM1	up_distal			0.445	HepG2	0.445	-1.239	37				False		
+NPM1	up_prox			0.412	HepG2	0.412	-1.902	37				False		
+NPM1	exon			0.624	HepG2	0.624	0.376	37				False		
+NPM1	down_prox			0.588	HepG2	0.588	-0.040	37				False		
+NPM1	down_distal			0.427	HepG2	0.427	-1.114	37				False		
+NSUN2	up_distal	single	stabilizes	0.643	HepG2,K562	0.667	2.734	164			0/3	False	0.614	1.835
+NSUN2	up_prox			0.554	HepG2,K562	0.489	0.898	164				False	0.632	1.171
+NSUN2	exon			0.416	HepG2,K562	0.414	0.063	164				False	0.419	-0.090
+NSUN2	down_prox			0.580	HepG2,K562	0.600	1.757	164				False	0.556	-1.121
+NSUN2	down_distal			0.520	HepG2,K562	0.465	-0.099	164				False	0.587	0.132
+PABPC4	up_distal			0.573	HepG2	0.573	0.934	95				False		
+PABPC4	up_prox			0.472	HepG2	0.472	-0.861	95				False		
+PABPC4	exon			0.448	HepG2	0.448	-1.582	95				False		
+PABPC4	down_prox			0.618	HepG2	0.618	0.786	95				False		
+PABPC4	down_distal			0.469	HepG2	0.469	-0.346	95				False		
+PABPN1	up_distal			0.529	K562			366				False	0.529	0.464
+PABPN1	up_prox			0.499	K562			366				False	0.499	-0.469
+PABPN1	exon			0.407	K562			366				False	0.407	-0.458
+PABPN1	down_prox			0.438	K562			366				False	0.438	-1.133
+PABPN1	down_distal			0.540	K562			366				False	0.540	0.721
+PCBP1	up_distal			0.614	HepG2,K562	0.653	1.333	259				False	0.483	0.133
+PCBP1	up_prox			0.690	HepG2,K562	0.707	1.949	259				False	0.635	0.912
+PCBP1	exon			0.684	HepG2,K562	0.703	1.748	259				False	0.618	2.148
+PCBP1	down_prox			0.633	HepG2,K562	0.659	1.183	259				False	0.543	0.817
+PCBP1	down_distal			0.597	HepG2,K562	0.629	1.265	259				False	0.486	-0.186
+PCBP2	up_distal			0.454	HepG2,K562	0.570	0.260	335				False	0.417	-1.080
+PCBP2	up_prox			0.545	HepG2,K562	0.661	0.822	335				False	0.507	1.016
+PCBP2	exon			0.526	HepG2,K562	0.654	1.301	335				False	0.485	0.511
+PCBP2	down_prox			0.581	HepG2,K562	0.765	0.653	335				False	0.522	0.143
+PCBP2	down_distal			0.485	HepG2,K562	0.478	-1.003	335				False	0.487	0.247
+POLR2G	up_distal			0.526	K562			88				False	0.526	-0.179
+POLR2G	up_prox			0.632	K562			88				False	0.632	0.855
+POLR2G	exon			0.655	K562			88				False	0.655	1.549
+POLR2G	down_prox			0.697	K562			88				False	0.697	1.908
+POLR2G	down_distal			0.604	K562			88				False	0.604	-0.102
+PPIG	up_prox			0.260	K562			25				False	0.260	-0.973
+PPIG	exon			0.305	K562			25				False	0.305	-0.427
+PPIG	down_prox			0.312	K562			25				False	0.312	-0.658
+PPIL4	up_distal			0.218	HepG2	0.218	-1.812	44				False		
+PPIL4	up_prox			0.576	HepG2	0.576	-0.249	44				False		
+PPIL4	exon			0.606	HepG2	0.606	0.718	44				False		
+PPIL4	down_prox			0.615	HepG2	0.615	-0.271	44				False		
+PRPF8	up_distal			0.380	HepG2	0.380	-0.690	109	0.514			True		
+PRPF8	up_prox			0.528	HepG2	0.528	0.657	109	0.590			True		
+PRPF8	exon			0.622	HepG2	0.622	1.821	109	0.532			True		
+PRPF8	down_prox			0.627	HepG2	0.627	0.294	109	0.572	agrees		True		
+PRPF8	down_distal			0.570	HepG2	0.570	-0.091	109				True		
+PTBP1	up_distal			0.494	HepG2,K562	0.468	-0.315	550				False	0.513	0.822
+PTBP1	up_prox	single	destabilizes	0.353	HepG2,K562	0.341	-2.421	550			2/3	False	0.362	-2.722
+PTBP1	exon			0.416	HepG2,K562	0.397	-1.858	550				False	0.430	-1.639
+PTBP1	down_prox			0.530	HepG2,K562	0.541	1.782	550				False	0.521	0.306
+PTBP1	down_distal			0.522	HepG2,K562	0.556	1.599	550				False	0.496	1.104
+PUM1	up_distal			0.548	HepG2,K562	0.426	-1.078	159				False	0.735	1.624
+PUM1	up_prox			0.337	HepG2,K562	0.304	-1.476	159				False	0.387	-1.281
+PUM1	exon			0.348	HepG2,K562	0.358	-1.892	159				False	0.332	-1.445
+PUM1	down_prox			0.531	HepG2,K562	0.613	0.750	159				False	0.406	-0.100
+PUM1	down_distal			0.511	HepG2,K562	0.491	-0.454	159				False	0.542	0.330
+PUM2	up_distal			0.386	HepG2	0.386	-1.131	187				False		
+PUM2	up_prox			0.417	HepG2,K562	0.442	-1.549	212				False	0.233	-1.806
+PUM2	exon			0.407	HepG2,K562	0.427	-1.343	212				False	0.260	-1.710
+PUM2	down_prox			0.410	HepG2,K562	0.428	-1.354	212				False	0.280	-2.243
+PUM2	down_distal			0.391	HepG2	0.391	-2.299	187				False		
+PUS1	up_distal			0.501	HepG2,K562	0.597	1.382	827				False	0.492	-0.267
+PUS1	up_prox			0.578	HepG2,K562	0.428	0.339	827				False	0.592	0.826
+PUS1	exon			0.407	HepG2,K562	0.533	0.406	827				False	0.395	-0.555
+PUS1	down_prox			0.487	HepG2,K562	0.454	0.278	827				False	0.490	-0.141
+PUS1	down_distal			0.464	HepG2,K562	0.603	1.092	827				False	0.451	0.091
+QKI	up_distal			0.498	HepG2	0.498	-0.039	162				False		
+QKI	up_prox	single	destabilizes	0.352	HepG2	0.352	-4.092	162			2/3	False		
+QKI	exon			0.502	HepG2	0.502	-0.170	162				False		
+QKI	down_prox			0.613	HepG2	0.613	0.698	162	0.680	agrees		False		
+QKI	down_distal			0.567	HepG2	0.567	1.504	162	0.586	agrees		False		
+RBFOX2	up_distal			0.479	HepG2	0.479	0.434	94				False		
+RBFOX2	up_prox	single	destabilizes	0.401	HepG2	0.401	-2.780	94			0/3	False		
+RBFOX2	exon			0.443	HepG2	0.443	-0.628	94				False		
+RBFOX2	down_prox			0.657	HepG2	0.657	1.293	94	0.656	agrees		False		
+RBFOX2	down_distal			0.495	HepG2	0.495	-0.415	94				False		
+RBM15	up_distal			0.525	HepG2,K562	0.423	-0.720	570				False	0.542	-0.277
+RBM15	up_prox			0.489	HepG2,K562	0.554	0.105	570				False	0.478	-0.960
+RBM15	exon			0.387	HepG2,K562	0.577	0.733	570	0.460			False	0.355	-0.799
+RBM15	down_prox			0.526	HepG2,K562	0.525	0.153	570				False	0.526	0.097
+RBM15	down_distal			0.503	HepG2,K562	0.506	-0.617	570				False	0.502	0.304
+RBM22	up_distal			0.539	HepG2,K562	0.536	0.360	303				True	0.553	0.952
+RBM22	up_prox			0.598	HepG2,K562	0.600	1.140	303				True	0.587	0.444
+RBM22	exon			0.527	HepG2,K562	0.537	-0.388	303				True	0.475	-0.901
+RBM22	down_prox			0.431	HepG2,K562	0.395	-1.643	303				True	0.618	0.109
+RBM22	down_distal			0.557	HepG2,K562	0.551	-0.389	303				True	0.591	-0.391
+RPS10	up_prox	single	destabilizes	0.347	HepG2	0.347	-2.864	25			0/3	False		
+RPS10	exon			0.680	HepG2	0.680	0.549	25				False		
+RPS10	down_prox			0.767	HepG2	0.767	1.708	25				False		
+SAFB	up_distal			0.495	K562			51				False	0.495	0.519
+SAFB	up_prox			0.223	K562			51				False	0.223	-1.921
+SAFB	exon			0.451	K562			51				False	0.451	-1.179
+SAFB	down_prox			0.394	K562			51				False	0.394	-1.301
+SAFB	down_distal			0.429	K562			51				False	0.429	-0.370
+SAFB2	up_distal			0.388	HepG2	0.388	-1.072	61				False		
+SAFB2	up_prox			0.417	HepG2	0.417	-1.595	61				False		
+SAFB2	exon			0.633	HepG2	0.633	1.166	61				False		
+SAFB2	down_prox			0.431	HepG2	0.431	-1.728	61				False		
+SAFB2	down_distal			0.427	HepG2	0.427	-1.246	61				False		
+SBDS	up_distal			0.225	K562			31				False	0.225	-1.595
+SBDS	up_prox			0.385	K562			31				False	0.385	-0.162
+SBDS	exon			0.439	K562			31				False	0.439	-0.237
+SBDS	down_prox			0.338	K562			31				False	0.338	-1.252
+SERBP1	up_distal			0.693	HepG2	0.693	0.439	72				False		
+SERBP1	up_prox			0.648	HepG2,K562	0.659	0.745	111				False	0.628	-0.241
+SERBP1	exon			0.619	HepG2,K562	0.726	0.875	111				False	0.421	-0.798
+SERBP1	down_prox			0.642	HepG2,K562	0.661	0.535	111				False	0.607	0.274
+SERBP1	down_distal			0.698	HepG2,K562	0.697	0.208	111				False	0.700	1.351
+SF3A3	up_distal			0.523	HepG2,K562	0.504	-0.106	549				True	0.562	1.373
+SF3A3	up_prox			0.453	HepG2,K562	0.450	-1.057	549	0.481			True	0.460	-0.272
+SF3A3	exon			0.476	HepG2,K562	0.490	-0.461	549				True	0.449	0.171
+SF3A3	down_prox			0.520	HepG2,K562	0.534	0.347	549				True	0.491	-0.604
+SF3A3	down_distal			0.506	HepG2,K562	0.537	-0.621	549	0.486			True	0.445	-0.085
+SF3B1	up_distal			0.604	HepG2	0.604	0.664	339				True		
+SF3B1	up_prox			0.589	HepG2	0.589	0.318	339				True		
+SF3B1	exon			0.596	HepG2	0.596	0.861	339				True		
+SF3B1	down_prox			0.611	HepG2	0.611	0.516	339				True		
+SF3B1	down_distal			0.578	HepG2	0.578	0.347	339				True		
+SF3B4	up_distal			0.532	HepG2,K562	0.634	1.298	551				True	0.490	-0.695
+SF3B4	up_prox			0.515	HepG2,K562	0.579	0.218	551	0.534			True	0.489	-0.987
+SF3B4	exon			0.470	HepG2,K562	0.591	0.583	551	0.522			True	0.420	-0.804
+SF3B4	down_prox			0.440	HepG2,K562	0.549	-0.045	551	0.454			True	0.395	-1.168
+SF3B4	down_distal			0.447	HepG2,K562	0.455	-0.505	551	0.498			True	0.444	0.238
+SFPQ	up_distal			0.516	HepG2,K562	0.545	0.527	443				False	0.483	-1.181
+SFPQ	up_prox			0.521	HepG2,K562	0.555	0.527	443				False	0.481	-0.291
+SFPQ	exon			0.566	HepG2,K562	0.581	0.802	443				False	0.549	1.017
+SFPQ	down_prox			0.455	HepG2,K562	0.455	-0.082	443				False	0.456	0.139
+SFPQ	down_distal			0.432	HepG2,K562	0.469	-0.338	443				False	0.389	-0.380
+SLBP	up_distal			0.403	HepG2	0.403	-0.507	61				False		
+SLBP	up_prox			0.416	HepG2	0.416	-0.706	61				False		
+SLBP	exon			0.381	HepG2	0.381	-1.421	61				False		
+SLBP	down_prox			0.456	HepG2	0.456	-1.167	61				False		
+SLBP	down_distal			0.386	HepG2	0.386	-0.874	61				False		
+SMNDC1	up_distal			0.670	HepG2	0.670	1.481	24				True		
+SMNDC1	up_prox			0.545	HepG2	0.545	1.598	24				True		
+SMNDC1	exon			0.594	HepG2	0.594	-0.268	24				True		
+SMNDC1	down_prox			0.416	HepG2	0.416	-0.497	24				True		
+SRSF1	up_distal			0.512	HepG2,K562	0.523	1.345	1206				False	0.503	0.093
+SRSF1	up_prox			0.534	HepG2,K562	0.561	1.246	1206				False	0.513	0.480
+SRSF1	exon			0.525	HepG2,K562	0.538	0.229	1206	0.510			False	0.515	0.026
+SRSF1	down_prox			0.486	HepG2,K562	0.517	0.780	1206	0.501			False	0.462	-0.161
+SRSF1	down_distal			0.486	HepG2,K562	0.500	0.506	1206				False	0.474	0.139
+SRSF7	up_distal			0.506	HepG2,K562	0.530	-0.755	210				False	0.447	-0.533
+SRSF7	up_prox			0.502	HepG2,K562	0.475	-0.640	210				False	0.567	0.396
+SRSF7	exon			0.604	HepG2,K562	0.591	1.082	210				False	0.634	1.346
+SRSF7	down_prox			0.552	HepG2,K562	0.560	0.194	210				False	0.533	-0.187
+SRSF7	down_distal			0.463	HepG2,K562	0.541	-0.489	210				False	0.277	-1.378
+SRSF9	up_distal			0.603	HepG2	0.603	0.498	125				False		
+SRSF9	up_prox			0.594	HepG2	0.594	0.568	125				False		
+SRSF9	exon			0.681	HepG2	0.681	0.890	125				False		
+SRSF9	down_prox			0.645	HepG2	0.645	0.663	125				False		
+SRSF9	down_distal			0.492	HepG2	0.492	0.125	125				False		
+SSB	up_distal			0.549	HepG2	0.549	1.159	130				False		
+SSB	up_prox			0.497	HepG2	0.497	-0.292	130				False		
+SSB	exon			0.412	HepG2	0.412	-1.418	130				False		
+SSB	down_prox			0.541	HepG2	0.541	1.383	130				False		
+SSB	down_distal			0.388	HepG2	0.388	-1.410	130				False		
+SUGP2	up_distal			0.523	K562			250				True	0.523	1.025
+SUGP2	up_prox			0.487	K562			250				True	0.487	-0.292
+SUGP2	exon			0.396	K562			250				True	0.396	-0.425
+SUGP2	down_prox			0.498	K562			250				True	0.498	0.712
+SUGP2	down_distal			0.470	K562			250				True	0.470	-0.234
+SUPV3L1	up_distal			0.499	HepG2,K562	0.510	0.489	255				False	0.483	-0.536
+SUPV3L1	up_prox			0.542	HepG2,K562	0.535	0.790	255				False	0.553	0.004
+SUPV3L1	exon			0.592	HepG2,K562	0.545	0.537	255				False	0.663	1.195
+SUPV3L1	down_prox			0.617	HepG2,K562	0.586	1.035	255				False	0.664	1.298
+SUPV3L1	down_distal			0.557	HepG2,K562	0.605	0.836	255				False	0.484	0.076
+TARDBP	up_distal			0.494	HepG2,K562	0.525	0.318	318				False	0.478	-0.616
+TARDBP	up_prox			0.519	HepG2,K562	0.556	0.149	318				False	0.500	-0.252
+TARDBP	exon			0.505	HepG2,K562	0.517	0.203	318				False	0.499	-0.268
+TARDBP	down_prox			0.506	HepG2,K562	0.481	-1.080	318				False	0.519	0.725
+TARDBP	down_distal			0.560	HepG2,K562	0.565	-0.091	318				False	0.558	2.179
+TBRG4	up_distal			0.615	HepG2	0.615	0.891	196				False		
+TBRG4	up_prox			0.590	HepG2	0.590	0.898	196				False		
+TBRG4	exon			0.565	HepG2	0.565	1.131	196				False		
+TBRG4	down_prox			0.631	HepG2	0.631	1.339	196				False		
+TBRG4	down_distal			0.617	HepG2	0.617	1.641	196				False		
+TIAL1	up_distal			0.412	HepG2,K562	0.389	-1.589	179				False	0.582	1.164
+TIAL1	up_prox			0.419	HepG2,K562	0.408	-1.138	179				False	0.500	-1.082
+TIAL1	exon			0.439	HepG2,K562	0.404	-2.242	179				False	0.709	1.594
+TIAL1	down_prox			0.393	HepG2,K562	0.372	-1.989	179				False	0.545	0.720
+TIAL1	down_distal			0.499	HepG2,K562	0.491	-0.672	179				False	0.560	0.548
+U2AF1	up_distal			0.497	HepG2,K562	0.458	-2.000	928				True	0.553	1.544
+U2AF1	up_prox	single	destabilizes	0.367	HepG2,K562	0.392	-1.871	928	0.493		0/3	True	0.331	-3.045
+U2AF1	exon			0.414	HepG2,K562	0.436	-0.680	928	0.483			True	0.383	-1.782
+U2AF1	down_prox			0.472	HepG2,K562	0.460	-0.631	928	0.495			True	0.488	0.122
+U2AF1	down_distal			0.452	HepG2,K562	0.418	-0.723	928	0.489			True	0.502	1.372
+U2AF2	up_distal			0.472	HepG2,K562	0.452	-1.994	1130	0.489			True	0.502	-0.252
+U2AF2	up_prox	replicated	destabilizes	0.387	HepG2,K562	0.388	-3.208	1130	0.466		2/3	True	0.386	-4.213
+U2AF2	exon			0.490	HepG2,K562	0.487	0.692	1130	0.467			True	0.494	2.600
+U2AF2	down_prox			0.522	HepG2,K562	0.523	1.144	1130	0.498			True	0.521	1.382
+U2AF2	down_distal			0.558	HepG2,K562	0.593	2.461	1130	0.500			True	0.507	1.456
+UCHL5	up_distal			0.451	HepG2	0.451	-0.225	30				False		
+UCHL5	up_prox	single	destabilizes	0.287	HepG2,K562	0.259	-2.776	58			0/3	False	0.316	-1.222
+UCHL5	exon			0.482	HepG2,K562	0.446	-1.005	58				False	0.520	0.569
+UCHL5	down_prox			0.383	HepG2,K562	0.335	-0.875	58				False	0.434	-0.421
+UCHL5	down_distal			0.397	HepG2,K562	0.477	-1.006	58				False	0.311	-1.071
+UPF1	up_distal			0.730	K562			76				False	0.730	1.644
+UPF1	up_prox			0.647	K562			76				False	0.647	1.448
+UPF1	exon			0.547	K562			76				False	0.547	0.026
+UPF1	down_prox			0.649	K562			76				False	0.649	1.020
+UPF1	down_distal			0.648	K562			76				False	0.648	1.808
+UTP18	up_distal			0.512	K562			340				False	0.512	-0.689
+UTP18	up_prox			0.615	K562			340				False	0.615	0.920
+UTP18	exon			0.350	K562			340				False	0.350	-0.288
+UTP18	down_prox			0.557	K562			340				False	0.557	0.390
+UTP18	down_distal			0.444	K562			340				False	0.444	-0.592
+UTP3	up_prox			0.273	HepG2	0.273	-0.896	93				False		
+UTP3	exon			0.507	HepG2	0.507	0.486	93				False		
+UTP3	down_prox			0.483	HepG2	0.483	0.402	93				False		
+UTP3	down_distal			0.351	HepG2	0.351	-1.565	93				False		
+WDR3	up_distal			0.513	K562			66				False	0.513	0.259
+WDR3	up_prox			0.591	K562			66				False	0.591	1.369
+WDR3	exon			0.537	K562			66				False	0.537	0.384
+WDR3	down_prox			0.442	K562			66				False	0.442	-1.053
+WDR3	down_distal			0.578	K562			66				False	0.578	0.443
+WDR43	up_distal			0.488	K562			63				False	0.488	0.113
+WDR43	up_prox			0.371	K562			63				False	0.371	-1.228
+WDR43	exon			0.443	K562			63				False	0.443	-1.160
+WDR43	down_prox			0.412	K562			63				False	0.412	-1.198
+WDR43	down_distal			0.509	K562			63				False	0.509	-0.598
+XPO5	up_distal			0.464	HepG2,K562	0.467	1.335	152				False	0.463	-0.783
+XPO5	up_prox			0.480	HepG2,K562	0.609	1.664	152				False	0.432	-1.715
+XPO5	exon			0.518	HepG2,K562	0.787	1.457	152				False	0.418	-1.394
+XPO5	down_prox			0.492	HepG2,K562	0.650	1.095	152				False	0.433	-1.637
+XPO5	down_distal			0.442	HepG2,K562	0.570	0.604	152				False	0.395	-1.377
+XRCC6	up_distal			0.372	HepG2	0.372	-0.497	67				False		
+XRCC6	up_prox			0.572	HepG2	0.572	0.190	67				False		
+XRCC6	exon			0.488	HepG2	0.488	-0.224	67				False		
+XRCC6	down_prox			0.575	HepG2	0.575	-0.042	67				False		
+XRCC6	down_distal			0.502	HepG2	0.502	0.548	67				False		
+XRN2	up_distal			0.569	HepG2	0.569	0.440	40				False		
+XRN2	up_prox			0.440	HepG2,K562	0.417	-0.460	65				False	0.478	-0.333
+XRN2	exon			0.518	HepG2,K562	0.473	-0.770	65				False	0.590	-0.396
+XRN2	down_prox			0.570	HepG2,K562	0.494	-0.144	65				False	0.692	1.075
+XRN2	down_distal			0.556	HepG2	0.556	0.195	40				False		
+ZC3H8	up_distal	single	destabilizes	0.371	K562			118			0/3	False	0.371	-2.505
+ZC3H8	up_prox			0.462	K562			118				False	0.462	-0.984
+ZC3H8	exon			0.406	K562			118				False	0.406	-1.132
+ZC3H8	down_prox			0.509	K562			118				False	0.509	-0.422
+ZC3H8	down_distal			0.477	K562			118				False	0.477	-1.004
+ZNF622	up_distal			0.461	HepG2	0.461	-0.408	72				False		
+ZNF622	up_prox			0.477	HepG2	0.477	-0.337	72				False		
+ZNF622	exon			0.595	HepG2	0.595	0.429	72				False		
+ZNF622	down_prox			0.393	HepG2	0.393	-1.111	72				False		
+ZNF622	down_distal			0.660	HepG2	0.660	1.354	72				False		
