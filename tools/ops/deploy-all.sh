@@ -2322,7 +2322,7 @@ if [[ $DO_API -eq 1 ]]; then
     "baja/chem/map-oligos-to-tracks.js:ONE IMPLEMENTATION OF THE SEARCH, with the index handed in" \
     "baja/chem/place-oligo-compounds.js:PUTTING MAPPED OLIGOS ON THE TRACKS THEY MAPPED TO" \
     "baja/data/paste-oligos.js:THE RESULT IS A PAGE, NOT A PANEL" \
-    "baja/data/paste-oligos-view.js:THIS ONE AND NOTHING ELSE" \
+    "baja/data/paste-oligos-view.js:THE PAGE IS PUT DOWN, NOT THROWN AWAY, WHEN YOU GO TO SOMETHING" \
     "baja/chem/select-one-compound.js:SELECT THIS COMPOUND AND NOTHING ELSE" \
     "manchester/editor.js:A SYNTHESIS QUOTE IS NOT PROSE AND IS NOT A SEQUENCE"
 

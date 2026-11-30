@@ -138,6 +138,52 @@ const open = (res) => load('baja/data/paste-oligos-view.js',
     ok(/\(LNA-N\)/.test(pop.el.textContent),
         'an unrecognised token is shown, since any oligo holding one is short or missing');
 
+    // ---- GO TO IT PUTS THE PAGE DOWN; CLOSE THROWS IT AWAY ---------------------------------------
+    //
+    // The list is the thing being worked through, and re-pasting a quote to get back to row
+    // 40 is not a way to work. A go-to has to take the page off the screen -- framing a
+    // compound behind a full-screen panel is a move nobody can see -- but it must leave a
+    // way back. Close, and Escape, are what throw it away.
+    pop = await open();
+    let gb = Array.from(pop.el.querySelectorAll('button[data-id="go"]'));
+    gb[0].dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+    await new Promise((res) => setTimeout(res, 20));
+    ok(document.querySelectorAll('#baja-pasted-oligos').length === 0,
+        'the page comes off the screen so the move is visible');
+    let chip = document.getElementById('baja-pasted-oligos-back');
+    ok(!!chip, 'and a way back is left on screen');
+    ok(/Back to the 4 oligos/.test(chip.textContent),
+        'saying what it goes back to: ' + chip.textContent);
+    ok(!!window.__bajaPastedOligoStash && window.__bajaPastedOligoStash.result,
+        'with the result kept rather than thrown away');
+
+    chip.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+    await new Promise((res) => setTimeout(res, 20));
+    ok(document.querySelectorAll('#baja-pasted-oligos').length === 1,
+        'pressing it brings the same page back');
+    ok(!document.getElementById('baja-pasted-oligos-back'),
+        'and the way back goes, since the page it pointed at is now on screen');
+    const back = document.querySelector('#baja-pasted-oligos');
+    ok(/AACTCTTTTTAGACAGCC/.test(back.textContent),
+        'with every row still on it, including the unmatched one');
+
+    // CLOSE IS THE ONE THAT REMOVES IT.
+    const closeBtn = Array.from(back.querySelectorAll('button[data-id="close"]'))[0];
+    closeBtn.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+    await new Promise((res) => setTimeout(res, 20));
+    ok(document.querySelectorAll('#baja-pasted-oligos').length === 0, 'Close takes the page away');
+    ok(!document.getElementById('baja-pasted-oligos-back'),
+        'and leaves no way back, which is what Close means');
+    ok(!window.__bajaPastedOligoStash, 'the result is dropped too');
+
+    // ESCAPE IS A CLOSE, not a set-aside: a key that looks like dismissing should dismiss.
+    pop = await open();
+    document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await new Promise((res) => setTimeout(res, 20));
+    ok(document.querySelectorAll('#baja-pasted-oligos').length === 0, 'Escape closes it');
+    ok(!window.__bajaPastedOligoStash && !document.getElementById('baja-pasted-oligos-back'),
+        'and removes it, the same as Close');
+
     // ---- RETRYING THE UNMATCHED AT A LOOSER TOLERANCE -------------------------------------------
     //
     // The retry must touch ONLY the unmatched. Re-running everything would re-place oligos

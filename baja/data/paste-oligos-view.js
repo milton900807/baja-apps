@@ -37,6 +37,12 @@ function (graph, genegraph_panel_layout, result) {
                 window.__bajaPastedOligoView.destroy();
             }
         } catch (e) { }
+        // A chip left from an earlier visit would offer a way back to a page that is now
+        // the one on screen.
+        try {
+            const back = document.getElementById('baja-pasted-oligos-back');
+            if (back && back.parentNode) back.parentNode.removeChild(back);
+        } catch (e) { }
 
         // One row per oligo IN THE ORDER THE QUOTE LISTS THEM, which is the order of the
         // plate and the order of the page someone is reading beside this.
@@ -167,11 +173,74 @@ function (graph, genegraph_panel_layout, result) {
 
         document.body.appendChild(el);
 
+        // THE PAGE IS PUT DOWN, NOT THROWN AWAY, WHEN YOU GO TO SOMETHING.
+        //
+        // Pressing Go to it has to take the page off the screen -- framing a compound behind
+        // a full-screen panel is a move nobody can see -- but the list is the thing you were
+        // working through, and re-pasting a quote to get back to row 40 is not a way to
+        // work. So a go-to stashes the result and leaves a way back; Close, and Escape,
+        // throw it away. That is the whole difference between the two.
+        const stash = (res) => {
+            try {
+                window.__bajaPastedOligoStash = { graph: graph,
+                    layout: genegraph_panel_layout, result: res };
+            } catch (e) { }
+        };
+        const dropStash = () => {
+            try { window.__bajaPastedOligoStash = null; } catch (e) { }
+            try {
+                const c = document.getElementById('baja-pasted-oligos-back');
+                if (c && c.parentNode) c.parentNode.removeChild(c);
+            } catch (e) { }
+        };
+        // The way back: a chip, because a canvas message cannot be pressed and a page that
+        // can only be reached by re-pasting is a page you do not go back to.
+        const showBack = (res) => {
+            try {
+                const old2 = document.getElementById('baja-pasted-oligos-back');
+                if (old2 && old2.parentNode) old2.parentNode.removeChild(old2);
+            } catch (e) { }
+            let chip = null;
+            try {
+                chip = document.createElement('button');
+                chip.id = 'baja-pasted-oligos-back';
+                chip.type = 'button';
+                chip.textContent = '\u2039 Back to the ' + num((res.oligos || []).length) + ' oligos';
+                chip.style.cssText = 'position:fixed;left:16px;bottom:16px;z-index:2147482454;'
+                    + 'background:#0a2540;border:1px solid rgba(159,196,212,0.55);color:#eaf6f9;'
+                    + 'border-radius:8px;padding:8px 14px;cursor:pointer;font:inherit;'
+                    + 'font-size:13px;box-shadow:0 2px 10px rgba(0,0,0,0.4);';
+                chip.addEventListener('click', async (ev) => {
+                    ev.stopPropagation();
+                    try { if (chip.parentNode) chip.parentNode.removeChild(chip); } catch (e) { }
+                    const st = window.__bajaPastedOligoStash;
+                    if (!st || !st.result) return;
+                    try {
+                        await exec('baja/data/paste-oligos-view.js', st.graph, st.layout, st.result);
+                    } catch (e) { }
+                });
+                for (const ev2 of ['mousedown', 'mouseup', 'wheel', 'dblclick']) {
+                    chip.addEventListener(ev2, (e2) => { e2.stopPropagation(); });
+                }
+                document.body.appendChild(chip);
+            } catch (e) { }
+        };
+
         const pop = { el: el, destroy: null, rows: rows };
+        // Closing without keeping anything: what Close and Escape do.
         function close() {
             try { document.removeEventListener('keydown', onKey, true); } catch (e) { }
             try { if (el.parentNode) el.parentNode.removeChild(el); } catch (e) { }
             if (window.__bajaPastedOligoView === pop) window.__bajaPastedOligoView = null;
+            dropStash();
+        }
+        // Putting it down and keeping the way back: what Go to it does.
+        function setAside() {
+            try { document.removeEventListener('keydown', onKey, true); } catch (e) { }
+            try { if (el.parentNode) el.parentNode.removeChild(el); } catch (e) { }
+            if (window.__bajaPastedOligoView === pop) window.__bajaPastedOligoView = null;
+            stash(r);
+            showBack(r);
         }
         const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
         document.addEventListener('keydown', onKey, true);
@@ -241,10 +310,10 @@ function (graph, genegraph_panel_layout, result) {
             const h = x.go;
             const lo = Math.min(h.start, h.end), hi = Math.max(h.start, h.end);
             if (!isFinite(lo) || !isFinite(hi)) { say('that hit has no coordinates'); return; }
-            // CLOSED BEFORE THE MOVE. The page covers the canvas, and framing a compound
-            // behind a full-screen panel is a move nobody can see; Escape is not an answer
-            // to a view that has already changed.
-            close();
+            // SET ASIDE BEFORE THE MOVE, not closed. The page covers the canvas and framing
+            // a compound behind it is a move nobody can see, but the list is the thing being
+            // worked through: the way back stays on screen until Close takes it away.
+            setAside();
             try {
                 const CAP = await exec('baja/manchester/menu/editor-capabilities.js',
                     graph, genegraph_panel_layout);
