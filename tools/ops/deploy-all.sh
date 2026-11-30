@@ -2329,7 +2329,7 @@ if [[ $DO_API -eq 1 ]]; then
   # and this one DELETES compounds, so a registered capability whose module is missing
   # would turn a typed request into a crash rather than a refusal.
   install_group "find or remove duplicate compounds" \
-    "baja/bio/duplicate-compounds.js:COMPOUNDS THAT ARE THE SAME COMPOUND TWICE" \
+    "baja/bio/duplicate-compounds.js:WHERE THIS AND THE CANVAS PART COMPANY" \
     "baja/manchester/menu/editor-capabilities.js:THE SAME COMPOUND TWICE. Running a walk twice"
 
   # ---- a track's name tab owns its own press, and says so under the pointer --------

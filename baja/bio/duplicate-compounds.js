@@ -76,6 +76,31 @@ function (graph, opts) {
             }
         }
 
+        // ---- WHERE THIS AND THE CANVAS PART COMPANY -------------------------------------
+        //
+        // baja/bio/track.js already has a definition of "duplicate compound": it flags
+        // o.__dupSeq each frame and draws those as a maroon stick with a yellow glow. Its
+        // key is sequence + START position, and it looks at neither the END nor the type.
+        // This one keys on the whole span, the sequence and the type, so the two can
+        // disagree in both directions -- a stick drawn maroon that is not in this list, and
+        // in principle the reverse.
+        //
+        // THE STRICTER KEY WINS HERE BECAUSE THIS ONE DELETES. Two compounds sharing a start
+        // and a sequence but differing in length or type are different compounds, and
+        // removing one on the canvas's looser key would be a destructive false positive.
+        // But a maroon stick missing from this list is a question someone will ask, so it is
+        // counted and said rather than left to be noticed.
+        let flaggedElsewhere = 0;
+        try {
+            const inGroups = new Set();
+            for (const g of groups) { inGroups.add(g.keep); for (const d of g.drop) inGroups.add(d); }
+            for (const t of tracks) {
+                for (const o of ((t && t.oligos) || [])) {
+                    if (o && o.__dupSeq && !inGroups.has(o)) flaggedElsewhere++;
+                }
+            }
+        } catch (e) { flaggedElsewhere = 0; }
+
         const dupes = groups.reduce((n, g) => n + g.drop.length, 0);
         let removed = 0;
         if (remove && dupes) {
@@ -98,12 +123,19 @@ function (graph, opts) {
             + 'chemistries over one site is what a walk makes on purpose and is left alone '
             + 'too. The copy that is kept is the first on the track, which is the earliest '
             + 'placement.'
+            + (flaggedElsewhere ? (' ' + nm(flaggedElsewhere) + ' compound'
+                + (flaggedElsewhere === 1 ? ' is' : 's are') + ' drawn on the canvas as '
+                + 'duplicated but not listed here: the canvas flags a repeat by sequence and '
+                + 'START position alone, ignoring length and type, and this does not remove on '
+                + 'that looser test because two compounds sharing a start and a sequence but '
+                + 'differing in length or type are different compounds.') : '')
             + (differing ? (' ' + nm(differing) + ' group'
                 + (differing === 1 ? ' has' : 's have') + ' copies under more than one name, '
                 + 'listed below: only the first name survives.') : '');
 
         return {
             ok: true, groups: groups, duplicates: dupes, removed: removed,
+            flagged_on_canvas_only: flaggedElsewhere,
             compounds: total, tracks: tracks.length,
             headline: dupes
                 ? (remove

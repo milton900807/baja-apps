@@ -112,6 +112,31 @@ const run = (g, action) => load('baja/bio/duplicate-compounds.js', g, { action: 
     ok(/two different transcripts is two facts/.test(r.note),
         'and what it deliberately left alone');
 
+    // ---- WHERE THIS AND THE CANVAS DISAGREE, IT SAYS SO ------------------------------------------
+    //
+    // track.js flags o.__dupSeq each frame and draws those compounds as a maroon stick. Its
+    // key is sequence + START position and ignores both the end and the type, so it calls
+    // things duplicates that this will not remove. The looser test must not drive a delete --
+    // two compounds sharing a start and a sequence but differing in length or type are
+    // different compounds -- but a maroon stick missing from the list is a question someone
+    // will ask, so it is counted rather than left to be noticed.
+    g = mkGraph();
+    // Same start and sequence, different END: the canvas calls this a duplicate, this does not.
+    const longer = o(100, 139, 'ACGTACGTACGTACGTACGT', 'ASO', 'longer');
+    longer.__dupSeq = true;
+    g.track[0].oligos.push(longer);
+    r = await run(g, 'find');
+    ok(r.flagged_on_canvas_only === 1,
+        'a compound the canvas flags and this does not is counted: ' + r.flagged_on_canvas_only);
+    ok(/drawn on the canvas as duplicated but not listed here/.test(r.note),
+        'and the note explains the difference rather than leaving it to be noticed');
+    ok(/START position alone, ignoring length and type/.test(r.note),
+        'naming the canvas’s looser key: ' + r.note.slice(r.note.indexOf('canvas flags'), 200));
+
+    r = await run(g, 'remove');
+    ok(g.track[0].oligos.indexOf(longer) >= 0,
+        'and it is NOT removed, because removing on the looser key is a destructive false positive');
+
     // ---- AN EMPTY BOARD -------------------------------------------------------------------------
     r = await run({ track: [] }, 'find');
     ok(!r.ok && /no tracks/i.test(r.reason), 'an empty canvas says so: ' + r.reason);
