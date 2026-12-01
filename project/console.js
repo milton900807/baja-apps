@@ -133,7 +133,7 @@ function (path, config) {
         const wrap = S.frame({
             id: ID,
             title: 'Project Manager',
-            blurb: 'One project: the designs, workbooks and data it is made of, and where it has got to.',
+            blurb: 'One project: the designs, workbooks and data it is made of, and its status.',
             user: user,
             menu: [
                 { key: 'home', label: 'Home' },
@@ -252,7 +252,7 @@ function (path, config) {
                         + 'else belongs to this project.</div>')
                 + '</div>'
 
-                + S.sec('What this project has got to', {
+                + S.sec('Status', {
                     sub: 'The questions asked of a programme are always the same ones, and in '
                         + 'this order. An empty position is an answer too: it says the thing has '
                         + 'not been done yet, which a missing row cannot.'

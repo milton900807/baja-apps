@@ -73,7 +73,7 @@ function (path, config) {
         const wrap = S.frame({
             id: ID,
             title: (doc && ('' + (doc.name || '')).trim()) || 'Project',
-            blurb: 'What this project is made of, and where it has got to.',
+            blurb: 'What this project is made of, and its status.',
             user: user,
             menu: [{ key: 'projects', label: 'All projects' }, { key: 'home', label: 'Home' }],
             actions: A('pd-projects', 'All projects') + A('pd-share', 'Share') + A('pd-edit', 'Edit', 'go')
@@ -262,7 +262,7 @@ function (path, config) {
             //
             // AN EMPTY POSITION IS SHOWN, not skipped. "No dose-response yet" is an answer; a
             // row that simply is not there reads as a page that forgot to mention it.
-            + S.sec('Where it has got to', {
+            + S.sec('Status', {
                 sub: SL.filled(doc) + ' of ' + SL.SLOTS.length + ' filled in.'
             })
             + SL.SLOTS.map(slotRow).join('')

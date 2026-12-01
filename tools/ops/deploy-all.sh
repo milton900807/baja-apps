@@ -2584,8 +2584,8 @@ fi
   # a project saved before this existed says "not recorded" rather than guessing.
   install_group "the named positions a project fills, and when each file was last saved" \
     "project/slots.js:THE NAMED POSITIONS A PROJECT FILLS" \
-    "project/console.js:What this project has got to" \
-    "project/dashboard.js:Where it has got to" \
+    "project/console.js:An empty position is an answer too: it says the thing has" \
+    "project/dashboard.js:AN EMPTY POSITION IS SHOWN, not skipped" \
     "project/find-files.js:MOST RECENTLY SAVED FIRST" \
     "baja/ui/console-shell.js:WHEN SOMETHING HAPPENED, said the way a person would say it" \
     "project/projects-screen.js:WHO, when the project recorded one"

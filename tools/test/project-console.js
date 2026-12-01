@@ -116,7 +116,7 @@ ok(/pd-edit/.test(dash) && /exec\('project\/console'/.test(dash),
 // specific questions every time -- what was ordered, which screen was the real one, where is
 // the dose-response, where is the raw data -- and an empty position answers one of them by
 // saying the thing has not been done yet, which a missing row cannot.
-ok(/Where it has got to/.test(dash) && /SL\.SLOTS/.test(dash),
+ok(/S\.sec\('Status'/.test(dash) && /SL\.SLOTS/.test(dash),
     'the named positions get their own section, not nine rows with roles typed beside them');
 ok(/project\/slots\.js/.test(dash) && /project\/slots\.js/.test(con),
     'and both screens read the positions from one definition');
