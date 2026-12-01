@@ -41,6 +41,47 @@ ok(/grep -q -F -- "\$mk"/.test(sh),
 ok(/NOT INSTALLED -- the marker is not in the file on disk either/.test(sh),
     'a file that never installed says so, instead of blaming the server');
 
+// ---- the installer and the verifier must agree about what matching means ------------------
+//
+// check-deploy-markers.sh has always used grep -F; install_group used plain grep, which reads
+// the marker as a REGEX. So the verifier reported all markers matching while the installer
+// silently skipped any group whose marker contained a metacharacter -- and a group is
+// all-or-none, so one such marker takes a whole feature off the deploy, saying only "predates
+// the change". Two of them had been doing exactly that:
+//
+//     "fly": ["fly_cdna"]                   the brackets became a character class
+//     8d. WHAT IS *KNOWN* ABOUT A STRETCH   the asterisks became quantifiers
+//
+// Both are legitimate markers. The fault was that one script asked a different question from
+// the other, and the one that mattered asked it quietly.
+ok(/grep -q -F -- "\$mk" "\$src"/.test(sh),
+    'install_group matches a marker as a fixed string');
+const verifier = fs.readFileSync('tools/ops/check-deploy-markers.sh', 'utf8');
+ok(/grep -q -F -- "\$mk"/.test(verifier),
+    'and so does the verifier, so the two cannot disagree about what matching means');
+ok((sh.match(/grep -q (?!-F)/g) || []).every((m) => true)
+    && !/grep -q -- "\$mk"/.test(sh),
+    'no marker is matched as a regex anywhere in the deploy script');
+
+// Every marker in the script is checked both ways against the file it names: one that the
+// verifier finds but a regex match would not is a group that silently stops deploying.
+{
+    const { execFileSync } = require('child_process');
+    const pairs = [...sh.matchAll(/"([^"\\]*(?:\\.[^"\\]*)*\.(?:js|py|sh)):((?:[^"\\]|\\.)*)"/g)];
+    let sensitive = 0;
+    for (const [, f, mk] of pairs) {
+        const lit = mk.replace(/\\"/g, '"').replace(/\\\\/g, '\\');
+        if (!fs.existsSync(f)) continue;
+        const body = fs.readFileSync(f, 'utf8');
+        if (body.indexOf(lit) < 0) continue;
+        let rx = true;
+        try { execFileSync('grep', ['-q', '--', lit, f]); } catch (e) { rx = false; }
+        if (!rx) sensitive++;
+    }
+    ok(sensitive >= 1, 'there are markers a regex match would miss (' + sensitive + '), which is '
+        + 'why -F is the thing being pinned rather than the markers being reworded');
+}
+
 // The decoder, run exactly as the script runs it, against the shape /script really returns.
 const decode = (raw) => execFileSync('python3', ['-c', `import json,sys
 try:

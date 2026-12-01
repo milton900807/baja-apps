@@ -267,7 +267,17 @@ if [[ $DO_API -eq 1 ]]; then
       # entry is a mistake in this script and has to read like one.
       case "$f" in *" "*) say "  $label: MALFORMED entry '$f' -- one file per entry; skipped."; return 0 ;; esac
       curl -fsSL "$RAW/$REF/$f" -o "$src" 2>/dev/null || { say "  $label: $f is not at ${REF:0:12}; skipped."; return 0; }
-      grep -q -- "$mk" "$src" || { say "  $label: $f at ${REF:0:12} predates the change; skipped."; return 0; }
+      # -F, BECAUSE A MARKER IS A SENTENCE AND NOT A PATTERN. Without it grep reads the marker
+      # as a regex, so a marker containing [ ] ( ) . * + ? { } | ^ $ matches something other
+      # than itself -- and a group whose marker does not match is silently skipped in full.
+      #
+      # "fly": ["fly_cdna"] was one: the brackets became a character class, the match failed
+      # against the file that literally contains it, and two whole groups stopped deploying,
+      # reporting only "predates the change". check-deploy-markers.sh could never catch it,
+      # because that script has always used -F -- so the verifier said all markers matched
+      # while the installer disagreed about what matching meant. Two tools asking different
+      # questions, one of them silently.
+      grep -q -F -- "$mk" "$src" || { say "  $label: $f at ${REF:0:12} predates the change; skipped."; return 0; }
     done
     i=0
     for pair in "$@"; do
