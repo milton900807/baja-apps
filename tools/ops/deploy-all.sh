@@ -2929,6 +2929,42 @@ fi
   #
   # The thumbnail lives beside the full plan view, sharing its cleaning and its rule about
   # what a faint bar means, so the small chart and the one it links to cannot disagree.
+  # ---- a variant that is already on a track ---------------------------------------
+  #
+  # Naming a variant asked "Put it on which track?" whether or not that variant was
+  # already sitting on one of the tracks in front of the person, so the only way to find
+  # out was to add a second copy and notice. A track carrying the same change twice has
+  # every count wrong by one and two markers on the same base.
+  #
+  # The copies already there are offered as somewhere to GO, before adding is offered.
+  # The matching sees through notation -- R237W and p.Arg237Trp are one change -- because
+  # what is on a track was written by whatever put it there and almost never in the words
+  # somebody now types.
+  # ---- deleting a variant says whether it was deleted -----------------------------
+  #
+  # The Delete item called track.removesnp(snp) inside a catch that swallowed
+  # everything, then reported "Deleted ... Undo restores it" unconditionally. removesnp
+  # matches by identity and said nothing when it found nothing, so a variant that is not
+  # the object in THAT track's array -- which is what happens on an mRNA drawn beside its
+  # gene, where the menu is given the track under the pointer -- was never removed and
+  # the message said it had been.
+  #
+  # removesnp reports now, the menu looks for the track that actually holds the variant,
+  # and the success message sits behind that answer. Still matched by identity: two
+  # different changes at one base are two variants, and matching more loosely to find
+  # something to delete would delete the wrong one.
+  install_group "deleting a variant says whether it was deleted" \
+    "baja/bio/track.js:RETURNS WHETHER IT ACTUALLY REMOVED ONE" \
+    "baja/bio/track-flexi.js:RETURNS WHETHER IT ACTUALLY REMOVED ONE" \
+    "baja/bio/track-composite.js:Whether ANY of them held it" \
+    "baja/manchester/menu/snp-menu.js:WHETHER IT WAS ACTUALLY REMOVED DECIDES WHAT IS SAID" \
+    "baja/bio/variants/remove-duplicate-variants.js:removesnp matches by identity and used to return"
+
+  install_group "go to a variant that is already on a track, rather than adding it twice" \
+    "baja/data/variant-search.js:IS THIS CHANGE ALREADY ON A TRACK" \
+    "baja/manchester/menu/editor-capabilities.js:THE COPIES OF A NAMED CHANGE THAT ARE ALREADY ON A TRACK" \
+    "baja/manchester/menu/editor-capabilities.js:WHAT IS ALREADY ON A TRACK COMES FIRST"
+
   install_group "the three projects to pick up, with their schedules" \
     "fundraise/plan-view.js:THE SAME PLAN, SMALL ENOUGH TO SIT ON A TILE" \
     "fundraise/plan-view.js:A ROW IS THE SAME THICKNESS WHATEVER THE PLAN" \

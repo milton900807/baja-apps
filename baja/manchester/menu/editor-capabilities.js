@@ -698,6 +698,24 @@ function (graph, genegraph_panel_layout) {
             for (const t of tracks()) for (const o of (t.oligos || [])) out.push({ t: t, o: o });
             return out;
         };
+        // THE COPIES OF A NAMED CHANGE THAT ARE ALREADY ON A TRACK.
+        //
+        // Scoped to the track the request names, when it names one: "is R237W already on DNM1"
+        // is a question about DNM1, and answering it with a copy on another track would send
+        // somebody somewhere they did not ask about. With no track named, every open track is
+        // searched, because that is the question "is this already here" means with none.
+        //
+        // The matching is VS.findPlaced, which sees through notation -- R237W and p.Arg237Trp are
+        // one change -- because what is on the track was written by whatever put it there and
+        // almost never in the words somebody now types.
+        const placedAlready = (a) => {
+            const desc = ('' + ((a && a.description) || '')).trim();
+            if (!desc) return [];
+            const t = pickTrack(a);
+            const list = t ? [t] : tracks();
+            try { return VS.findPlaced(list, desc); } catch (e) { return []; }
+        };
+
         // EVERY OBJECT ON THE CANVAS AS ONE LIST of { kind, track, lo, hi, label, detail, hay, ref }
         // for zoom_to_objects. Variants are searched through VS.recordOf, the same record the
         // variant search reads, so "pathogenic" finds them by clinical significance rather
@@ -3843,6 +3861,20 @@ function (graph, genegraph_panel_layout) {
                     track: { type: 'string', about: 'which track, by name. Omit unless the request names one' }
                 },
                 run: (a) => {
+                    // ALREADY THERE? GO TO IT. Chosen from the list below, which offers the copies
+                    // already on a track before it offers to add another.
+                    if (a.__goAt != null) {
+                        const hits = placedAlready(a);
+                        const h = hits[+a.__goAt];
+                        if (!h) { result('That variant is no longer on the track.'); return; }
+                        const x = +h.v.xi;
+                        const len = Math.max(1, ('' + (h.v.reference || '')).length);
+                        try { selectVariants([h.v]); } catch (e) { }
+                        frameRange(h.track, x, x + len);
+                        result('Went to ' + ((h.rec && h.rec.name) || h.v.name || a.description)
+                            + ' on ' + (h.track.name || 'the track') + '.');
+                        return;
+                    }
                     const t = pickTrack(a);
                     const list = t ? [t] : (selTracks().length ? selTracks() : tracks());
                     if (!list.length) { result('No track to put it on.'); return; }
@@ -3855,8 +3887,51 @@ function (graph, genegraph_panel_layout) {
                         + ' on ' + (t ? (t.name || 'the track') : 'the track')
                         + ', checked against its coding sequence first';
                 },
-                choices: (a) => choicesOver(a, (x) => (x && x.sequence) ? { detail: x.name || 'track' } : null),
-                choiceTitle: () => 'Put it on which track?',
+                choices: (a) => {
+                    // WHAT IS ALREADY ON A TRACK COMES FIRST. This asked "put it on which track?"
+                    // whether or not the variant was already sitting on one of the tracks in
+                    // front of the person, so the only way to find out was to add a second copy
+                    // and notice -- and a track carrying the same change twice has every count
+                    // wrong by one and two markers on the same base.
+                    //
+                    // The copies are offered as somewhere to GO. Adding is still offered under
+                    // them, because a second track legitimately wants its own marker for the same
+                    // change, and because a match is a judgement -- R237W found as p.Arg237Trp is
+                    // the same change, but the person is the one who should say so.
+                    const hits = (a.__place || a.__goAt != null) ? [] : placedAlready(a);
+                    const go = hits.slice(0, 8).map((h, i) => ({
+                        label: 'Go to it on ' + (h.track.name || 'the track'),
+                        detail: [(h.rec && h.rec.name) || h.v.name || '',
+                            (h.rec && h.rec.clinsig) ? h.rec.clinsig.replace(/_/g, ' ') : '',
+                            'already there'].filter(Boolean).join(' \u00b7 '),
+                        args: Object.assign({}, a, { __goAt: i })
+                    }));
+                    // __place carries the decision to add anyway through to the track choice, so
+                    // the list that follows is the ordinary one rather than this one again.
+                    const add = choicesOver(Object.assign({}, a, { __place: true }),
+                        (x) => (x && x.sequence) ? { detail: x.name || 'track' } : null)
+                        .map((c) => (go.length
+                            ? Object.assign({}, c, { label: 'Add it to ' + c.label + ' anyway' })
+                            : c));
+                    if (!go.length) return add;
+                    // WHEN THE TRACK IS ALREADY DECIDED there is nothing to choose between, so
+                    // choicesOver offers nothing -- and a single choice is taken rather than
+                    // asked, which would navigate silently when somebody asked to add. Adding is
+                    // what they asked for, so it stays on the list beside going to the copy.
+                    if (!add.length) {
+                        const t2 = pickTrack(a) || tracks()[0];
+                        add.push({
+                            track: t2,
+                            label: 'Add it to ' + ((t2 && t2.name) || 'the track') + ' anyway',
+                            detail: 'a second marker for the same change',
+                            args: Object.assign({}, a, { __place: true, __track: t2 })
+                        });
+                    }
+                    return go.concat(add);
+                },
+                choiceTitle: (a) => (placedAlready(a).length
+                    ? 'That change is already on a track'
+                    : 'Put it on which track?'),
                 argBlocker: (a) => {
                     if (!('' + (a.description || '')).trim()) return 'say which change to add, e.g. R237W';
                     const t = pickTrack(a);

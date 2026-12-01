@@ -170,8 +170,19 @@ function (graph, tracks, opts) {
                 const gone = new Set(doomed);
                 let removed = 0;
                 for (const s of doomed) {
+                    // NOT "it did not throw", WHICH IS NOT THE SAME AS "it removed one".
+                    // removesnp matches by identity and used to return nothing when it found
+                    // nothing, so this counted a variant as removed whenever the call came back
+                    // -- and the fallback below, which is what actually handles that case, never
+                    // ran. It now reports, and a track class old enough not to is checked by
+                    // looking at the array, which is the only thing that settles it.
                     let ok1 = false;
-                    try { t.removesnp(s); ok1 = true; } catch (e) { ok1 = false; }
+                    try {
+                        const before = (t.snpindels || []).indexOf(s);
+                        const said = t.removesnp(s);
+                        const after = (t.snpindels || []).indexOf(s);
+                        ok1 = (said === true) || (before >= 0 && after < 0);
+                    } catch (e) { ok1 = false; }
                     if (!ok1) {
                         try {
                             const a = (t.snpindels || []);

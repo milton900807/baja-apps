@@ -416,13 +416,74 @@ function (graph, track, snp) {
                     const label = ('' + (snp.name || snp.id
                         || ([snp.ref, snp.alt].filter(Boolean).join('>')) || 'this variant'));
                     const where = (track && track.name) ? (' from ' + track.name) : ' from the track';
+                    // WHETHER IT WAS ACTUALLY REMOVED DECIDES WHAT IS SAID.
+                    //
+                    // This called track.removesnp(snp) inside a catch that swallowed everything
+                    // and then reported "Deleted ... Undo restores it" unconditionally. removesnp
+                    // matches by identity and used to say nothing when it found nothing, so a
+                    // variant that is not the object in THIS track's array -- which is what
+                    // happens when the menu was opened over one track and the variant belongs to
+                    // another, as it does on an mRNA drawn beside its gene -- was never removed
+                    // and the message said it had been. A delete that did nothing and one that
+                    // worked looked identical.
+                    //
+                    // THE TRACK THAT ACTUALLY HOLDS IT. The menu is given the track under the
+                    // pointer, which is not always the one carrying the variant. Still by
+                    // identity, across the open tracks: two different changes at one base are two
+                    // variants, and matching more loosely to find something to delete would
+                    // delete the wrong one.
+                    const holders = () => {
+                        const out = [];
+                        try {
+                            for (const t of (graph.track || [])) {
+                                if (t && (t.snpindels || []).indexOf(snp) >= 0) out.push(t);
+                            }
+                        } catch (e) { }
+                        return out;
+                    };
                     const doDelete = () => {
                         try { if (graph.pushOntoHistory) graph.pushOntoHistory(); } catch (e) { }
-                        try { track.removesnp(snp); } catch (e) { }
+
+                        let gone = false;
+                        let why = '';
+                        try {
+                            // The track the menu was opened on first, then any other that holds
+                            // the same object -- an mRNA and its gene can both draw it.
+                            const seen = {};
+                            const list = [track].concat(holders()).filter((t) => {
+                                if (!t || seen[t.id != null ? t.id : (t.name || '')]) return false;
+                                seen[t.id != null ? t.id : (t.name || '')] = true;
+                                return true;
+                            });
+                            for (const t of list) {
+                                if (!t || typeof t.removesnp !== 'function') continue;
+                                // removesnp reports whether it held it. An older track class that
+                                // returns nothing is treated as having worked when the variant is
+                                // no longer in its array, which is the only thing that matters.
+                                const before = (t.snpindels || []).indexOf(snp);
+                                const said = t.removesnp(snp);
+                                const after = (t.snpindels || []).indexOf(snp);
+                                if (said === true || (before >= 0 && after < 0)) gone = true;
+                            }
+                        } catch (e) { why = '' + ((e && e.message) || e); }
+
                         try { graph.showSideMenu(null); } catch (e) { }
                         try { if (graph.wake) graph.wake(); } catch (e) { }
                         try { if (graph.rescale) graph.rescale(); } catch (e) { }
-                        try { graph.setMessage(' Deleted ' + label + where + '. Undo restores it. '); } catch (e) { }
+
+                        // SAID AS IT HAPPENED. A variant still on screen after being told it was
+                        // deleted is the worst of the three outcomes, because the next thing
+                        // somebody does is press it again.
+                        try {
+                            if (gone) {
+                                graph.setMessage(' Deleted ' + label + where + '. Undo restores it. ');
+                            } else if (why) {
+                                graph.setMessage(' Could not delete ' + label + ': ' + why + ' ');
+                            } else {
+                                graph.setMessage(' ' + label + ' was not removed: no open track holds '
+                                    + 'it. It may be drawn from another track. ');
+                            }
+                        } catch (e) { }
                     };
                     try {
                         const c = await exec('baja/lib/confirm.js',

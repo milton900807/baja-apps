@@ -4832,11 +4832,22 @@ return new Promise(async (resolve, reject) => {
       try { exec('baja/data/variant-arrival.js', snpindel); } catch (e) { }
     }
 
+    // RETURNS WHETHER IT ACTUALLY REMOVED ONE.
+    //
+    // This matched by IDENTITY and said nothing when it found nothing, so a caller holding a
+    // variant that is not the object in this array -- the same change on another track, or a
+    // copy made when the track was rebuilt -- removed nothing and could not tell. The menu
+    // above it wrapped the call in a catch and reported "Deleted ... Undo restores it"
+    // either way, so a delete that did nothing looked exactly like one that worked.
+    //
+    // Still by identity: two different changes at one base are two variants, and matching
+    // more loosely here would delete the wrong one. What changed is that a caller is now
+    // told, and can look on the track that does hold it.
     removesnp(snpindel) {
-      const index = this.snpindels.indexOf(snpindel);
-      if (index > -1) {
+        const index = this.snpindels.indexOf(snpindel);
+        if (index < 0) return false;
         this.snpindels.splice(index, 1);
-      }
+        return true;
     }
 
     gff(g) {

@@ -331,8 +331,13 @@ class CompositeTrack {
         return this.tracks.map(track => track.parseMutationSyntax(mutation));
     }
 
+    // Whether ANY of them held it. A composite is several tracks behaving as one, so the
+    // variant sits on whichever of them owns that stretch; reporting false because the first
+    // one did not have it would make a successful delete look like a failure.
     removesnp(snpindel) {
-        this.tracks.forEach(track => track.removesnp(snpindel));
+        let gone = false;
+        this.tracks.forEach((track) => { if (track.removesnp(snpindel)) gone = true; });
+        return gone;
     }
 
     addsnpindel(snpindel) {
