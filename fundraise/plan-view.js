@@ -26,9 +26,15 @@ function () {
 
     const clean = (p) => {
         if (!p || typeof p !== 'object' || !Array.isArray(p.phases)) return null;
+        // HOW FAR ALONG A STAGE IS, when whoever built the plan said. A campaign plan is a
+        // forecast and carries none, and a stage without one draws exactly as it always did;
+        // a project's schedule (project/gantt.js) records it, because "is this on track" is
+        // the question asked of a programme that has started.
+        const pct = (v) => { const n = Math.round(+v); return isFinite(n) && n > 0 ? Math.min(100, n) : 0; };
         const phases = p.phases.slice(0, 24).map((x) => ({
             name: str(x && x.name, 80), group: str(x && x.group, 40) || 'Program',
             start: ms(x && x.start), end: ms(x && x.end), cost: amt(x && x.cost),
+            done: pct(x && x.done),
         })).filter((x) => x.name && isFinite(x.start) && isFinite(x.end) && x.end >= x.start);
         const milestones = (Array.isArray(p.milestones) ? p.milestones : []).slice(0, 12)
             .map((m) => ({ name: str(m && m.name, 60), at: ms(m && m.at) }))
@@ -68,7 +74,10 @@ function () {
         try { return new Intl.NumberFormat(undefined, { style: 'currency', currency: cur, maximumFractionDigits: 0 }).format(v); }
         catch (e) { return '$' + Math.round(v).toLocaleString(); }
     };
-    const month = (t) => { try { return new Date(t).toLocaleDateString(undefined, { month: 'short', year: 'numeric' }); } catch (e) { return ''; } };
+    // IN UTC, because a plan's dates are calendar dates carried as instants. Formatted in the
+    // reader's own zone, a stage recorded as starting on 1 March is drawn as February to
+    // everyone west of the meridian -- the plan did not change, only who is looking at it.
+    const month = (t) => { try { return new Date(t).toLocaleDateString(undefined, { month: 'short', year: 'numeric', timeZone: 'UTC' }); } catch (e) { return ''; } };
     const span = (a, b) => {
         const months = Math.max(1, Math.round((b - a) / (30.44 * 86400000)));
         if (months < 24) return months + (months === 1 ? ' month' : ' months');
@@ -159,6 +168,9 @@ function () {
         const compact = (o.compact != null) ? !!o.compact
             : (() => { try { return window.innerWidth < 600; } catch (e) { return false; } })();
         if (compact) {
+            // The same question the wide view asks, asked here too: once anything reports
+            // progress, every bar is drawn faint with its finished share over it.
+            const tracksC = p.phases.some((x) => x.done > 0);
             const gs = [];
             for (const x of p.phases) if (gs.indexOf(x.group) < 0) gs.push(x.group);
             const rowC = (x, i) => {
@@ -171,7 +183,14 @@ function () {
                     + '<div style="font:12px system-ui;color:#8fb6c6;margin-top:2px;">' + esc(month(x.start)) + ' \u2013 ' + esc(month(x.end)) + '</div>'
                     + '<div style="position:relative;height:8px;margin-top:7px;border-radius:4px;background:rgba(255,255,255,0.07);">'
                     + '<div style="position:absolute;top:0;bottom:0;left:' + l.toFixed(2) + '%;width:' + w.toFixed(2) + '%;border-radius:4px;'
-                    + 'background:' + colourOf(x.group) + ';"></div></div></div>';
+                    + 'background:' + colourOf(x.group) + (tracksC ? ';opacity:0.3' : '') + ';"></div>'
+                    + (tracksC && x.done ? '<div style="position:absolute;top:0;bottom:0;left:' + l.toFixed(2) + '%;width:'
+                        + (w * x.done / 100).toFixed(2) + '%;border-radius:4px;background:' + colourOf(x.group) + ';"></div>' : '')
+                    + '</div>'
+                    + (tracksC ? '<div style="font:11.5px system-ui;color:' + (x.done >= 100 ? '#86efac' : '#8fb6c6')
+                        + ';margin-top:3px;">' + (x.done >= 100 ? 'done' : x.done > 0 ? x.done + '% done' : 'not started')
+                        + '</div>' : '')
+                    + '</div>';
             };
             return '<div class="baja-plan" style="text-align:left;">'
                 + '<div style="font:500 13.5px/1.5 system-ui;color:#bcd9e4;margin-bottom:8px;">'
@@ -199,12 +218,33 @@ function () {
             if (t > t0 && t < t1) ticks.push({ at: pos(t), label: '' + y });
         }
         const LABEL_W = 'clamp(110px,34%,230px)';
+        // WHERE TODAY IS. On a forecast it reads as the starting line; on a schedule with work
+        // already done it is the only thing that makes a part-filled bar mean anything -- a bar
+        // 40% filled sitting to the left of today is behind, and the same bar to the right of it
+        // is early. Drawn only while today is inside the window: a line pinned to one end of a
+        // plan that finished last year says nothing.
+        const now = Date.now();
+        const todayIn = now > t0 && now < t1;
+        const todayLine = todayIn
+            ? '<div style="position:absolute;top:0;bottom:0;left:' + pos(now).toFixed(2)
+                + '%;border-left:1px solid rgba(252,165,165,0.75);"></div>'
+            : '';
         const gridLines = ticks.map((k) => '<div style="position:absolute;top:0;bottom:0;left:' + k.at.toFixed(2)
-            + '%;border-left:1px dashed rgba(255,255,255,0.13);"></div>').join('');
+            + '%;border-left:1px dashed rgba(255,255,255,0.13);"></div>').join('') + todayLine;
 
         const groupsSeen = [];
         for (const x of p.phases) if (groupsSeen.indexOf(x.group) < 0) groupsSeen.push(x.group);
         const anyCost = p.phases.some((x) => x.cost != null && x.cost > 0);
+        // IS THIS PLAN TRACKING PROGRESS AT ALL? Asked once, of the whole plan, because the
+        // answer has to be the same for every bar on it.
+        //
+        // Drawing only the part-done stages faint made a stage at 0% look exactly like one at
+        // 100%: both solid, both apparently finished, and the five-stage chart above said a
+        // programme was done when two of its stages had not started. So once ANY stage reports
+        // progress, every bar on the chart is drawn faint with its finished share solid over
+        // it -- a stage not started is an empty outline, and a stage done is full. A forecast,
+        // where nothing reports progress, draws solid exactly as it always has.
+        const tracking = p.phases.some((x) => x.done > 0);
 
         const row = (x) => {
             const l = pos(x.start), w = Math.max(0.8, pos(x.end) - l);
@@ -212,11 +252,25 @@ function () {
             return '<div style="display:flex;align-items:center;gap:10px;min-height:30px;">'
                 + '<div style="flex:0 0 ' + LABEL_W + ';min-width:0;font:600 13px/1.25 system-ui;color:#e6f2f7;">' + esc(x.name)
                 + '<div style="font:400 11.5px system-ui;color:#8fb6c6;margin-top:1px;">' + esc(month(x.start)) + ' – ' + esc(month(x.end))
-                + (anyCost && x.cost ? ' · ' + esc(money(x.cost, cur, true)) : '') + '</div></div>'
+                + (anyCost && x.cost ? ' · ' + esc(money(x.cost, cur, true)) : '')
+                // Said in words as well as drawn: the difference between a bar at 55% and one
+                // at 70% is not something anybody should have to measure off the screen.
+                + (tracking ? ' · ' + (x.done >= 100 ? '<span style="color:#86efac;">done</span>'
+                    : (x.done > 0 ? x.done + '% done' : '<span style="color:#7fb0c4;">not started</span>')) : '')
+                + '</div></div>'
                 + '<div style="position:relative;flex:1 1 auto;height:18px;">' + gridLines
-                + '<div title="' + esc(x.name + ': ' + month(x.start) + ' to ' + month(x.end) + (x.cost ? ', ' + money(x.cost, cur) : '')) + '" '
+                + '<div title="' + esc(x.name + ': ' + month(x.start) + ' to ' + month(x.end)
+                    + (x.cost ? ', ' + money(x.cost, cur) : '') + (x.done ? ', ' + x.done + '% done' : '')) + '" '
                 + 'style="position:absolute;top:2px;bottom:2px;left:' + l.toFixed(2) + '%;width:' + w.toFixed(2) + '%;'
-                + 'background:' + c + ';border-radius:5px;box-shadow:0 0 0 1px rgba(0,0,0,0.25) inset;"></div></div></div>';
+                + 'background:' + c + ';border-radius:5px;box-shadow:0 0 0 1px rgba(0,0,0,0.25) inset;'
+                // The faint bar is the whole stage and the solid one over it is the share
+                // finished. Shrinking the bar itself to the done share would read as a shorter
+                // stage, which is a different claim about the programme.
+                + (tracking ? 'opacity:0.3;' : '') + '"></div>'
+                + (tracking && x.done ? '<div style="position:absolute;top:2px;bottom:2px;left:' + l.toFixed(2) + '%;width:'
+                    + (w * x.done / 100).toFixed(2) + '%;background:' + c + ';border-radius:5px;'
+                    + 'box-shadow:0 0 0 1px rgba(0,0,0,0.25) inset;"></div>' : '')
+                + '</div></div>';
         };
 
         // Year labels only where they clear the start and end labels, which are wider.
@@ -226,7 +280,12 @@ function () {
             + '<span style="position:absolute;left:0;">' + esc(month(t0)) + '</span>'
             + ticks.filter((k) => k.at > 15 && k.at < 85).map((k) => '<span style="position:absolute;left:' + k.at.toFixed(2)
                 + '%;transform:translateX(-50%);">' + esc(k.label) + '</span>').join('')
-            + '<span style="position:absolute;right:0;">' + esc(month(t1)) + '</span></div></div>';
+            + '<span style="position:absolute;right:0;">' + esc(month(t1)) + '</span></div></div>'
+            + (todayIn ? '<div style="display:flex;gap:10px;margin-bottom:2px;">'
+                + '<div style="flex:0 0 ' + LABEL_W + ';"></div>'
+                + '<div style="position:relative;flex:1 1 auto;height:14px;font:600 10.5px system-ui;color:#fca5a5;">'
+                + '<span style="position:absolute;left:' + pos(now).toFixed(2) + '%;transform:translateX('
+                + (pos(now) > 80 ? '-100%' : pos(now) < 8 ? '0' : '-50%') + ');">today</span></div></div>' : '');
 
         const miles = p.milestones.length ? '<div style="display:flex;gap:10px;margin-top:6px;">'
             + '<div style="flex:0 0 ' + LABEL_W + ';font:600 12px system-ui;color:#8fb6c6;padding-top:3px;">Milestones</div>'

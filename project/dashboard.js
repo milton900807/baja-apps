@@ -22,6 +22,9 @@ function (path, config) {
     return (async () => {
         const S = await exec('baja/ui/console-shell.js');
         const K = await exec('project/file-kinds.js');
+        const SL = await exec('project/slots.js');
+        // One renderer for a plan, shared with the project console and the public campaign page.
+        const PV = await exec('fundraise/plan-view.js');
         const esc = S.esc;
         const host = (window['env'] && window['env']['apiUrl']) || window.location.origin;
         const user = ('' + ((typeof getUser === 'function' ? getUser() : '') || '')).trim();
@@ -144,14 +147,7 @@ function (path, config) {
 
         // ---- the page -------------------------------------------------------------------------
         const files = doc.files || [];
-        const when = (iso) => {
-            const t = ('' + (iso || '')).trim();
-            if (!t) return '';
-            try {
-                const d = new Date(t);
-                return isNaN(+d) ? '' : d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
-            } catch (e) { return ''; }
-        };
+        const when = (iso) => S.when(iso);
         const nameOf = (f) => ('' + (f.name || (('' + f.path).split('/').pop()) || 'file'));
 
         const fact = (label, value) => '<div style="flex:0 1 auto;min-width:130px;">'
@@ -189,7 +185,47 @@ function (path, config) {
                 + '</div></div>';
         };
 
+        const slotRow = (slot) => {
+            const p = SL.pathOf(doc, slot.key);
+            const f = p ? (files.filter((x) => x.path === p)[0] || { path: p }) : null;
+            const nm = f ? nameOf(f) : '';
+            const k = f ? K.of(nm) : null;
+            const isFirst = slot.key === 'primary';
+            return '<div style="display:flex;gap:12px;align-items:flex-start;padding:13px 15px;'
+                + 'margin-top:8px;border-radius:10px;'
+                + (p
+                    ? ('background:' + (isFirst ? 'rgba(251,191,36,0.07)' : 'rgba(34,197,94,0.06)')
+                        + ';border:1px solid ' + (isFirst ? 'rgba(251,191,36,0.5)' : 'rgba(34,197,94,0.35)') + ';')
+                    : 'background:rgba(255,255,255,0.02);border:1px dashed rgba(159,195,214,0.26);')
+                + '">'
+                + '<div style="flex:1 1 auto;min-width:0;">'
+                + '<div style="font:600 10.5px system-ui;letter-spacing:.09em;text-transform:uppercase;'
+                + 'color:' + (p ? (isFirst ? S.C.warnInk : S.C.accent) + '' : '#5f8599') + ';">'
+                + esc(slot.label) + '</div>'
+                + (p
+                    ? ('<div style="margin-top:4px;font:600 15px system-ui;overflow:hidden;'
+                        + 'text-overflow:ellipsis;white-space:nowrap;">' + esc(nm) + '</div>'
+                        + '<div style="margin-top:2px;font:12px system-ui;color:' + S.C.dim + ';">'
+                        + esc(k ? k.kind : '') + '</div>')
+                    : ('<div style="margin-top:4px;font:12.5px/1.6 system-ui;color:' + S.C.dim
+                        + ';max-width:62ch;">Not yet. ' + esc(slot.note) + '</div>'))
+                + '</div>'
+                + (p && k && k.app
+                    ? ('<button type="button" class="pd-slot" data-k="' + esc(slot.key)
+                        + '" style="flex:0 0 auto;cursor:pointer;border-radius:8px;padding:8px 15px;'
+                        + 'font:700 12.5px system-ui;border:1px solid '
+                        + (isFirst ? (S.C.warn + ';background:' + S.C.warn + ';color:#3a2600')
+                            : 'rgba(255,255,255,0.22);background:transparent;color:#fff')
+                        + ';">Open</button>')
+                    : '')
+                + '</div>';
+        };
+
         const primaryFile = files.filter((f) => f.path === doc.primary)[0] || null;
+
+        // The schedule, cleaned by the renderer's own rules: a plan that would not draw is a
+        // plan this page says is not there, rather than an empty frame with a heading over it.
+        const plan = PV.clean(doc.plan);
 
         body.innerHTML = '<div style="flex:1 1 520px;max-width:820px;">'
             + S.sec('The project', { first: true })
@@ -203,30 +239,33 @@ function (path, config) {
             + fact('Started', esc(when(doc.started)) || (doc.started ? esc(doc.started) : ''))
             + fact('Due', esc(when(doc.due)) || (doc.due ? esc(doc.due) : ''))
             + fact('Files', '' + files.length)
-            + fact('Last saved', esc(when(doc.updated)))
+            // WHEN AND BY WHOM, side by side. A file system records only when, so "by whom" is
+            // true here because the console writes it at the moment of saving. A project saved
+            // before that existed carries no author: it says so rather than naming whoever is
+            // reading the screen.
+            + fact('Last saved', doc.updated
+                ? (esc(S.ago(doc.updated)) + '<span style="font:400 12px system-ui;color:'
+                    + S.C.dim + ';"> \u00b7 ' + esc(when(doc.updated)) + '</span>')
+                : '')
+            + fact('Saved by', doc.updatedBy
+                ? esc(doc.updatedBy === user ? 'you' : doc.updatedBy)
+                : '<span style="color:' + S.C.dim + ';font-weight:400;">not recorded</span>')
+            + (doc.createdBy && doc.createdBy !== doc.updatedBy
+                ? fact('Started by', esc(doc.createdBy === user ? 'you' : doc.createdBy))
+                : '')
             + '</div>'
 
-            // THE PRIMARY DESIGN GETS ITS OWN LINE. It is the answer to "what IS this project",
-            // and in a list of nine files it is one row among nine.
-            + S.sec('The design this project is')
-            + (primaryFile
-                ? ('<div style="margin-top:12px;padding:14px 16px;border-radius:10px;'
-                    + 'border:1px solid rgba(251,191,36,0.5);background:rgba(251,191,36,0.07);">'
-                    + '<div style="font:700 15px system-ui;color:' + S.C.warnInk + ';">'
-                    + esc(nameOf(primaryFile)) + '</div>'
-                    + '<div style="margin-top:3px;font:12px system-ui;color:#9fc4d4;">'
-                    + esc(K.of(nameOf(primaryFile)).kind) + '</div>'
-                    + '<div style="margin-top:10px;">'
-                    + (K.of(nameOf(primaryFile)).app
-                        ? '<button type="button" id="pd-open-primary" style="cursor:pointer;'
-                            + 'border-radius:8px;padding:8px 16px;font:700 12.5px system-ui;'
-                            + 'border:1px solid ' + S.C.warn + ';background:' + S.C.warn
-                            + ';color:#3a2600;">Open the design</button>'
-                        : '')
-                    + '</div></div>')
-                : ('<div style="margin-top:12px;font:13px/1.65 system-ui;color:' + S.C.dim + ';max-width:62ch;">'
-                    + 'None marked. A project usually has one design that it IS, as opposed to the '
-                    + 'files that support it. <b>Edit</b> marks one.</div>'))
+            // THE NAMED POSITIONS, IN THE ORDER THE WORK HAPPENS IN: a design, the compounds
+            // made from it, the screen they went into, the dose-response that came out, the raw
+            // data underneath. Read top to bottom this section is the history of the programme,
+            // which is what somebody opening a project is usually after.
+            //
+            // AN EMPTY POSITION IS SHOWN, not skipped. "No dose-response yet" is an answer; a
+            // row that simply is not there reads as a page that forgot to mention it.
+            + S.sec('Where it has got to', {
+                sub: SL.filled(doc) + ' of ' + SL.SLOTS.length + ' filled in.'
+            })
+            + SL.SLOTS.map(slotRow).join('')
 
             + S.sec('Its files (' + files.length + ')')
             + (files.length
@@ -236,23 +275,45 @@ function (path, config) {
                     + 'Nothing yet. <b>Edit</b> adds the design, the workbook its costs are in, and '
                     + 'whatever else belongs to this project.</div>'))
 
+            + (plan
+                ? (S.sec('Schedule and cost', {
+                    sub: plan.phases.length + (plan.phases.length === 1 ? ' stage' : ' stages')
+                        + (plan.total > 0 ? ' \u00b7 ' + esc(PV.money(plan.total, plan.currency)) : '')
+                        + (plan.milestones.length ? ' \u00b7 ' + plan.milestones.length
+                            + (plan.milestones.length === 1 ? ' milestone' : ' milestones') : '')
+                        + '. <b>Edit</b> changes it.'
+                })
+                    + '<div id="pd-plan" style="margin-top:16px;"></div>')
+                : (S.sec('Schedule and cost', {
+                    sub: 'Not built yet. <b>Edit</b> adds a schedule: the stages in order, how long '
+                        + 'each takes, what it costs and how far along it is, drawn as a chart.'
+                })))
+
             + S.sec('Still to come', {
-                sub: 'Cost and schedule, the timeline, and a summary of the compounds on the primary '
-                    + 'design. They will be read from the workbook and the design this project '
-                    + 'already points at rather than entered again here.'
+                sub: 'A summary of the compounds on the primary design, read from the design this '
+                    + 'project points at rather than entered again here.'
             })
             + '</div>';
+
+        // AFTER the body is in the document: the renderer writes its own markup, and building
+        // it into the string above would mean escaping a picture.
+        if (plan) { const pe = wrap.querySelector('#pd-plan'); if (pe) pe.innerHTML = PV.html(plan, { noHead: true }); }
 
         const openAt = (i) => {
             const f = files[i];
             if (!f) return;
-            if (!K.open(f.path, close)) say('There is no app here that opens that file.');
+            if (!K.open(f.path)) say('There is no app here that opens that file.');
         };
         for (const el of wrap.querySelectorAll('.pd-open')) {
             el.onclick = () => openAt(+el.getAttribute('data-i'));
         }
-        const op = $('pd-open-primary');
-        if (op) op.onclick = () => { if (!K.open(doc.primary, close)) say('There is no app here that opens that file.'); };
+        for (const el of wrap.querySelectorAll('.pd-slot')) {
+            el.onclick = () => {
+                const p = SL.pathOf(doc, el.getAttribute('data-k'));
+                if (!p) return;
+                if (!K.open(p)) say('There is no app here that opens that file.');
+            };
+        }
 
         return true;
     })();

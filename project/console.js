@@ -61,7 +61,18 @@ function (path, config) {
         const EMPTY = () => ({
             kind: 'project', v: 1,
             name: '', summary: '', status: 'Active', started: '', due: '',
-            files: [], primary: '', updated: ''
+            files: [], primary: '', updated: '',
+            // The schedule, in the same shape a fundraising campaign carries (project/gantt.js
+            // builds it, fundraise/plan-view.js draws it). Null until there is one.
+            plan: null,
+            // WHO, AS WELL AS WHEN. A file system records only when a file changed, so "last
+            // saved by" can only be true for the documents this application writes itself --
+            // and a project is one of them. Recorded at the moment of saving, by the account
+            // that saved it, which is the one fact available that is not a guess.
+            //
+            // It matters more the moment a project can belong to a group: "saved three minutes
+            // ago" answers a different question from "saved three minutes ago by someone else".
+            updatedBy: '', createdBy: '', created: ''
         });
         let doc = EMPTY();
         let docPath = ('' + (path || qp('path') || '')).trim();
@@ -75,6 +86,11 @@ function (path, config) {
         // three answers to the same question, and a second copy is where a new kind of file
         // gets half-added.
         const K = await exec('project/file-kinds.js');
+        const SL = await exec('project/slots.js');
+        // The same renderer the fundraising console and the public campaign page draw a plan
+        // with. A schedule built here is the same object they carry, so there is one picture of
+        // what a plan looks like rather than a second one that drifts from it.
+        const PV = await exec('fundraise/plan-view.js');
         const kindOf = (name) => K.of(name);
 
         // WHAT /load-file ACTUALLY ANSWERS WITH. Not { value }: it reads the file, inflates it
@@ -236,18 +252,91 @@ function (path, config) {
                         + 'else belongs to this project.</div>')
                 + '</div>'
 
+                + S.sec('What this project has got to', {
+                    sub: 'The questions asked of a programme are always the same ones, and in '
+                        + 'this order. An empty position is an answer too: it says the thing has '
+                        + 'not been done yet, which a missing row cannot.'
+                })
+                + SL.SLOTS.map(slotRow).join('')
+
+                + S.sec('Schedule and cost', {
+                    sub: 'What this project does, in what order, for how long and at what cost, drawn '
+                        + 'as a chart. Built here, and the same plan a fundraising campaign carries, so '
+                        + 'a project already scheduled does not get scheduled again to raise money '
+                        + 'against it.'
+                })
+                + '<div id="pc-plan" style="margin-top:14px;"></div>'
+                + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;">'
+                + A('pc-gantt', hasPlan() ? 'Edit the schedule' : 'Build the schedule')
+                + (hasPlan() ? A('pc-gantt-rm', 'Remove the schedule') : '')
+                + '</div>'
+
                 + S.sec('Still to come', {
-                    sub: 'Cost and schedule, the timeline, and a summary of the compounds on the primary '
-                        + 'design. They will be read from the workbook and the design this project already '
-                        + 'points at rather than typed again here.'
+                    sub: 'A summary of the compounds on the primary design, read from the design this '
+                        + 'project already points at rather than typed again here.'
                 })
                 + '</div>';
             wire();
             mark();
+            drawPlan();
+        };
+
+        const slotRow = (slot) => {
+            const p = SL.pathOf(doc, slot.key);
+            const f = p ? ((doc.files || []).filter((x) => x.path === p)[0] || { path: p }) : null;
+            const nm = f ? ('' + (f.name || (('' + f.path).split('/').pop()) || 'file')) : '';
+            const k = f ? K.of(nm) : null;
+            return '<div style="display:flex;gap:12px;align-items:flex-start;padding:12px 14px;'
+                + 'margin-top:8px;border-radius:10px;background:rgba(255,255,255,0.03);'
+                + 'border:1px solid ' + (p ? 'rgba(34,197,94,0.4)' : 'rgba(255,255,255,0.10)') + ';">'
+                + '<div style="flex:1 1 auto;min-width:0;">'
+                + '<div style="font:600 10.5px system-ui;letter-spacing:.09em;text-transform:uppercase;'
+                + 'color:' + (p ? S.C.accent : '#5f8599') + ';">' + esc(slot.label) + '</div>'
+                + (p
+                    ? ('<div style="margin-top:4px;font:600 13.5px system-ui;overflow:hidden;'
+                        + 'text-overflow:ellipsis;white-space:nowrap;">' + esc(nm) + '</div>'
+                        + '<div style="margin-top:2px;font:11.5px system-ui;color:' + S.C.dim + ';">'
+                        + esc(k ? k.kind : '') + '</div>')
+                    : ('<div style="margin-top:4px;font:12.5px/1.55 system-ui;color:' + S.C.dim
+                        + ';max-width:60ch;">' + esc(slot.note) + '</div>'))
+                + '</div>'
+                + '<div style="flex:0 0 auto;display:flex;gap:6px;align-items:center;">'
+                + (p
+                    ? ((k && k.app ? ('<button type="button" class="pc-slot-open" data-k="' + esc(slot.key)
+                        + '" style="cursor:pointer;border-radius:7px;padding:6px 12px;font:700 11.5px '
+                        + 'system-ui;border:1px solid rgba(255,255,255,0.22);background:transparent;'
+                        + 'color:#fff;">Open</button>') : '')
+                        + '<button type="button" class="pc-slot-clear" data-k="' + esc(slot.key)
+                        + '" style="cursor:pointer;border-radius:7px;padding:6px 12px;font:700 11.5px '
+                        + 'system-ui;border:1px solid rgba(252,165,165,0.45);background:transparent;'
+                        + 'color:' + S.C.bad + ';">Clear</button>')
+                    : ('<button type="button" class="pc-slot-add" data-k="' + esc(slot.key)
+                        + '" style="cursor:pointer;border-radius:7px;padding:7px 14px;font:700 12px '
+                        + 'system-ui;border:1px solid ' + S.C.go + ';background:' + S.C.go + ';color:'
+                        + S.C.goInk + ';">' + esc(slot.verb) + '</button>'))
+                + '</div></div>';
         };
 
         // The one required field looks required while it is empty, and stops looking it once
         // it is filled, without redrawing the form under the cursor.
+        // A SCHEDULE IS WORTH DRAWING when it has something on the calendar. clean() is the
+        // renderer's own test, so this agrees with the picture rather than guessing at it.
+        const hasPlan = () => !!PV.clean(doc.plan);
+
+        const drawPlan = () => {
+            const el = $('pc-plan');
+            if (!el) return;
+            const cleaned = PV.clean(doc.plan);
+            if (!cleaned) {
+                el.innerHTML = '<div style="padding:16px;border-radius:10px;border:1px dashed '
+                    + 'rgba(159,195,214,0.3);font:13px/1.65 system-ui;color:' + S.C.dim + ';max-width:64ch;">'
+                    + 'No schedule yet. Build one and the stages, their costs and whatever has been '
+                    + 'reached so far are drawn here and on the project\u2019s dashboard.</div>';
+                return;
+            }
+            el.innerHTML = PV.html(cleaned, { noHead: true });
+        };
+
         const mark = () => {
             const n = $('pc-name');
             if (!n) return;
@@ -271,15 +360,53 @@ function (path, config) {
             const st = $('pc-status');
             if (st) st.onchange = () => { doc.status = st.value; touch(); };
 
+            const g = $('pc-gantt');
+            if (g) g.onclick = async () => {
+                try {
+                    const plan = await exec('project/gantt.js', {
+                        plan: doc.plan,
+                        // A schedule with no name of its own is this project's schedule, and
+                        // saying so beats an empty box.
+                        title: ('' + (doc.name || '')).trim(),
+                        hide: wrap
+                    });
+                    if (plan) {
+                        doc.plan = plan;
+                        touch();
+                        draw();
+                        alarm('Schedule updated. It is kept when the project is saved.');
+                    }
+                } catch (e) {
+                    alarm('The schedule editor could not be opened: ' + (e && e.message ? e.message : e));
+                }
+            };
+            // Removing it takes two presses rather than a dialog: a dialog opened from this
+            // screen renders underneath it and cannot be seen.
+            let rmArmed = false;
+            const grm = $('pc-gantt-rm');
+            if (grm) grm.onclick = () => {
+                if (!rmArmed) {
+                    rmArmed = true;
+                    grm.textContent = 'Really remove it';
+                    alarm('Press again to drop the schedule from this project. Nothing else changes.');
+                    return;
+                }
+                doc.plan = null;
+                touch(); draw();
+                alarm('Schedule removed.');
+            };
+
             const addD = $('pc-add-design');
-            if (addD) addD.onclick = () => addKind({
-                title: 'Add a design',
-                blurb: 'The designs in your folders. The project points at one; it stays where '
-                    + 'it is and stays editable in the editor.',
-                match: /\.(baja|design)$/i,
-                empty: 'No .baja or .design files were found in your folders. Save a design in '
-                    + 'the editor first and it will appear here.'
-            });
+            if (addD) addD.onclick = async () => {
+                // The same chooser the Primary design position opens, because they are the same
+                // request: a project's design is the primary one until there is a second.
+                const slot = SL.byKey.primary;
+                const picked = await askFor(slot);
+                if (!picked || !picked.path) return;
+                if (!SL.pathOf(doc, 'primary')) SL.set(doc, 'primary', picked.path, picked.name);
+                else addPath(picked.path, picked.name);
+                touch(); draw();
+            };
             const add = $('pc-add');
             if (add) add.onclick = () => addKind({
                 title: 'Add a file',
@@ -289,6 +416,33 @@ function (path, config) {
                 empty: 'No files were found in your folders.'
             });
 
+            for (const el of wrap.querySelectorAll('.pc-slot-add')) {
+                el.onclick = async () => {
+                    const slot = SL.byKey[el.getAttribute('data-k')];
+                    if (!slot) return;
+                    const picked = await askFor(slot);
+                    if (picked && picked.path) {
+                        SL.set(doc, slot.key, picked.path, picked.name);
+                        touch(); draw();
+                    }
+                };
+            }
+            for (const el of wrap.querySelectorAll('.pc-slot-open')) {
+                el.onclick = () => {
+                    const p = SL.pathOf(doc, el.getAttribute('data-k'));
+                    if (!p) return;
+                    K.open(p);
+                };
+            }
+            for (const el of wrap.querySelectorAll('.pc-slot-clear')) {
+                el.onclick = () => {
+                    // Clearing a position leaves the file in the project: it is no longer the
+                    // answer to that question, which is not the same as having nothing to do
+                    // with the work. No confirmation for that reason -- nothing is lost.
+                    SL.clear(doc, el.getAttribute('data-k'));
+                    touch(); draw();
+                };
+            }
             for (const el of wrap.querySelectorAll('.pc-note')) {
                 el.oninput = () => {
                     const i = +el.getAttribute('data-i');
@@ -329,21 +483,25 @@ function (path, config) {
                     const i = +el.getAttribute('data-i');
                     const f = doc.files[i];
                     if (!f) return;
-                    // REMOVING IT FROM THE PROJECT IS NOT DELETING IT. The file stays in My
-                    // Files; this only stops the project pointing at it. Said on the button's
-                    // own confirmation rather than assumed.
-                    const go = () => {
-                        if (doc.primary === f.path) doc.primary = '';
-                        doc.files.splice(i, 1);
-                        touch(); draw();
-                    };
-                    try {
-                        Promise.resolve(exec('baja/lib/confirm.js',
-                            'Remove "' + (f.name || f.path) + '" from this project? The file itself stays '
-                            + 'in My Files; only the project stops pointing at it.', go, 'Remove'))
-                            .then((c) => { try { showModal(c); } catch (e) { go(); } })
-                            .catch(() => go());
-                    } catch (e) { go(); }
+                    // REMOVING IT FROM THE PROJECT IS NOT DELETING IT, and that is why this
+                    // does not ask. The file stays in My Files, untouched; all that changes is
+                    // that the project stops pointing at it, and Add puts it back. There is
+                    // nothing here worth a confirmation.
+                    //
+                    // It USED to ask, through baja/lib/confirm.js, which falls back to a
+                    // widget-layer modal when there is no graph canvas -- and this screen is a
+                    // fixed overlay above that layer, so the question appeared BEHIND it.
+                    // Pressing Remove looked exactly like pressing nothing. Third time that
+                    // trap has been walked into from one of these overlays.
+                    const nm = f.name || (('' + f.path).split('/').pop()) || 'that file';
+                    if (doc.primary === f.path) doc.primary = '';
+                    for (const k of Object.keys(doc.slots || {})) {
+                        if (doc.slots[k] === f.path) delete doc.slots[k];
+                    }
+                    doc.files.splice(i, 1);
+                    touch(); draw();
+                    alarm('Removed ' + nm + ' from this project. The file itself is untouched '
+                        + 'in My Files.');
                 };
             }
         };
@@ -381,6 +539,22 @@ function (path, config) {
         //
         // The caller says which extensions it is asking for, so a project asking for its design
         // is not a file-system expedition through every file in the account.
+        const askFor = async (slot) => {
+            try {
+                return await exec('project/pick-from-files.js', {
+                    hide: wrap,
+                    title: slot.label,
+                    blurb: slot.note,
+                    match: slot.match,
+                    empty: slot.empty,
+                    verb: 'Choose',
+                    // What is already in the project IS offerable here: a file can be in the
+                    // list and not yet be the answer to this question.
+                    exclude: []
+                });
+            } catch (e) { alarm('Could not read your files: ' + (e && e.message ? e.message : e)); return null; }
+        };
+
         const addKind = async (ask) => {
             try {
                 const picked = await exec('project/pick-from-files.js', {
@@ -403,9 +577,10 @@ function (path, config) {
             if (!f) return;
             const k = kindOf(f.name || f.path);
             if (!k.app) { alarm('There is no app here that opens a ' + k.kind + '.'); return; }
-            // Leaving with unsaved edits loses them, and a project is cheap to save.
-            if (dirty) { alarm('Save the project before opening a file, or your edits here are lost.'); return; }
-            K.open(f.path, () => { try { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); } catch (e) { } });
+            // No save-first gate any more: the file opens in a new tab, so this page and its
+            // unsaved edits stay exactly where they are. That message was the button's whole
+            // behaviour for anyone who had typed anything.
+            K.open(f.path);
         };
 
         // ---- saving -------------------------------------------------------------------------------
@@ -413,6 +588,9 @@ function (path, config) {
             const name = ('' + (doc.name || '')).trim();
             if (!name) { alarm('Give the project a name first.'); try { $('pc-name').focus(); } catch (e) { } return; }
             doc.updated = new Date().toISOString();
+            doc.updatedBy = user;
+            if (!doc.createdBy) doc.createdBy = user;
+            if (!doc.created) doc.created = doc.updated;
             const fileName = slug(name) + '.project';
             const b = $('pc-save');
             if (b) { b.disabled = true; b.textContent = 'Saving...'; }
@@ -482,15 +660,21 @@ function (path, config) {
             exec('project/dashboard', docPath);
         };
         $('pc-save').onclick = () => save();
+        // CLOSING WITH UNSAVED EDITS ASKS ON THE BUTTON ITSELF. The modal it used to ask
+        // through renders under this overlay and could not be seen, so Close either did
+        // nothing (looking broken) or threw the edits away (looking careless). Pressing it once
+        // with unsaved work says what will be lost; pressing it again goes.
+        let closeArmed = false;
         $('pc-close').onclick = () => {
-            const go = () => leaveFor('baja/home.js', '/app/home');
-            if (!dirty) { go(); return; }
-            try {
-                Promise.resolve(exec('baja/lib/confirm.js',
-                    'Close without saving? The changes to this project are not written yet.', go, 'Discard'))
-                    .then((c) => { try { showModal(c); } catch (e) { go(); } })
-                    .catch(() => go());
-            } catch (e) { go(); }
+            if (!dirty) { leaveFor('baja/home.js', '/app/home'); return; }
+            if (!closeArmed) {
+                closeArmed = true;
+                alarm('There are unsaved changes. Press Close again to leave without saving, '
+                    + 'or Save first.');
+                try { $('pc-close').textContent = 'Close without saving'; } catch (e) { }
+                return;
+            }
+            leaveFor('baja/home.js', '/app/home');
         };
         $('pc-share').onclick = async () => {
             if (!docPath) { alarm('Save the project first, then share it.'); return; }

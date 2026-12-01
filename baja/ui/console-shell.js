@@ -184,6 +184,58 @@ function () {
             return shut;
         };
 
-        return { esc, C, FONT, lbl, inp, reqInp, tag, sec, part, btn, frame, signInFirst, wireMenu };
+        // WHEN SOMETHING HAPPENED, said the way a person would say it.
+        //
+        // Three screens show "last saved" and each was about to grow its own date formatting.
+        // The useful form is relative near the present and absolute once it is not: "today" and
+        // "3 days ago" are what somebody is actually asking, and a date from last March is more
+        // use than "258 days ago".
+        //
+        // An unreadable or missing date returns '' rather than "Invalid Date" or the epoch. A
+        // gap says "not recorded"; a wrong date says something false with confidence.
+        const ago = (iso) => {
+            const t = Date.parse('' + (iso || ''));
+            if (!isFinite(t)) return '';
+            const day = 86400000;
+            const now = Date.now();
+            const diff = now - t;
+            if (diff < 0) return when(iso);                     // a clock skew, not the future
+            if (diff < 60000) return 'just now';
+            if (diff < 3600000) {
+                const m = Math.round(diff / 60000);
+                return m + (m === 1 ? ' minute ago' : ' minutes ago');
+            }
+            if (diff < day) {
+                const h = Math.round(diff / 3600000);
+                return h + (h === 1 ? ' hour ago' : ' hours ago');
+            }
+            const days = Math.floor(diff / day);
+            if (days === 1) return 'yesterday';
+            if (days < 14) return days + ' days ago';
+            return when(iso);
+        };
+        const when = (iso) => {
+            const t = Date.parse('' + (iso || ''));
+            if (!isFinite(t)) return '';
+            try {
+                const d = new Date(t);
+                const sameYear = d.getFullYear() === new Date().getFullYear();
+                return d.toLocaleDateString(undefined, sameYear
+                    ? { month: 'short', day: 'numeric' }
+                    : { year: 'numeric', month: 'short', day: 'numeric' });
+            } catch (e) { return ''; }
+        };
+        // A size somebody can read. Files here run from a few hundred bytes to tens of
+        // megabytes, so the unit has to move.
+        const size = (n) => {
+            const v = +n;
+            if (!isFinite(v) || v < 0) return '';
+            if (v < 1024) return v + ' B';
+            if (v < 1024 * 1024) return Math.round(v / 1024) + ' KB';
+            return (v / (1024 * 1024)).toFixed(v < 10 * 1024 * 1024 ? 1 : 0) + ' MB';
+        };
+
+        return { esc, C, FONT, lbl, inp, reqInp, tag, sec, part, btn, frame, signInFirst,
+            wireMenu, ago, when, size };
     })();
 }

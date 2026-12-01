@@ -212,6 +212,7 @@ function (opts) {
                 files: ok ? ((doc.files || []).length) : 0,
                 primary: ok ? ('' + (doc.primary || '')) : '',
                 updated: ok ? ('' + (doc.updated || '')) : '',
+                updatedBy: ok ? ('' + (doc.updatedBy || '')) : '',
                 broken: !ok
             };
         }));
@@ -220,15 +221,9 @@ function (opts) {
         // one they left. Anything with no date sorts under them rather than on top.
         rows.sort((a, b) => ('' + b.updated).localeCompare('' + a.updated));
 
-        const when = (iso) => {
-            const t = ('' + (iso || '')).trim();
-            if (!t) return '';
-            try {
-                const d = new Date(t);
-                if (isNaN(+d)) return '';
-                return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
-            } catch (e) { return ''; }
-        };
+        // How long ago, said the way a person would say it: baja/ui/console-shell.js, which the
+        // chooser and the dashboard use as well.
+        const when = (iso) => S.ago(iso);
 
         // A ROW IS NOT ONE BUTTON ANY MORE. It was: pressing anywhere on it opened the project.
         // With Delete on the row as well, a row that is itself a button would mean a press
@@ -246,11 +241,15 @@ function (opts) {
             + (r.broken ? ('<span style="font:600 10.5px system-ui;color:' + S.C.bad
                 + ';">could not be read</span>') : '')
             + '<span style="margin-left:auto;font:12px system-ui;color:' + S.C.dim + ';">'
-            + esc(when(r.updated)) + '</span></div>'
+            + esc(when(r.updated) || 'never saved') + '</span></div>'
             + '<div style="margin-top:4px;font:12px system-ui;color:' + S.C.dim + ';">'
             + (r.broken
                 ? esc(r.file)
                 : (r.files + ' file' + (r.files === 1 ? '' : 's')
+                    // WHO, when the project recorded one. Projects saved before this existed
+                    // carry no author, and saying nothing is better than naming the person
+                    // reading the screen on no evidence at all.
+                    + (r.updatedBy ? (' \u00b7 saved by ' + esc(r.updatedBy === user ? 'you' : r.updatedBy)) : '')
                     + (r.primary ? (' · primary: ' + esc((r.primary.split('/').pop() || ''))) : '')))
             + '</div>'
             // WHERE IT IS. A project can be anywhere in the account now, so two can carry the

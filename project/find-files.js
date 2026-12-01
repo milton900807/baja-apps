@@ -3,8 +3,12 @@ function (opts) {
     // THE FILES IN AN ACCOUNT THAT MATCH SOMETHING.
     //
     //   const r = await exec('project/find-files.js', { match: /\.(baja|design)$/i });
-    //   r.files   [{ path, name, folder }]   folder is where it sits, without the account root
+    //   r.files   [{ path, name, folder, lastEdited, size }]
     //   r.whole   false when a cap stopped the walk before it had seen everything
+    //
+    // lastEdited and size come from the listing itself -- /get-nodes stats every entry anyway
+    // -- so showing when a file was last saved costs nothing extra. There is no AUTHOR there:
+    // a file system records when, not who, and a chooser must not invent one.
     //
     // ONE WALK. The projects screen needed every .project in the account; the design chooser
     // needs every .baja and .design. Both are the same question with a different filter, and
@@ -84,7 +88,13 @@ function (opts) {
                     if (!match.test(nm)) continue;
                     if (seenFile[q]) continue;
                     seenFile[q] = true;
-                    out.push({ path: q, name: nm, folder: shortFolder(q) });
+                    out.push({
+                        path: q, name: nm, folder: shortFolder(q),
+                        // Whatever the listing knew. Absent on an older server, which is why
+                        // every reader of these treats them as optional.
+                        lastEdited: (n && (n.lastEdited || n.mtime)) || '',
+                        size: (n && n.size != null) ? +n.size : null
+                    });
                 }
             }
 
@@ -93,10 +103,15 @@ function (opts) {
             else { queue = queue.concat(next); }
         }
 
-        // Alphabetical within a folder, folders together: a list somebody is scanning for a
-        // name they half remember is easier to scan in an order they can predict.
-        out.sort((a, b) => ('' + a.folder).localeCompare('' + b.folder)
-            || ('' + a.name).localeCompare('' + b.name));
+        // MOST RECENTLY SAVED FIRST. An account holds years of files and the one being looked
+        // for is nearly always one of the last few touched. Alphabetical put ACVR1 at the top of
+        // fifty-seven rows for ever, and the design somebody saved ten minutes ago wherever its
+        // name happened to fall.
+        //
+        // Anything with no date sorts to the bottom rather than the top: an unknown date is not
+        // a recent one, and a server that does not report mtime should not reorder the list.
+        const stamp = (f) => { const t = Date.parse('' + (f.lastEdited || '')); return isFinite(t) ? t : -Infinity; };
+        out.sort((a, b) => (stamp(b) - stamp(a)) || ('' + a.name).localeCompare('' + b.name));
 
         return { files: out, whole: whole, shortFolder: shortFolder };
     })();

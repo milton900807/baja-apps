@@ -55,9 +55,15 @@ ok(/A second one changes nothing/.test(con),
     'and a second does not, because by then it is a real choice');
 
 // ---- REMOVING FROM A PROJECT IS NOT DELETING -------------------------------------------
-ok(/The file itself stays \+?\s*\n?\s*\+? ?'?in My Files|file itself stays/.test(con),
-    'removing a file from the project says the file itself stays in My Files');
-ok(/confirm\.js/.test(con), 'and asks first');
+//
+// It USED to ask, through baja/lib/confirm.js, and that is exactly what broke it: the modal
+// confirm.js falls back to renders UNDER a fixed overlay, so the question was invisible and
+// Remove looked like a dead button. Nothing is being deleted -- the file stays in My Files and
+// Add puts it back -- so it now removes the row and says so.
+ok(/file itself is untouched|file itself stays/.test(con),
+    'removing a file from the project says the file itself is untouched in My Files');
+ok(codeOf(con).indexOf('confirm.js') < 0,
+    'and does not ask through a dialog that renders beneath this very screen');
 
 // ---- NOT A FUNDRAISING PAGE --------------------------------------------------------------
 for (const no of ['stripe', 'checkout', 'donor', 'gifts', 'goal', 'raised', 'thermometer']) {
@@ -106,15 +112,26 @@ for (const w of ['save(', 'save-user-data', 'dirty']) {
 }
 ok(/pd-edit/.test(dash) && /exec\('project\/console'/.test(dash),
     'and Edit is the way to the form that does change it');
-ok(/THE PRIMARY DESIGN GETS ITS OWN LINE/.test(dash),
-    'the design the project IS gets its own line, not one row among nine');
+// The single primary-design panel became five named positions: a programme is asked the same
+// specific questions every time -- what was ordered, which screen was the real one, where is
+// the dose-response, where is the raw data -- and an empty position answers one of them by
+// saying the thing has not been done yet, which a missing row cannot.
+ok(/Where it has got to/.test(dash) && /SL\.SLOTS/.test(dash),
+    'the named positions get their own section, not nine rows with roles typed beside them');
+ok(/project\/slots\.js/.test(dash) && /project\/slots\.js/.test(con),
+    'and both screens read the positions from one definition');
 ok(/exec\('project\/dashboard', picked\.path\)/.test(con),
     'the console opens another project as its dashboard, rather than arriving in an editor to '
     + 'read something');
 ok(/pc-done/.test(con) && /DONE IS THE WAY BACK TO READING IT/.test(con),
     'with a Done that goes back to it, because editing is a thing somebody finishes');
-ok(/Save the project before opening a file/.test(con),
-    'leaving with unsaved edits is refused, because a project is cheap to save');
+// Opening a file used to be refused outright while there were unsaved edits, because it
+// replaced this page with the editor. It opens in a new tab now, so the project and its edits
+// stay exactly where they are and there is nothing to refuse.
+ok(codeOf(con).indexOf('Save the project before opening a file') < 0,
+    'opening a file is no longer refused, because nothing is left behind to lose');
+ok(/Press Close again to leave without saving/.test(con),
+    'and closing with unsaved edits asks on the button itself, where it can actually be seen');
 
 // ---- ADDING A DESIGN LISTS THE DESIGNS -----------------------------------------------------
 //
@@ -124,7 +141,11 @@ ok(/Save the project before opening a file/.test(con),
 // open in the editor, which from a project page reached from the home screen there never is --
 // it answered with a red "No design is open" and nothing else.
 ok(/A\('pc-add-design', 'Add Design', 'go'\)/.test(con), 'there is an Add Design button');
-ok(/\\.\(baja\|design\)\$/.test(con), 'and it asks for .baja and .design by extension');
+// The extensions live with the position now (project/slots.js), not typed into the button's
+// handler, so the chooser and the slot cannot disagree about what a design is.
+ok(/SL\.byKey\.primary/.test(con), 'and it asks for whatever the Primary design position matches');
+ok(/\\.\(baja\|design\)\$/.test(fs.readFileSync('project/slots.js', 'utf8')),
+    'which is .baja and .design, by extension');
 ok(!/addOpenDesign/.test(con), 'the button that needed a design already open is gone');
 ok(!/project\/pick-file\.js/.test(con), 'and so is the file browser it used to open');
 ok(/exclude: \(doc\.files \|\| \[\]\)\.map/.test(con),

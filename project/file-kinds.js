@@ -33,15 +33,37 @@ function () {
             return { kind: 'File', app: '' };
         };
 
-        // Going to it is the same move everywhere: take down whatever overlay is on screen,
-        // put the path in the URL so a reload lands back on the file, and run the app.
-        const open = (p, closeFirst) => {
+        // A NEW TAB, NOT THIS ONE.
+        //
+        // Opening a file used to replace the project page with the editor. Three things wrong
+        // with that: a project is the thing being worked FROM, so leaving it to look at one of
+        // its files and then having to find it again is backwards; the editor is slow to load
+        // and the project page was free to look at; and in the console it meant unsaved edits
+        // would be lost, which is why that button answered "Save the project before opening a
+        // file" instead of opening anything.
+        //
+        // A tab makes all three go away. The project stays exactly as it was, edits and all,
+        // and the file opens beside it.
+        //
+        // Takes a path and nothing else. It used to take a closeFirst callback for taking the
+        // calling screen down before navigating; with a tab there is nothing to take down, and
+        // leaving the parameter in place would have left four call sites handing over a function
+        // that is never run.
+        const open = (p) => {
             const path_ = ('' + (p || '')).trim();
             if (!path_) return false;
             const k = of(path_);
             if (!k.app) return false;
-            try { if (typeof closeFirst === 'function') closeFirst(); } catch (e) { }
-            try { window.history.pushState({}, '', '/app/' + k.app + '?path=' + encodeURIComponent(path_)); } catch (e) { }
+            const url = '/app/' + k.app + '?path=' + encodeURIComponent(path_);
+            try {
+                // noopener: the opened page gets no handle back on this one.
+                const w = window.open(url, '_blank', 'noopener');
+                if (w) return true;
+            } catch (e) { }
+            // A BLOCKED POP-UP IS NOT A DEAD BUTTON. Some browsers refuse window.open when they
+            // cannot tie it to a gesture they recognise; rather than nothing happening, this
+            // one falls back to going there in this tab, which is what it always did.
+            try { window.history.pushState({}, '', url); } catch (e) { }
             try { exec(k.app, path_); } catch (e) { return false; }
             return true;
         };

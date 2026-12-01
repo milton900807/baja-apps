@@ -2570,6 +2570,64 @@ if [[ $DO_API -eq 1 ]]; then
     "py/ssaso/design-report.py:claude-sonnet-5-5"
 fi
 
+  # ---- a project is where the work got to, and when ------------------------------
+  #
+  # Five named positions rather than a flat list with a free-text role beside it. The
+  # questions asked of a programme are specific and always the same ones -- what was
+  # ordered, which screen was the real one, where is the dose-response, where is the
+  # raw data -- and a list of files with roles typed next to them answers none of them.
+  # An empty position is an answer too: it says the thing has not been done yet, which
+  # a missing row cannot.
+  #
+  # Also: when a file was last saved and by whom. A file system records only WHEN, never
+  # who, so "by whom" is true only for the documents this application writes itself, and
+  # a project saved before this existed says "not recorded" rather than guessing.
+  install_group "the named positions a project fills, and when each file was last saved" \
+    "project/slots.js:THE NAMED POSITIONS A PROJECT FILLS" \
+    "project/console.js:What this project has got to" \
+    "project/dashboard.js:Where it has got to" \
+    "project/find-files.js:MOST RECENTLY SAVED FIRST" \
+    "baja/ui/console-shell.js:WHEN SOMETHING HAPPENED, said the way a person would say it" \
+    "project/projects-screen.js:WHO, when the project recorded one"
+
+  # ---- a file opens beside the project, not instead of it -------------------------
+  #
+  # Opening a file replaced the project page with the editor, so in the console it had
+  # to refuse outright -- "Save the project before opening a file" was the button's whole
+  # behaviour for anybody who had typed anything. A tab leaves the project exactly as it
+  # was, edits and all.
+  #
+  # And Remove stopped asking. It asked through baja/lib/confirm.js, whose modal fallback
+  # renders UNDER a fixed overlay, so the question was invisible and the button looked
+  # dead -- the third time that trap has been walked into from one of these screens.
+  # Removing a file from a project deletes nothing, so there was nothing to ask.
+  install_group "a project file opens in a new tab, and Remove works" \
+    "project/file-kinds.js:A NEW TAB, NOT THIS ONE" \
+    "project/console.js:REMOVING IT FROM THE PROJECT IS NOT DELETING IT, and that is why this"
+
+  # ---- build and edit the schedule as a gantt chart -------------------------------
+  #
+  # The fundraising console has drawn stages on a calendar with costs and milestones for
+  # a while. A project wants that picture, so project/gantt.js writes the SAME plan object
+  # and fundraise/plan-view.js draws it unchanged: one definition of what a plan is, one of
+  # how it looks, and a project already scheduled is not scheduled again to raise money
+  # against it.
+  #
+  # Two things the renderer learned, both additive -- a plan without them draws as before:
+  # how far along a stage is (drawn faint at full length with the finished share solid over
+  # it, because shortening the bar would read as a shorter stage), and where today is,
+  # which is the only thing that makes a part-filled bar mean anything.
+  #
+  # Dates are midday UTC. A stage starts on a DAY but a plan carries instants, and midnight
+  # read as UTC lands every date on the day before throughout the Americas -- a bug nobody
+  # reports because it reads as a typo.
+  install_group "build and edit a project schedule as a gantt chart" \
+    "project/gantt.js:BUILD AND EDIT A PROJECT" \
+    "fundraise/plan-view.js:HOW FAR ALONG A STAGE IS, when whoever built the plan said" \
+    "fundraise/plan-view.js:WHERE TODAY IS" \
+    "project/console.js:A SCHEDULE IS WORTH DRAWING" \
+    "project/dashboard.js:Schedule and cost"
+
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
 #
 # A patch rather than a copy (manchester/karyotype.js is 20,000 lines and not otherwise part

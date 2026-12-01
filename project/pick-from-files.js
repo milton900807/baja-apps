@@ -95,15 +95,29 @@ function (opts) {
             return;
         }
 
+        // WHAT IS WORTH KNOWING BEFORE PRESSING ADD: when it was last saved, how big it is,
+        // and where it sits. Fifty-seven rows of bare file names is a list somebody has to
+        // recognise a name in; with a date it is a list they can navigate.
+        //
+        // BY WHOM IS THE ACCOUNT, AND SAID AS SUCH. A file system records when a file changed,
+        // never who changed it. Everything here is in the signed-in account's own folders, so
+        // "you" is the true answer and is said once at the top rather than repeated down every
+        // row as though it had been looked up per file. A file that arrived from somebody else
+        // is a copy in this account, and the file system still says this account.
         const row = (f, i) => '<div style="display:flex;gap:12px;align-items:center;'
             + 'padding:11px 14px;margin-top:8px;border-radius:10px;background:rgba(255,255,255,0.03);'
             + 'border:1px solid rgba(255,255,255,0.10);">'
             + '<div style="flex:1 1 auto;min-width:0;">'
             + '<div style="font:600 13.5px system-ui;overflow:hidden;text-overflow:ellipsis;'
             + 'white-space:nowrap;">' + esc(f.name) + '</div>'
-            + (f.folder ? ('<div style="margin-top:3px;font:11px system-ui;color:#5f8599;'
-                + 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(f.folder)
-                + '</div>') : '')
+            + '<div style="margin-top:3px;font:11px system-ui;color:#5f8599;'
+            + 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'
+            + [
+                (S.ago(f.lastEdited) ? ('saved ' + S.ago(f.lastEdited)) : 'save date not recorded'),
+                S.size(f.size),
+                f.folder
+            ].filter(Boolean).map(esc).join(' \u00b7 ')
+            + '</div>'
             + '</div>'
             + '<button type="button" class="pf-pick" data-i="' + i + '" style="flex:0 0 auto;'
             + 'cursor:pointer;border-radius:7px;padding:7px 16px;font:700 12px system-ui;'
@@ -113,7 +127,8 @@ function (opts) {
 
         show(S.sec(files.length + (files.length === 1 ? ' file' : ' files'), {
             first: true,
-            sub: O.sub || ''
+            sub: (O.sub ? (O.sub + ' ') : '')
+                + 'Most recently saved first. All of them are in ' + esc(user) + '\u2019s folders.'
         })
             + (found.whole ? ''
                 : ('<div style="margin-top:10px;padding:10px 13px;border-radius:9px;'
