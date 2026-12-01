@@ -676,6 +676,11 @@ function (path, config) {
                     match: slot.match,
                     empty: slot.empty,
                     verb: slot.verb || 'Choose',
+                    // WHAT THE SYSTEM PICKER OFFERS, AND WHAT TO SAY WHEN THE WRONG KIND IS
+                    // CHOSEN, read off the same pattern that searches the account -- so Report
+                    // opens a picker that shows PDFs rather than one that hides them.
+                    accept: SL.accepts(slot.match).accept,
+                    wants: SL.accepts(slot.match).wants,
                     // An uploaded file lands beside the project rather than at the root of My
                     // Files: the project is what it belongs to.
                     uploadTo: (config && config.folder) || 'projects',

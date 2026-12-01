@@ -98,7 +98,12 @@ const SL = new Function('return (' + slotsSrc + ')();')();
     while (S.addSlot(doc, 'x' + Math.random())) { if (S.all(doc).length > 40) break; }
     ok(S.all(doc).length <= 5 + S.CUSTOM_MAX, 'a project cannot grow an unbounded list of positions');
 
-    // ---- uploading: a binary is refused by its bytes ------------------------------------------
+    // ---- uploading: a binary is ROUTED by its bytes, no longer refused by them ----------------
+    //
+    // It used to be refused, which left the Report position searching the account for PDFs and
+    // the upload control beside it refusing one. /upload was already there and is binary-safe, so
+    // the sniff now picks the route instead of producing a message. tools/test/upload-binary.js
+    // covers the upload itself; what is pinned here is that the sniff is still done on the bytes.
     const code = codeOf(pick);
     ok(/readAsArrayBuffer/.test(code), 'an upload is looked at as bytes before it is stored');
     ok(/0x50, 0x4b, 0x03, 0x04/.test(code), 'a zip-based file (xlsx, docx) is recognized');
@@ -109,7 +114,8 @@ const SL = new Function('return (' + slotsSrc + ')();')();
     ok(/const safe = /.test(code) && /slice\(0, 120\)/.test(code) && /\$\{?''\}?|upload\.txt/.test(code),
         'the name it is saved under is cleaned and bounded');
     ok(code.indexOf("replace(/^\\.+/, '')") >= 0, 'and cannot start with a dot');
-    ok(/export it as CSV/i.test(pick), 'and a refusal says what to do instead');
+    ok(/exec\('project\/upload-file\.js'/.test(code) && !/export it as CSV/i.test(pick),
+        'and a binary goes through the binary-safe route rather than being turned away');
 
     // The reason the refusal exists, named where somebody changing it will read it.
     ok(/writeFileSync/.test(pick), 'with the server behavior that forces it written down beside it');

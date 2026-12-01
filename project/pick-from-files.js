@@ -77,9 +77,7 @@ function (opts) {
                 + 'border:1px solid rgba(79,208,230,0.22);background:rgba(79,208,230,0.06);">'
                 + '<div style="font:600 12.5px system-ui;color:#cfeef6;">Or upload one from this computer</div>'
                 + '<div style="margin-top:3px;font:11.5px/1.6 system-ui;color:#9fc4d4;max-width:66ch;">'
-                + 'It is saved into your own files and then added here. Text files only: CSV, TSV, '
-                + 'plain text, JSON, FASTA. A spreadsheet or a PDF cannot be stored as it stands, '
-                + 'so export it as CSV first.</div>'
+                + 'It is saved into your own files and then added here.</div>'
                 // The native file input draws a light grey system button, which on this dark
                 // panel looks like a piece of another application. It is still the input doing
                 // the work -- a label wrapping it opens the same picker, with the same keyboard
@@ -89,9 +87,12 @@ function (opts) {
                 + 'font:700 12.5px system-ui;border:1px solid rgba(79,208,230,0.5);'
                 + 'background:rgba(79,208,230,0.12);color:#cfeef6;display:inline-block;">'
                 + 'Choose a file\u2026</label>'
-                + '<input id="pf-file" type="file" '
-                + 'accept=".csv,.tsv,.txt,.json,.fa,.fasta,.md,text/*" '
-                + 'style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;">'
+                // WHAT THE SYSTEM PICKER OFFERS IS WHAT THIS POSITION ASKS FOR. It was a fixed
+                // list of text types, so the Report position -- which searches the account for
+                // PDFs -- opened a picker that would not show one.
+                + '<input id="pf-file" type="file"'
+                + (O.accept ? ' accept="' + esc('' + O.accept) + '"' : '')
+                + ' style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;">'
                 + '</div>'
                 + '<div id="pf-upout" style="margin-top:8px;font:12px/1.6 system-ui;color:' + S.C.dim + ';"></div>'
                 + '</div>')
@@ -104,13 +105,30 @@ function (opts) {
 
         // ---- taking a file off the computer ----------------------------------------------
         //
+        // TWO ROUTES, CHOSEN BY WHAT THE FILE ACTUALLY IS.
+        //
         // /save-user-data writes req.body.value with fs.writeFileSync(path, '' + value): a UTF-8
-        // string. A .xlsx or a .pdf put through that comes back as a file of the right name and
-        // the wrong bytes -- it opens as corrupt, or worse, half-opens. So a binary is REFUSED
-        // here, by looking at the bytes rather than trusting the extension, and the refusal says
-        // what to do instead. Storing it anyway and letting the person discover it later is the
-        // failure that costs the most to find.
-        const MAX_BYTES = 8 * 1024 * 1024;
+        // string. A .xlsx or a .pdf put through that comes back with the right name and the wrong
+        // bytes -- it opens as corrupt, or worse, half-opens, and the person finds out later with
+        // no idea which step broke it.
+        //
+        // So a binary USED TO BE REFUSED here, which left the Report position asking for a PDF
+        // and the uploader beside it refusing one. It now goes through /upload instead
+        // (project/upload-file.js), which is multipart and writes Buffers into the same account
+        // folder. Text keeps the simpler route: one request, no chunking, no temporary .part file
+        // to leave behind if the tab closes.
+        //
+        // The sniff stays, and is still done on the bytes rather than the extension -- it just
+        // picks the route now instead of producing a refusal. An .xlsx somebody renamed .csv is
+        // still a zip, and sending it as text would still destroy it.
+        // TWO LIMITS, BECAUSE THERE ARE TWO ROUTES. /save-user-data takes the whole file as one
+        // field of one JSON body, so a big one is a big request and a big string in memory at
+        // both ends. /upload was built to be chunked and the route appends as it goes, so a
+        // report of a hundred megabytes is a hundred requests of a megabyte and nothing holds all
+        // of it. Holding a PDF to the text route's limit would be a limit imposed by a route it
+        // does not use.
+        const MAX_TEXT = 8 * 1024 * 1024;
+        const MAX_BINARY = 200 * 1024 * 1024;
         const looksBinary = (buf) => {
             const b = new Uint8Array(buf);
             // The signatures worth naming, so the message can say what the file actually is.
@@ -132,6 +150,12 @@ function (opts) {
             if (how === 'buf') fr.readAsArrayBuffer(file); else fr.readAsText(file);
         });
 
+        // THE FIRST FEW KILOBYTES, NOT THE WHOLE FILE. The sniff only ever looks at the start --
+        // a signature, or a NUL byte in the first stretch -- and reading a two hundred megabyte
+        // report into an ArrayBuffer to look at eight thousand bytes of it is the sort of thing
+        // that works on every file anybody tested with and then stalls the tab on a real one.
+        const head = (file) => readAs(file.slice(0, 8192), 'buf');
+
         let uploading = false;
         const wireUpload = () => {
             const inp = $('pf-file');
@@ -147,29 +171,46 @@ function (opts) {
                 if (!file || uploading) return;
                 uploading = true;
                 try {
-                    if (file.size > MAX_BYTES) {
+                    if (file.size > MAX_BINARY) {
                         say('That file is ' + S.size(file.size) + '. The limit here is '
-                            + S.size(MAX_BYTES) + '.', true);
+                            + S.size(MAX_BINARY) + '.', true);
+                        return;
+                    }
+                    // WHAT THIS POSITION IS ASKING FOR, CHECKED BEFORE ANYTHING IS SENT. The
+                    // list below is filtered by the caller's match and the upload was not, so a
+                    // .txt could be uploaded into a position that only lists .baja files and
+                    // would then sit there as the project's design.
+                    if (O.match && !O.match.test('' + file.name)) {
+                        say(file.name + ' is not the kind of file this is asking for.'
+                            + (O.wants ? ' It wants ' + O.wants + '.' : ''), true);
                         return;
                     }
                     say('Reading ' + file.name + '\u2026');
-                    const kind = looksBinary(await readAs(file, 'buf'));
-                    if (kind) {
-                        say(file.name + ' is ' + (kind === 'binary' ? 'not a text file' : kind)
-                            + ', and files here are stored as text, so its contents would not '
-                            + 'survive. Export it as CSV and upload that.', true);
-                        return;
-                    }
-                    const text = await readAs(file, 'text');
+                    const kind = looksBinary(await head(file));
                     // A name that cannot be a path. The server joins this straight onto a
                     // directory, so a slash or a dot-dot in it would write somewhere else.
                     const safe = ('' + file.name).replace(/[\\/]/g, '-').replace(/\.\./g, '.')
                         .replace(/^\.+/, '').trim().slice(0, 120) || 'upload.txt';
+                    const to = ('' + (O.uploadTo || 'projects')).replace(/^\/+|\/+$/g, '');
+
+                    if (kind) {
+                        const up = await exec('project/upload-file.js', {
+                            file: file, user: user, to: to, name: safe, say: say });
+                        finish({ path: up.path, name: up.name, uploaded: true });
+                        return;
+                    }
+
+                    // The text route's own limit, checked here rather than above: which limit
+                    // applies is not known until the sniff has said which route this is taking.
+                    if (file.size > MAX_TEXT) {
+                        say('That file is ' + S.size(file.size) + '. A text file is saved in one '
+                            + 'request, so the limit for one is ' + S.size(MAX_TEXT) + '.', true);
+                        return;
+                    }
+                    const text = await readAs(file, 'text');
                     say('Saving ' + safe + '\u2026');
                     const rs = await POSTJSON({
-                        name: safe, key: 'user', user: user,
-                        spath: ('' + (O.uploadTo || 'projects')).replace(/^\/+|\/+$/g, ''),
-                        value: text
+                        name: safe, key: 'user', user: user, spath: to, value: text
                     }, host + '/save-user-data');
                     if (!rs || !(rs.status === 'saved' || rs.path)) {
                         throw new Error((rs && (rs.error || rs.msg || rs.status)) || 'it was not saved');

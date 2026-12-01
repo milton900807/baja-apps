@@ -3053,6 +3053,30 @@ fi
     "project/status-note.js:A FILENAME NEVER STANDS ON ITS OWN IN A SENTENCE" \
     "py/bio/project/status-line.py:A FILENAME IS NEVER LEFT TO STAND ON ITS OWN"
 
+  # ---- a PDF can be uploaded -----------------------------------------------------
+  #
+  # The Report position searches the account for PDFs. The upload control beside that
+  # list offered a fixed set of text extensions, so its system picker would not show a
+  # PDF, and anything that got through was refused: /save-user-data writes
+  # fs.writeFileSync(path, '' + value), a UTF-8 string, which turns a PDF into a file of
+  # the right name and the wrong bytes.
+  #
+  # /upload was already there and is binary-safe -- multipart, parsed with formidable,
+  # written from a Buffer, chunked with a size check before the .part is renamed into
+  # place. Nothing on the server changed. Text keeps the simpler route: one request, and
+  # no temporary file left behind if the tab closes.
+  #
+  # What the system picker offers is now read off the same pattern that searches the
+  # account, so the two cannot disagree again, and what a position asks for is checked
+  # before anything is sent -- a .txt could previously be uploaded into a position that
+  # only lists designs and would then sit there as the project.
+  install_group "upload a PDF for a report" \
+    "project/upload-file.js:A FILE OFF THE COMPUTER AND INTO THE ACCOUNT, BYTE FOR BYTE" \
+    "project/pick-from-files.js:TWO ROUTES, CHOSEN BY WHAT THE FILE ACTUALLY IS" \
+    "project/pick-from-files.js:TWO LIMITS, BECAUSE THERE ARE TWO ROUTES" \
+    "project/slots.js:WHAT THE SYSTEM FILE PICKER SHOULD OFFER" \
+    "project/console.js:WHAT THE SYSTEM PICKER OFFERS, AND WHAT TO SAY WHEN THE WRONG KIND IS"
+
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
 #
 # A patch rather than a copy (manchester/karyotype.js is 20,000 lines and not otherwise part

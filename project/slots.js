@@ -39,6 +39,34 @@ function () {
         const TABLE = /\.(csv|tsv|xlsx|xls)$/i;
         const DESIGN = /\.(baja|design)$/i;
 
+        // WHAT THE SYSTEM FILE PICKER SHOULD OFFER, READ OFF THE SAME PATTERN THAT SEARCHES THE
+        // ACCOUNT. The upload control beside the list had a fixed list of text extensions, so the
+        // Report position -- which searches the account for PDFs -- opened a picker that would
+        // not show a PDF, and anything that did get through was refused for being binary.
+        //
+        // Derived rather than written out beside each entry: two lists of extensions per position
+        // is two lists to forget, and the one that gets forgotten is the one nobody looks at. Add
+        // .xlsm to TABLE and the picker offers it the same day.
+        //
+        // Every pattern in this file is one of two shapes -- \.(a|b|c)$ or \.[A-Za-z0-9]+$ --
+        // and anything else falls back to offering everything, which is what ANY means and is
+        // never worse than offering nothing.
+        const accepts = (match) => {
+            const src = '' + ((match && match.source) || '');
+            // \.(a|b|c)$ for a position that takes several, \.pdf$ for one that takes one.
+            const m = /^\\\.\(([A-Za-z0-9|]+)\)\$$/.exec(src)
+                || /^\\\.([A-Za-z0-9]+)\$$/.exec(src);
+            if (!m) return { accept: '', wants: '' };
+            const exts = m[1].split('|').filter(Boolean);
+            if (!exts.length) return { accept: '', wants: '' };
+            const list = exts.map((e) => '.' + e.toLowerCase());
+            // Said the way somebody would say it, for the line shown when the wrong kind of file
+            // is chosen: "a .pdf file", "a .baja or .design file".
+            const words = list.length === 1 ? list[0]
+                : list.slice(0, -1).join(', ') + ' or ' + list[list.length - 1];
+            return { accept: list.join(','), wants: 'a ' + words + ' file' };
+        };
+
         const SLOTS = [
             {
                 key: 'primary', label: 'Primary design',
@@ -249,7 +277,7 @@ function () {
         return {
             SLOTS, KINDS, byKey, ANY, TABLE, DESIGN, CUSTOM_MAX,
             all, adding, forLabel, find, custom, addSlot, removeSlot, dateOf,
-            pathOf, set, clear, filled, count
+            pathOf, set, clear, filled, count, accepts
         };
     })();
 }
