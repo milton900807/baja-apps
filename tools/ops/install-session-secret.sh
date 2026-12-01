@@ -104,6 +104,16 @@ fi
 # THE POINT OF THE WHOLE EXERCISE, checked rather than assumed. If the warning below is still
 # being logged after this ran, the service is not reading the file -- a different unit name, or
 # a drop-in that went somewhere this unit does not read.
+#
+# Nothing to check when the service was not restarted, which is how the deploy calls this: it
+# restarts once at the end, after everything is installed, and a check run before that would be
+# reporting on the process still running the old environment.
+if [[ $RESTART -eq 0 ]]; then
+  say ""
+  say "Sessions minted before this are signed with the old key, so sign out and back in once."
+  exit 0
+fi
+
 sleep 2
 if systemctl show "$UNIT" -p Environment --value | grep -q 'BAJA_SESSION_SECRET'; then
   say ""

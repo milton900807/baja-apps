@@ -132,6 +132,32 @@ if [[ $DO_API -eq 1 ]]; then
   #
   # After this, watch for "[session] claim does not match" in the server log. Enforcement
   # is the next change, once those lines have gone quiet.
+  # THE SIGNING KEY FIRST, BEFORE ANYTHING THAT MINTS A SESSION WITH IT.
+  #
+  # Without a key in the environment the server generates one, and for a day it generated a
+  # NEW one on every start, because the injected sessionKey() called a `path` that does not
+  # exist in a compiled module. The throw was caught and the fallback was a per-process key, so
+  # sessions were minted and verified normally and every one of them died at the next restart
+  # -- thirty-eight times in a day, with nothing on any screen saying so.
+  #
+  # The injected code is fixed and repairs itself below. This runs anyway and runs first,
+  # because an explicit key makes the whole branch unreachable: whatever happens to that code
+  # later, or to the file it writes, sessions keep working across restarts.
+  #
+  # Every deploy, because it is idempotent and NEVER regenerates an existing secret -- a new
+  # key signs everybody out, so rotating is something you ask for by hand with --force.
+  # --no-restart because this deploy restarts the service itself, further down.
+  step "The session signing key"
+  if curl -fsSL "$RAW/$REF/tools/ops/install-session-secret.sh" -o "$TMP/secret.sh" 2>/dev/null \
+     && head -1 "$TMP/secret.sh" | grep -q '^#!'; then
+    # Not fatal: a server with a generated key still works, it just ends sessions on a
+    # restart. Said plainly rather than stopping a deploy that is otherwise fine.
+    UNIT=baja-server bash "$TMP/secret.sh" --no-restart \
+      || say "  Not set (see above). Sessions will end on each restart until it is."
+  else
+    say "  install-session-secret.sh is not at ${REF:0:12}; skipped."
+  fi
+
   step "The server learns who is calling"
   if curl -fsSL "$RAW/$REF/tools/hotfix/install-session-identity.py" -o "$TMP/sess.py" 2>/dev/null; then
     python3 "$TMP/sess.py" "$SERVER_DIR" || say "  Not applied (see above). Everything else carries on."
