@@ -177,6 +177,74 @@ const share = fs.readFileSync('manchester/design-share.js', 'utf8');
             'and the new-group box is there while picking too, so finding none is not a dead end');
     }
 
+    // ---- a project in a group is open to everybody in it ----------------------------------------
+    //
+    // That is what putting it there means. The group carries the list; one /share-with per
+    // address both GRANTS the access (the server writes each address into the shared folder's
+    // .share file, and /collab/save refuses anybody that file does not name) and SENDS the mail.
+    // One call, both jobs, which is why there is no separate notification step to go wrong.
+    {
+        const d2 = G.EMPTY();
+        const g2 = G.add(d2, 'VRI');
+        G.addMember(d2, g2.id, 'sam@lab.org, dana@lab.org');
+
+        ok(Array.isArray(g2.projects) && g2.projects.length === 0, 'a new group has no projects');
+        const row = G.addProject(d2, g2.id, '/u/p/sptlc2.project', 'SPTLC2', 'jeff@x.com');
+        ok(!!row && row.name === 'SPTLC2', 'a project can be put in a group');
+        ok(!!row.at && !isNaN(Date.parse(row.at)) && row.by === 'jeff@x.com',
+            'with when and by whom, so the group can say how it got there');
+        ok(G.hasProject(g2, '/u/p/sptlc2.project'), 'and the group knows it has it');
+        ok(G.addProject(d2, g2.id, '/u/p/sptlc2.project', 'SPTLC2', 'jeff@x.com') === null,
+            'putting it in twice is not two projects');
+        ok(G.groupsWith(d2, '/u/p/sptlc2.project').length === 1,
+            'and a project can say which groups it is in');
+
+        // It survives the round trip, which is the thing that failed for the groups themselves.
+        await G.save('jeff@x.com', d2);
+        const back = await G.load('jeff@x.com');
+        ok(back.groups[0].projects.length === 1 && back.groups[0].projects[0].name === 'SPTLC2',
+            'and is still there when the file is read back');
+
+        // TAKING IT OUT DOES NOT TAKE BACK THE ACCESS. The server grants by writing to .share and
+        // has no route that removes one again, so nothing the client can call un-grants it.
+        // Saying "removed" and leaving it open would be the worst outcome available.
+        const gone = G.removeProject(back, back.groups[0].id, '/u/p/sptlc2.project');
+        ok(!!gone && !G.hasProject(back.groups[0], '/u/p/sptlc2.project'),
+            'taking it out takes it off the list');
+        const screen = fs.readFileSync('project/groups-screen.js', 'utf8');
+        ok(/keep their access/.test(screen) && /needs a change on the server|change \n?\s*\+? ?'on the server/.test(screen.replace(/'\s*\n?\s*\+\s*'/g, '')),
+            'and the screen says the people already named keep theirs, rather than implying a removal that did not happen');
+        const gsrc = fs.readFileSync('project/groups.js', 'utf8').replace(/\n\s*\/\/ /g, ' ');
+        ok(/TAKING A PROJECT OUT OF A GROUP DOES NOT TAKE BACK THE ACCESS/.test(gsrc)
+            && /no route that removes one again/.test(gsrc),
+            'with the reason recorded where somebody would otherwise add a false revoke');
+    }
+
+    // ---- granting and notifying are one call, not two ---------------------------------------------
+    {
+        const gs = fs.readFileSync('project/group-share.js', 'utf8');
+        const code = codeOf(gs);
+        ok(/host \+ '\/share-with'/.test(code), 'members are shared with through /share-with');
+        ok(/access: 'edit'/.test(code), 'with edit access, because a group works on the file');
+        ok(/e !== user\.toLowerCase\(\)/.test(code),
+            'and the owner is skipped, since the server refuses sharing with yourself');
+        // One at a time and reported as it goes: twenty members is twenty round trips, and a
+        // screen that goes quiet for twenty of them looks broken.
+        ok(/say\('Sharing with ' \+ to/.test(code), 'progress is reported as it goes');
+        ok(/failed\.push/.test(code) && /sent\.push/.test(code),
+            'and one failure does not stop the rest: both lists come back');
+        // A share that worked with an email that did not is not a failure of the share.
+        ok(/soft: true/.test(code) && /shared but not emailed/.test(gs),
+            'a share that went through with an email that did not says exactly that');
+
+        const list = codeOf(fs.readFileSync('project/projects-screen.js', 'utf8'));
+        ok(/const toGroup = async/.test(list) && /G2\.addProject/.test(list),
+            'sharing a project with a group puts it on the group\u2019s list');
+        ok(/GS\.toMembers/.test(list), 'and shares it with every member');
+        ok(/catchUp\(g, fresh\)/.test(codeOf(screen)),
+            'and somebody who joins later is caught up on what the group already has');
+    }
+
     console.log(fails ? '\n' + fails + ' failed' : '\nall good');
     process.exit(fails ? 1 : 0);
 })();

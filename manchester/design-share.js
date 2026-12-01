@@ -21,10 +21,10 @@ function () {
     //   heading  the heading over the address box ('With people' by default). A caller that
     //            knows which kind of sharing this is says so here, because the words in this
     //            dialog are read as the answer to whatever was pressed to reach it.
-    //   withPeople  the line under that heading. The default says each person gets their own
-    //            copy, which is true of a design strategy and NOT true of a project shared to
-    //            work on together -- the one case where leaving it alone contradicts the button
-    //            that opened this.
+    //   withPeople  the whole line under that heading, the note about commas included. The
+    //            default says each person gets their own copy, which is true of a design
+    //            strategy and NOT true of a project shared to work on together -- the one case
+    //            where leaving it alone contradicts the button that opened this.
     //   access   'edit' (the default) or 'view'. A copy and a shared file both go out as
     //            'edit' -- the server keeps one file and hands out a pointer either way, and
     //            which of the two it is depends on where the recipient's client SAVES, which
@@ -84,9 +84,14 @@ function () {
             // the old line, which is still right for a design strategy and a genome.
             + '<div style="font:700 13px Arial;margin-bottom:6px;">'
             + esc(O.heading || 'With people') + '</div>'
+            // THE WHOLE LINE, not a sentence of the caller's with one of ours stapled on. The
+            // comma note used to be appended regardless, so a caller replacing this line got
+            // its own sentence followed by somebody else's.
             + '<div style="font:12px Arial;color:#9fb3c8;margin-bottom:8px;">'
-            + esc(O.withPeople || 'Each person gets their own copy and an email with the link.')
-            + ' Separate addresses with commas.</div>'
+            + esc(O.withPeople
+                || 'Each person gets their own copy and an email with the link. '
+                   + 'Separate addresses with commas.')
+            + '</div>'
             + '<input id="ds-to" value="' + esc(('' + (O.to || '')).trim())
             + '" placeholder="name@example.com" style="' + field + '"/>'
             + '<textarea id="ds-msg" rows="3" placeholder="A message (optional)" style="' + field + 'margin-top:8px;resize:vertical;"></textarea>'

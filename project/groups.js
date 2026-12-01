@@ -82,8 +82,22 @@ function () {
                     if (e && isEmail(e) && members.indexOf(e) < 0) members.push(e);
                     if (members.length >= MAX_MEMBERS) break;
                 }
+                // THE PROJECTS THE GROUP WORKS ON. A project in a group is open to everybody in
+                // it: that is what putting it there means. The list is what gets shared to a
+                // member who joins later, and what a member leaving is measured against.
+                const projects = [];
+                for (const x of (Array.isArray(g.projects) ? g.projects : []).slice(0, 60)) {
+                    if (!x || typeof x !== 'object') continue;
+                    const pth = ('' + (x.path || '')).trim();
+                    if (!pth || projects.some((y) => y.path === pth)) continue;
+                    projects.push({
+                        path: pth,
+                        name: ('' + (x.name || (pth.split('/').pop()) || 'project')).slice(0, 120),
+                        at: '' + (x.at || ''), by: cleanEmail(x.by)
+                    });
+                }
                 out.groups.push({
-                    id: id, name: name, members: members,
+                    id: id, name: name, members: members, projects: projects,
                     created: '' + (g.created || ''), updated: '' + (g.updated || '')
                 });
             }
@@ -147,7 +161,7 @@ function () {
             const now = new Date().toISOString();
             const g = {
                 id: 'g-' + now.replace(/\D/g, '').slice(-10) + '-' + Math.random().toString(36).slice(2, 6),
-                name: nm, members: [], created: now, updated: now
+                name: nm, members: [], projects: [], created: now, updated: now
             };
             d.groups.push(g);
             return g;
@@ -214,10 +228,60 @@ function () {
             g.updated = new Date().toISOString();
         };
 
+        // ---- the projects a group works on -----------------------------------------------
+        //
+        // A project in a group is open to everybody in it, which is the whole point of putting it
+        // there. These keep the LIST; granting the access and sending the mail is one call per
+        // member to /share-with, which the screens do, because it takes seconds and somebody
+        // should be watching it happen.
+        const MAX_PROJECTS = 60;
+
+        const hasProject = (g, p) => !!(g && Array.isArray(g.projects)
+            && g.projects.some((x) => x.path === ('' + (p || '')).trim()));
+
+        const addProject = (doc, id, p, name, by) => {
+            const g = byId(doc, id);
+            const pth = ('' + (p || '')).trim();
+            if (!g || !pth) return null;
+            if (!Array.isArray(g.projects)) g.projects = [];
+            if (hasProject(g, pth)) return null;
+            if (g.projects.length >= MAX_PROJECTS) return null;
+            const row = {
+                path: pth,
+                name: ('' + (name || '')).trim() || (pth.split('/').pop() || 'project'),
+                at: new Date().toISOString(), by: cleanEmail(by)
+            };
+            g.projects.push(row);
+            g.updated = row.at;
+            return row;
+        };
+
+        // TAKING A PROJECT OUT OF A GROUP DOES NOT TAKE BACK THE ACCESS, and this is the one
+        // place to be unambiguous about it. The server grants a share by writing the member's
+        // address into the shared folder's .share file, and it has no route that removes one
+        // again -- nothing the client can call will un-grant it. So this removes the project from
+        // the group's list, which stops it being shared to anybody who joins later, and the
+        // screen says in plain words that the people already named keep their access. Saying
+        // "removed" and leaving it open would be the worst outcome available.
+        const removeProject = (doc, id, p) => {
+            const g = byId(doc, id);
+            if (!g || !Array.isArray(g.projects)) return null;
+            const pth = ('' + (p || '')).trim();
+            const row = g.projects.filter((x) => x.path === pth)[0] || null;
+            g.projects = g.projects.filter((x) => x.path !== pth);
+            g.updated = new Date().toISOString();
+            return row;
+        };
+
+        // Which groups a project is in, for a screen that has a project and wants to say so.
+        const groupsWith = (doc, p) => (doc && Array.isArray(doc.groups) ? doc.groups : [])
+            .filter((g) => hasProject(g, p));
+
         return {
-            FOLDER, FILE, MAX_GROUPS, MAX_MEMBERS,
+            FOLDER, FILE, MAX_GROUPS, MAX_MEMBERS, MAX_PROJECTS,
             EMPTY, clean, load, save, byId, add, remove, rename,
-            addMember, removeMember, parse, isEmail, cleanEmail
+            addMember, removeMember, parse, isEmail, cleanEmail,
+            addProject, removeProject, hasProject, groupsWith
         };
     })();
 }

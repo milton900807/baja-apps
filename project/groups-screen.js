@@ -79,6 +79,37 @@ function (opts) {
         let open = '';          // which group is expanded
         let saving = false;
 
+        // CATCHING A NEW MEMBER UP ON THE GROUP'S PROJECTS. Each project is read back as it is
+        // saved -- not from any copy this screen happens to hold -- because what gets shared
+        // should be the project as it stands, and this screen holds no projects at all.
+        const catchUp = async (g, who) => {
+            const GS = await exec('project/group-share.js');
+            const said = [];
+            for (const p of (g.projects || [])) {
+                alarm('Sharing ' + p.name + ' with ' + (who.length === 1 ? who[0] : who.length + ' people') + '\u2026');
+                let text = '';
+                try {
+                    const rs = await POSTJSON({ path: p.path, key: 'user', user: user }, host + '/load-file');
+                    const d = (rs && rs.kind === 'project') ? rs
+                        : (rs && rs.value != null ? (typeof rs.value === 'string' ? JSON.parse(rs.value) : rs.value) : null);
+                    if (!d || d.kind !== 'project') throw new Error('it could not be read');
+                    text = JSON.stringify(Object.assign({}, d, {
+                        shared: { mode: 'together', by: user, at: new Date().toISOString(), group: g.name }
+                    }));
+                } catch (e) {
+                    said.push(p.name + ' could not be shared: ' + (e && e.message ? e.message : e));
+                    continue;
+                }
+                const out = await GS.toMembers({
+                    name: p.name, text: text, addresses: who,
+                    message: 'You have been added to ' + g.name + ', which works on ' + p.name + '.',
+                    say: (m) => alarm(m)
+                });
+                said.push(GS.report(out, p.name));
+            }
+            alarm(said.join(' '));
+        };
+
         const keep = async () => {
             if (saving) return false;
             saving = true;
@@ -157,6 +188,26 @@ function (opts) {
                             + '<span style="' + S.lbl + '">Name</span>'
                             + '<input class="gs-name" data-g="' + esc(g.id) + '" value="' + esc(g.name)
                             + '" maxlength="80" style="' + S.inp + '"></label>'))
+                        + '<div style="margin-top:12px;font:600 10.5px system-ui;letter-spacing:.07em;'
+                        + 'text-transform:uppercase;color:#5f8599;">Projects</div>'
+                        + ((g.projects || []).length
+                            ? (g.projects || []).map((x) => '<div class="cs-stack" '
+                                + 'style="display:flex;gap:10px;align-items:center;padding:7px 11px;'
+                                + 'margin-top:6px;border-radius:8px;background:rgba(34,197,94,0.06);'
+                                + 'border:1px solid rgba(34,197,94,0.28);">'
+                                + '<div style="flex:1 1 auto;min-width:0;font:12.5px system-ui;'
+                                + 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'
+                                + esc(x.name) + '</div>'
+                                + '<div class="cs-rowacts" style="flex:0 0 auto;display:flex;">'
+                                + '<button type="button" class="gs-prm" data-g="' + esc(g.id)
+                                + '" data-p="' + esc(x.path) + '" style="cursor:pointer;'
+                                + 'border-radius:7px;padding:5px 11px;font:700 11.5px system-ui;'
+                                + 'border:1px solid rgba(255,255,255,0.16);background:transparent;'
+                                + 'color:' + S.C.quiet + ';">Take out</button>'
+                                + '</div></div>').join('')
+                            : ('<div style="margin-top:7px;font:12.5px system-ui;color:' + S.C.dim
+                                + ';">None yet. Share a project with this group from the projects '
+                                + 'page.</div>'))
                         + '<div style="margin-top:12px;font:600 10.5px system-ui;letter-spacing:.07em;'
                         + 'text-transform:uppercase;color:#5f8599;">Addresses</div>'
                         + (g.members.length ? g.members.map((e) => memberRow(g, e)).join('')
@@ -269,14 +320,23 @@ function (opts) {
                 el.onclick = async () => {
                     const id = el.getAttribute('data-g');
                     const box = wrap.querySelector('.gs-madd[data-g="' + id + '"]');
+                    const before = (G.byId(doc, id) || { members: [] }).members.slice();
                     const why = G.addMember(doc, id, box ? box.value : '');
                     if (why && /does not look like|type an email|already in/.test(why)) {
                         alarm(why.charAt(0).toUpperCase() + why.slice(1) + '.', true);
                         return;
                     }
                     if (box) box.value = '';
-                    if (await keep()) { draw(); if (why) alarm(why.charAt(0).toUpperCase() + why.slice(1) + '.', true); }
-                    else draw();
+                    if (!(await keep())) { draw(); return; }
+                    draw();
+                    if (why) alarm(why.charAt(0).toUpperCase() + why.slice(1) + '.', true);
+                    // SOMEBODY WHO JOINS GETS WHAT THE GROUP HAS. "Any project in a group is
+                    // accessible by anyone in the group" is not true of a member added
+                    // afterwards unless somebody does this, and the obvious moment is now,
+                    // while the person who added them is looking at the screen.
+                    const g = G.byId(doc, id);
+                    const fresh = (g ? g.members : []).filter((m) => before.indexOf(m) < 0);
+                    if (g && fresh.length && (g.projects || []).length) await catchUp(g, fresh);
                 };
             }
             for (const el of wrap.querySelectorAll('.gs-madd')) {
@@ -299,6 +359,26 @@ function (opts) {
             // without a group.
             if (skip) skip.onclick = () => finish({ id: '', name: '', members: [], skip: true });
 
+            for (const el of wrap.querySelectorAll('.gs-prm')) {
+                el.onclick = async () => {
+                    const gid = el.getAttribute('data-g');
+                    const pth = el.getAttribute('data-p');
+                    const g = G.byId(doc, gid);
+                    const row = G.removeProject(doc, gid, pth);
+                    if (!row) { draw(); return; }
+                    if (!(await keep())) { draw(); return; }
+                    draw();
+                    // SAID PLAINLY, BECAUSE "removed" WOULD BE A LIE. The server grants a share
+                    // by writing each address into the shared folder's .share file and has no
+                    // route that removes one again, so nothing this screen can call takes the
+                    // access back. What this did is stop the project being shared to anybody who
+                    // joins the group later.
+                    alarm(row.name + ' is off ' + ((g && g.name) || 'the group')
+                        + ', so it will not be shared to anybody who joins later. The people '
+                        + 'already named on it keep their access: taking that back needs a change '
+                        + 'on the server, which this screen cannot make.');
+                };
+            }
             for (const el of wrap.querySelectorAll('.gs-pick')) {
                 el.onclick = () => {
                     const g = G.byId(doc, el.getAttribute('data-g'));

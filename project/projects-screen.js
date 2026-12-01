@@ -309,14 +309,9 @@ function (opts) {
 
         const render = () => {
             if (!rows.length) {
-                show(S.sec('No projects yet', { first: true })
-                    + (note ? problem(note) : '')
-                    + '<div style="margin-top:12px;padding:16px;border-radius:10px;border:1px dashed '
-                    + 'rgba(159,195,214,0.3);font:13px/1.65 system-ui;color:' + S.C.dim + ';max-width:62ch;">'
-                    + 'A project is the work itself: it points at the design it IS, the workbook its '
-                    + 'costs are in, and whatever else belongs to it, and the files stay editable '
-                    + 'where they already live. Press <b>Start a project</b> above to make the '
-                    + 'first one.</div>');
+                // No paragraph explaining what a project is. Start a project is in the head bar
+                // and says what to press; the rest was read once by everybody who ever saw it.
+                show(S.sec('No projects yet', { first: true }) + (note ? problem(note) : ''));
                 return;
             }
             show(S.sec(rows.length + (rows.length === 1 ? ' project' : ' projects'), { first: true })
@@ -384,6 +379,33 @@ function (opts) {
                     haveGroups = !!(gdoc && gdoc.groups && gdoc.groups.length);
                 } catch (e) { haveGroups = false; }
 
+                // A GROUP MEANS EVERYBODY IN IT, so sharing a project with one is not a
+                // dialog to fill in: the addresses are already known, the project goes on the
+                // group's list, and each member is shared with and emailed. The dialog is still
+                // there for sharing with somebody who is in no group.
+                const toGroup = async (gdoc, g) => {
+                    const GS = await exec('project/group-share.js');
+                    const G2 = await exec('project/groups.js');
+                    const already = G2.hasProject(g, r.path);
+                    G2.addProject(gdoc, g.id, r.path, r.name, user);
+                    try { await G2.save(user, gdoc); }
+                    catch (e) { note = 'The group was not updated: ' + (e && e.message ? e.message : e); render(); return; }
+
+                    note = 'Sharing ' + r.name + ' with ' + g.name + '\u2026';
+                    render();
+                    const out = await GS.toMembers({
+                        name: r.name, text: JSON.stringify(Object.assign({}, r.doc, {
+                            shared: { mode: 'together', by: user, at: new Date().toISOString(), group: g.name }
+                        })),
+                        addresses: g.members,
+                        message: (already ? 'Updated' : 'Added') + ' in ' + g.name + ': '
+                            + r.name + '. Everyone in the group works on this one file.',
+                        say: (m) => { note = m; render(); }
+                    });
+                    note = GS.report(out, r.name);
+                    render();
+                };
+
                 if (haveGroups) {
                     picked = await exec('project/groups-screen.js', { hide: wrap, pick: true });
                     // CANCEL MEANS CANCEL. It used to carry on to the share dialog with nothing
@@ -395,6 +417,12 @@ function (opts) {
                     // "Type an address instead" is not Cancel: it carries on to the dialog with
                     // nothing filled in.
                     if (picked.skip) picked = null;
+                    else if (how === 'together') {
+                        // The group route does not need the dialog at all.
+                        const gdoc = await (await exec('project/groups.js')).load(user);
+                        const g = ((gdoc && gdoc.groups) || []).filter((x) => x.id === picked.id)[0];
+                        if (g) { await toGroup(gdoc, g); return; }
+                    }
                 }
                 const openShare = await exec('manchester/design-share.js');
                 const doc = r.doc;
@@ -407,10 +435,15 @@ function (opts) {
                     // said "each person gets their own copy" whatever had been chosen, so
                     // pressing "Work on it together" led to a screen saying the opposite -- and
                     // read, reasonably, as the two buttons being wired backwards.
+                    // "In this group" only when there IS one: somebody who chose to type an
+                    // address instead is not in a group, and telling them about one they do not
+                    // have is the same class of wrong as the line this replaced.
                     withPeople: how === 'together'
-                        ? 'Everyone you name opens the same project, and their edits go into it '
-                            + 'as yours do.'
-                        : 'Each person gets their own copy and an email with the link.',
+                        ? (picked
+                            ? 'Users in this group work on the same project file.'
+                            : 'Everyone you name works on the same project file.')
+                        : 'Each person gets their own copy and an email with the link. '
+                            + 'Separate addresses with commas.',
                     note: (how === 'together'
                         ? 'One project. Whoever saves second is told if the other got there '
                             + 'first, rather than writing over them.'

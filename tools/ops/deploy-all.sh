@@ -2885,6 +2885,34 @@ fi
     "manchester/design-share.js:WHAT THIS SECTION DOES IS THE CALLER" \
     "project/projects-screen.js:THE DIALOG MUST NOT CONTRADICT THE BUTTON THAT OPENED IT"
 
+  # ---- a project in a group is open to everybody in it ----------------------------
+  #
+  # That is what putting it there means. The group carries the list of its projects;
+  # one /share-with per address both GRANTS the access (the server writes each address
+  # into the shared folder's .share file, and /collab/save refuses anybody that file
+  # does not name) and SENDS the mail. One call, both jobs, which is why there is no
+  # separate notification step to go wrong. Sharing a project with a group therefore
+  # needs no dialog at all: the addresses are known, so it goes on the list and every
+  # member is shared with and emailed, reported one at a time because twenty members is
+  # twenty round trips and a screen that goes quiet looks broken.
+  #
+  # Somebody who joins afterwards is caught up on what the group already has, at the
+  # moment they are added, while the person adding them is watching.
+  #
+  # TAKING A PROJECT OUT DOES NOT TAKE BACK THE ACCESS. The server grants by writing to
+  # .share and has no route that removes one again, so nothing the client can call
+  # un-grants it. Taking it out stops the project being shared to anybody who joins
+  # later; the people already named keep what they were given, and the screen says so.
+  # Saying "removed" and leaving it open would be the worst outcome available. A revoke
+  # route on the server is the change that would make removal mean what it says.
+  install_group "a project in a group is shared with everybody in it, and they are told" \
+    "project/group-share.js:GIVING A GROUP A PROJECT, AND TELLING THEM" \
+    "project/groups.js:THE PROJECTS THE GROUP WORKS ON" \
+    "project/groups.js:TAKING A PROJECT OUT OF A GROUP DOES NOT TAKE BACK THE ACCESS" \
+    "project/projects-screen.js:A GROUP MEANS EVERYBODY IN IT" \
+    "project/groups-screen.js:CATCHING A NEW MEMBER UP ON THE GROUP" \
+    "project/groups-screen.js:SAID PLAINLY, BECAUSE"
+
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
 #
 # A patch rather than a copy (manchester/karyotype.js is 20,000 lines and not otherwise part

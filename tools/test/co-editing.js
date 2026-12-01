@@ -125,8 +125,12 @@ ok(/const shareBar = sharedPath/.test(cc), 'only when it really is one');
 // far as anybody using it is concerned.
 {
     const sc = codeOf(share);
-    ok(/esc\(O\.withPeople \|\| 'Each person gets their own copy/.test(sc),
+    ok(/esc\(O\.withPeople\s*\n?\s*\|\| 'Each person gets their own copy/.test(sc),
         'the line under the address box is the caller\u2019s to say, with the old one as the default');
+    // The whole line, comma note included: appending ours to a caller's sentence gave them their
+    // own line followed by somebody else's.
+    ok(/Separate addresses with commas\.'\)/.test(sc) || /Separate addresses with commas\.'\s*\n/.test(sc),
+        'and the note about commas is part of that default, not stapled on afterwards');
     ok(/esc\(O\.heading \|\| 'With people'\)/.test(sc), 'and so is the heading over it');
     ok(!/>Each person gets their own copy and an email with the link\. Separate/.test(sc),
         'and nothing says it unconditionally any more');
@@ -134,10 +138,17 @@ ok(/const shareBar = sharedPath/.test(cc), 'only when it really is one');
     const lc = codeOf(list);
     ok(/withPeople: how === 'together'/.test(lc),
         'the projects page tells the dialog which kind of sharing it is');
-    ok(/Everyone you name opens the same project, and their edits go into it/.test(list),
-        'so a shared project says edits go into it');
-    ok(/Each person gets their own copy and an email with the link\.'/.test(list),
+    ok(/work on the same project file/.test(list),
+        'so a shared project says the people named work on the same file');
+    ok(/Each person gets their own copy and an email with the link\. '/.test(list),
         'and a copy still says a copy');
+    // "In this group" only where there is one: somebody who chose to type an address instead is
+    // not in a group, and telling them about one they do not have is the same class of wrong as
+    // the line this replaced.
+    ok(/picked\s*\n?\s*\? 'Users in this group work on the same project file\.'/.test(list),
+        'naming the group when one was picked');
+    ok(/: 'Everyone you name works on the same project file\.'/.test(list),
+        'and not naming one when none was');
     // The thing that made it look reversed: the two must not be the same string.
     const m = /withPeople: how === 'together'\s*\n?\s*\?([\s\S]*?):([\s\S]*?),\n/.exec(list);
     ok(!!m && m[1].trim() !== m[2].trim(), 'and the two are different sentences, which is the whole point');
