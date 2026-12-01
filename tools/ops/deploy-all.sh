@@ -3038,6 +3038,7 @@ fi
     "project/order.js:THE ORDER SOMEBODY PUT THEIR PROJECTS IN" \
     "project/projects-screen.js:HOW THE LIST IS ORDERED, AND IT IS NOT ONE ANSWER" \
     "project/projects-screen.js:UP AND DOWN, NOT DRAG" \
+    "project/projects-screen.js:NO VISIBLE LABEL EITHER" \
     "project/console.js:FROM project/states.js, WHICH IS WHERE THE STATES LIVE" \
     "project/dashboard.js:THROUGH project/states.js, LIKE THE OTHER TWO SCREENS"
 

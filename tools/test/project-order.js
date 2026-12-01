@@ -136,6 +136,14 @@ const load = (p, globals) => new Function(...Object.keys(globals || {}),
     ok(code.indexOf("const so = $('ps-sort')") > code.indexOf('const paint = () =>'),
         'all of it inside paint(), where every render reaches it');
     ok(!/drag/i.test(code), 'and no dragging: this screen is used on a phone');
+    // NOTHING AROUND THE CONTROL EXPLAINING IT. Every option in it names an order, so the control
+    // says what it is by what it is showing; a caption above it and a sentence beside it saying
+    // what the arrows do were both read once by everybody who ever saw them and then were width.
+    ok(!/Order by/.test(src) && !/switch to your own order/.test(src),
+        'no caption and no hint beside the control');
+    ok(/aria-label="Order the projects by"/.test(code),
+        'but the name stays for a screen reader, which is handed the current value and nothing '
+        + 'else: "Recently saved" alone is not a question anybody can answer');
 
     // The console's dropdown is the same list, so the two cannot drift apart.
     const con = codeOf(fs.readFileSync('project/console.js', 'utf8'));

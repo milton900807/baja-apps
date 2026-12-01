@@ -490,17 +490,24 @@ function (opts) {
         // it is a setting or a fault.
         const sortBar = () => '<div class="cs-stack" style="display:flex;gap:10px;'
             + 'align-items:center;flex-wrap:wrap;margin-top:12px;">'
-            + '<label for="ps-sort" style="font:600 11px system-ui;letter-spacing:.06em;'
-            + 'text-transform:uppercase;color:' + S.C.dim + ';">Order by</label>'
-            + '<select id="ps-sort" style="' + S.inp + 'width:auto;min-width:160px;margin:0;">'
+            // NO VISIBLE LABEL EITHER. Every option in it names an order -- Recently saved,
+            // Status, Name, My order -- so the control says what it is by what it is showing, and
+            // a word above it repeating that is a word taking space on a page whose job is the
+            // list below it.
+            //
+            // The name stays in aria-label, because a screen reader is handed the current value
+            // and nothing else: "Recently saved", on its own, is not a question anybody can
+            // answer. That is an accessible name, not a caption, and nothing draws it.
+            + '<select id="ps-sort" aria-label="Order the projects by"'
+            + ' style="' + S.inp + 'width:auto;min-width:160px;margin:0;">'
             + SORTS.map((x) => '<option value="' + x.key + '"' + (x.key === sortBy ? ' selected' : '')
                 + '>' + esc(x.label) + '</option>').join('')
             + '</select>'
-            + (sortBy === 'mine'
-                ? ('<span style="font:11.5px system-ui;color:' + S.C.dim + ';">'
-                    + 'Use the arrows on a row to move it.</span>')
-                : ('<span style="font:11.5px system-ui;color:' + S.C.dim + ';">'
-                    + 'The arrows on a row switch to your own order.</span>'))
+            // NO LINE EXPLAINING THE ARROWS. Two arrows on a row are self-evident, and a
+            // sentence beside the control telling somebody what pressing one will do is read
+            // once by everybody who ever sees it and then is just width. The hint said what the
+            // arrows do rather than what the control in front of it is for, which is the thing a
+            // label is there to say.
             + '</div>';
 
         const problem = (m) => '<div style="margin-top:10px;padding:10px 13px;border-radius:9px;'
