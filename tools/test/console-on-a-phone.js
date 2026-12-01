@@ -105,6 +105,17 @@ const screens = {
     // A real moment is still read in the reader's own zone: it is a time, not a day.
     ok(/\d/.test(S.when('2026-11-30T23:30:00Z')), 'a full timestamp still formats');
 
+    // ---- a section may have no title at all -------------------------------------------------
+    //
+    // Some sections earn a heading and a line explaining themselves; others are a control and
+    // the rows it produces, where a heading says nothing the control does not and a paragraph
+    // above it says that at length.
+    ok(/<div style="font:700 13px system-ui/.test(S.sec('Status')), 'a titled section draws its title');
+    ok(S.sec('').indexOf('letter-spacing:.09em') < 0, 'and an untitled one draws no empty heading');
+    ok(/border-top:2px dotted/.test(S.sec('')), 'but still the rule that separates it');
+    ok(/border-top/.test(S.sec('x')) && !/border-top/.test(S.sec('x', { first: true })),
+        'except the first on a page, which has nothing above it to be separated from');
+
     console.log(fails ? '\n' + fails + ' failed' : '\nall good');
     process.exit(fails ? 1 : 0);
 })();

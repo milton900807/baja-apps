@@ -31,39 +31,46 @@ function () {
     // many.
     return (async () => {
         const ANY = /\.[A-Za-z0-9]+$/;
+        // WHAT A RESULT ARRIVES AS. An order, a screen, a dose-response and the raw data
+        // underneath them are all tables, and this application exports them as CSV. Other people
+        // send spreadsheets. .tsv and .xls are the same two formats under different extensions,
+        // so they are in: a chooser that refuses the file somebody is looking straight at is the
+        // failure this whole screen was built to avoid, and it has happened twice already.
+        const TABLE = /\.(csv|tsv|xlsx|xls)$/i;
+        const DESIGN = /\.(baja|design)$/i;
 
         const SLOTS = [
             {
                 key: 'primary', label: 'Primary design',
                 note: 'The design this project IS, as opposed to the files that support it.',
-                match: /\.(baja|design)$/i, verb: 'Add Design',
+                match: DESIGN, verb: 'Add Design',
                 empty: 'No .baja or .design files were found in your folders. Save a design in the '
                     + 'editor first and it will appear here.'
             },
             {
                 key: 'compounds', label: 'Compounds ordered',
                 note: 'What was actually sent to be made: the IDT or SynOligo order that went out.',
-                match: /\.(csv|txt|tsv|xlsx|xls)$/i, verb: 'Add the order',
+                match: TABLE, verb: 'Add the order',
                 empty: 'No order files were found. The compound export writes a CSV; add it here '
                     + 'once it has been saved to your folders.'
             },
             {
                 key: 'screen', label: 'Primary screen',
                 note: 'The screen these compounds went into, and the one its conclusions rest on.',
-                match: ANY, verb: 'Add the screen',
-                empty: 'No files were found in your folders.'
+                match: TABLE, verb: 'Add the screen',
+                empty: 'No spreadsheets or CSV files were found in your folders.'
             },
             {
                 key: 'dose', label: 'Dose-response',
                 note: 'The curves: what each compound did across the dose range.',
-                match: ANY, verb: 'Add dose-response',
-                empty: 'No files were found in your folders.'
+                match: TABLE, verb: 'Add dose-response',
+                empty: 'No spreadsheets or CSV files were found in your folders.'
             },
             {
                 key: 'raw', label: 'Raw results',
                 note: 'The data underneath the curves, so a number on this page can be traced back.',
-                match: ANY, verb: 'Add raw results',
-                empty: 'No files were found in your folders.'
+                match: TABLE, verb: 'Add raw results',
+                empty: 'No spreadsheets or CSV files were found in your folders.'
             }
         ];
 
@@ -98,7 +105,41 @@ function () {
         // THE WHOLE LIST, built-in first and in their order. Every screen asks for this rather
         // than for SLOTS, so a position added in the console appears on the dashboard without
         // either of them knowing how the other builds its rows.
+        // THINGS A PROJECT CARRIES THAT ANSWER NO POSITION, and what they arrive as. A second
+        // design, a report, a protocol. They are labels rather than positions: nothing reads
+        // them, and a file can carry one without the project claiming it is the screen or the
+        // order. Each still names its own file type, because the point of asking what a file is
+        // for is to then show the files that could be it.
+        //
+        // "Data" used to be here and is gone: every table in a programme is already one of the
+        // positions -- the order, the screen, the dose-response, the raw results -- so it named
+        // nothing the others did not, and a file filed under it was a file nobody could find
+        // from the question they were asking.
+        const KINDS = [
+            {
+                key: 'k-design', label: 'Design', kind: true, match: DESIGN, verb: 'Add the design',
+                note: 'A design this project is made of that is not the one it IS.',
+                empty: 'No .baja or .design files were found in your folders.'
+            },
+            {
+                key: 'k-report', label: 'Report', kind: true, match: /\.pdf$/i, verb: 'Add the report',
+                note: 'A written account: a report, a summary, a submission.',
+                empty: 'No PDFs were found in your folders.'
+            },
+            {
+                key: 'k-other', label: 'Other', kind: true, match: ANY, verb: 'Add the file',
+                note: 'Anything else the project is made of.',
+                empty: 'No files were found in your folders.'
+            }
+        ];
+
         const all = (doc) => SLOTS.concat(custom(doc));
+
+        // EVERYTHING SOMEBODY CAN ADD, in one list: the positions, then the plain labels. One
+        // question -- what is this file for -- so one list, and a dropdown built from it offers
+        // exactly what the chooser can then search for.
+        const adding = (doc) => all(doc).concat(KINDS);
+        const forLabel = (doc, label) => adding(doc).filter((x) => x.label === label)[0] || null;
         const find = (doc, key) => all(doc).filter((s) => s.key === key)[0] || null;
 
         const addSlot = (doc, label, note) => {
@@ -206,8 +247,8 @@ function () {
         const count = (doc) => all(doc).length;
 
         return {
-            SLOTS, byKey, ANY, CUSTOM_MAX,
-            all, find, custom, addSlot, removeSlot, dateOf,
+            SLOTS, KINDS, byKey, ANY, TABLE, DESIGN, CUSTOM_MAX,
+            all, adding, forLabel, find, custom, addSlot, removeSlot, dateOf,
             pathOf, set, clear, filled, count
         };
     })();

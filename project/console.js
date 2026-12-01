@@ -202,9 +202,21 @@ function (path, config) {
         // The tail is for files a project carries that answer none of those -- a protocol, a
         // contract, a figure. They are a label and nothing more, and a file given one of them
         // leaves whatever position it held.
-        const PLAIN_ROLES = ['Design', 'Report', 'Data', 'Other'];
-        const roleList = () => SL.all(doc).map((x) => x.label).concat(PLAIN_ROLES);
-        // Which position a role names, or null for one of the plain labels.
+        // WHAT A FILE IS FOR DECIDES WHICH FILES ARE OFFERED. One list (project/slots.js:
+        // adding), used for both the Add dropdown at the top of the files section and the role
+        // dropdown on each row, because they ask the same question. Each entry carries the file
+        // type that answers it, so choosing "Compounds ordered" searches the account for CSVs and
+        // spreadsheets rather than handing somebody every file they own and leaving them to know
+        // which extensions count.
+        //
+        // NOT THE PRIMARY DESIGN, in either. That one has had its own control on the row all
+        // along -- the Primary badge, which marks and unmarks it -- and offering it here as well
+        // put one statement in two places on a single row.
+        const addList = () => SL.adding(doc).filter((x) => x.key !== 'primary');
+        const roleList = () => addList().map((x) => x.label);
+        // Which POSITION a label names, or null when it is one of the plain kinds. It still
+        // answers for the primary design: a project saved earlier carries that role on a file,
+        // and what it means has not changed because it can no longer be picked.
         const slotForRole = (label) => SL.all(doc).filter((x) => x.label === label)[0] || null;
 
         const fileRow = (f, i) => {
@@ -228,7 +240,14 @@ function (path, config) {
                 + '</div>'
                 + '<div style="flex:0 0 auto;display:flex;flex-direction:column;gap:6px;align-items:stretch;">'
                 + '<select class="pc-role" data-i="' + i + '" style="' + S.inp + 'padding:6px 8px;font:12px system-ui;">'
-                + roleList().map((r) => '<option' + (r === (f.role || 'Other') ? ' selected' : '') + '>' + esc(r) + '</option>').join('')
+                // A file that IS the primary design shows that, and cannot be made something
+                // else from here: the select would otherwise fall back to its first option and
+                // quietly reassign the file on the next change. Use the badge to unmark it.
+                + (isPrimary
+                    ? '<option selected disabled>' + esc(SL.byKey.primary.label) + '</option>'
+                    : '')
+                + roleList().map((r) => '<option' + (!isPrimary && r === (f.role || 'Other') ? ' selected' : '')
+                    + '>' + esc(r) + '</option>').join('')
                 + '</select>'
                 + '<div style="display:flex;gap:6px;">'
                 + (k.app ? ('<button type="button" class="pc-open" data-i="' + i + '" style="cursor:pointer;'
@@ -271,13 +290,24 @@ function (path, config) {
                 + '<input id="pc-due" type="date" value="' + esc(doc.due) + '" style="' + S.inp + '"/></div>'
                 + '</div>'
 
-                + S.sec('The files it is made of', {
-                    sub: 'A project points at the files it is made of rather than holding copies, so each '
-                        + 'one stays editable where it belongs and the project never shows a design the '
-                        + 'editor has moved on from. Mark the one design this project IS as its primary.'
-                })
-                + '<div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap;">'
-                + A('pc-add-design', 'Add Design', 'go') + A('pc-add', 'Add another file')
+                // NO HEADING AND NO EXPLANATION. It said "The files it is made of" over a
+                // paragraph about how a project points at files rather than holding copies and
+                // how to mark a primary. All true, all read once, and all standing between
+                // somebody and the control that does the thing. The dropdown below says what it
+                // is for, and the rows say what is in it.
+                + S.sec('')
+                // ONE CONTROL: say what you are adding, and the files that could be it are what
+                // you are shown. It was two buttons, "Add Design" and "Add another file", and the
+                // second showed every file in the account on the theory that the person knows
+                // which extensions count. Saying what it is first is one more choice and several
+                // fewer things to read.
+                + '<div class="cs-stack" style="margin-top:12px;display:flex;gap:10px;'
+                + 'align-items:center;flex-wrap:wrap;">'
+                + '<select id="pc-add-kind" style="' + S.inp + 'width:auto;min-width:210px;">'
+                + '<option value="">Add a file\u2026</option>'
+                + addList().map((x) => '<option value="' + esc(x.label) + '" title="' + esc(x.note)
+                    + '">' + esc(x.label) + '</option>').join('')
+                + '</select>'
                 + '</div>'
                 + '<div id="pc-files" style="margin-top:6px;">'
                 + (files.length ? files.map(fileRow).join('')
@@ -505,25 +535,28 @@ function (path, config) {
                 alarm('Schedule removed.');
             };
 
-            const addD = $('pc-add-design');
-            if (addD) addD.onclick = async () => {
-                // The same chooser the Primary design position opens, because they are the same
-                // request: a project's design is the primary one until there is a second.
-                const slot = SL.byKey.primary;
-                const picked = await askFor(slot);
+            const addKindSel = $('pc-add-kind');
+            if (addKindSel) addKindSel.onchange = async () => {
+                const entry = SL.forLabel(doc, addKindSel.value);
+                // Back to "Add a file…" either way: it is a verb, not a setting, and leaving the
+                // last thing added sitting in it reads as a state the project is in.
+                addKindSel.value = '';
+                if (!entry) return;
+                const picked = await askFor(entry);
                 if (!picked || !picked.path) return;
-                if (!SL.pathOf(doc, 'primary')) SL.set(doc, 'primary', picked.path, picked.name);
-                else addPath(picked.path, picked.name);
+                if (entry.kind) {
+                    // A plain label: the file joins the project carrying it, and answers no
+                    // position.
+                    addPath(picked.path, picked.name, entry.label);
+                } else {
+                    // A position: filling it adds the file too, and dates it.
+                    SL.set(doc, entry.key, picked.path, picked.name);
+                }
                 touch(); draw();
+                alarm((picked.uploaded ? 'Uploaded ' + picked.name + ' as ' : 'Added ' + picked.name + ' as ')
+                    + entry.label.toLowerCase() + '. Save the project to keep it.');
             };
-            const add = $('pc-add');
-            if (add) add.onclick = () => addKind({
-                title: 'Add a file',
-                blurb: 'Everything else this project is made of: the workbook its costs are in, '
-                    + 'its data, a report.',
-                match: /\.[A-Za-z0-9]+$/,
-                empty: 'No files were found in your folders.'
-            });
+
 
             const newSlot = $('pc-slot-new');
             const addNew = $('pc-slot-addnew');
@@ -650,7 +683,7 @@ function (path, config) {
         };
 
         // ---- adding ------------------------------------------------------------------------------
-        const addPath = (p, name) => {
+        const addPath = (p, name, role) => {
             const q = ('' + (p || '')).trim();
             if (!q) return false;
             if ((doc.files || []).some((f) => f.path === q)) {
@@ -659,15 +692,22 @@ function (path, config) {
             }
             const nm = ('' + (name || '')).trim() || (q.split('/').pop() || 'file');
             const k = kindOf(nm);
-            // The FIRST editor design added is the obvious primary: a project usually has one,
-            // and making the common case happen by itself beats a badge nobody notices they
-            // have to set. A second one changes nothing, because then it is a real choice.
-            const firstDesign = /\.baja$/i.test(nm) && !doc.primary;
-            doc.files.push({
-                path: q, name: nm, role: firstDesign ? 'Primary design' : (k.kind === 'Editor design' ? 'Design' : 'Other'),
-                kind: k.kind, note: '', added: new Date().toISOString().slice(0, 10)
-            });
-            if (firstDesign) doc.primary = q;
+            // THE FIRST DESIGN ADDED IS THE PRIMARY ONE. A project usually has exactly one, and
+            // making the common case happen by itself beats a badge nobody notices they have to
+            // press. A second design changes nothing, because by then it is a real choice.
+            // Routed through the positions like every other way of saying it, so it is dated.
+            const firstDesign = SL.DESIGN.test(nm) && !SL.pathOf(doc, 'primary');
+            if (firstDesign) {
+                SL.set(doc, 'primary', q, nm);
+                const row = doc.files.filter((f) => f.path === q)[0];
+                if (row) { row.kind = k.kind; row.note = ''; }
+            } else {
+                doc.files.push({
+                    path: q, name: nm,
+                    role: ('' + (role || '')).trim() || (k.kind === 'Editor design' ? 'Design' : 'Other'),
+                    kind: k.kind, note: '', added: new Date().toISOString().slice(0, 10)
+                });
+            }
             alarm('');
             touch();
             draw();
@@ -690,32 +730,17 @@ function (path, config) {
                     blurb: slot.note,
                     match: slot.match,
                     empty: slot.empty,
-                    verb: 'Choose',
+                    verb: slot.verb || 'Choose',
                     // An uploaded file lands beside the project rather than at the root of My
                     // Files: the project is what it belongs to.
                     uploadTo: (config && config.folder) || 'projects',
-                    // What is already in the project IS offerable here: a file can be in the
-                    // list and not yet be the answer to this question.
-                    exclude: []
+                    // For a POSITION, a file already in the project is a candidate: it can be in
+                    // the list and not yet be the answer to this question. For a plain label it
+                    // is not, because adding it again is a duplicate somebody then has to find
+                    // and remove.
+                    exclude: slot.kind ? (doc.files || []).map((f) => f.path) : []
                 });
             } catch (e) { alarm('Could not read your files: ' + (e && e.message ? e.message : e)); return null; }
-        };
-
-        const addKind = async (ask) => {
-            try {
-                const picked = await exec('project/pick-from-files.js', {
-                    hide: wrap,
-                    title: ask.title,
-                    blurb: ask.blurb,
-                    match: ask.match,
-                    empty: ask.empty,
-                    verb: 'Add',
-                    // What is already here is not a candidate: offering it again invites a
-                    // duplicate somebody then has to find and remove.
-                    exclude: (doc.files || []).map((f) => f.path)
-                });
-                if (picked && picked.path) addPath(picked.path, picked.name);
-            } catch (e) { alarm('Could not read your files: ' + (e && e.message ? e.message : e)); }
         };
 
         const openFile = (i) => {

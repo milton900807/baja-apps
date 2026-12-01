@@ -50,13 +50,13 @@ ok(/primary: ''/.test(con) && /SL\.set\(doc, 'primary', f\.path, f\.name\)/.test
 // badge on a file row, the role dropdown on that row, and the Primary design position in
 // Status. They were separate fields set by hand, so the badge could say one thing and the
 // position another, and only the position was ever dated.
-ok(/const roleList = \(\) => SL\.all\(doc\)/.test(con),
+ok(/const roleList = \(\) => addList\(\)/.test(con) && /SL\.adding\(doc\)/.test(con),
     'the role dropdown offers the positions themselves rather than a vocabulary of its own');
 ok(!/doc\.primary = f\.path/.test(codeOf(con)),
     'and nothing sets the primary design by hand beside them');
 // A project usually has one design, so the first one added is the obvious primary.
 ok(/const firstDesign = /.test(con), 'the first design added becomes the primary by itself');
-ok(/A second one changes nothing/.test(con),
+ok(/A second design changes nothing/.test(con),
     'and a second does not, because by then it is a real choice');
 
 // ---- REMOVING FROM A PROJECT IS NOT DELETING -------------------------------------------
@@ -145,16 +145,27 @@ ok(/Press Close again to leave without saving/.test(con),
 // account when the question was "which design?". "Add the open design" needed a design already
 // open in the editor, which from a project page reached from the home screen there never is --
 // it answered with a red "No design is open" and nothing else.
-ok(/A\('pc-add-design', 'Add Design', 'go'\)/.test(con), 'there is an Add Design button');
-// The extensions live with the position now (project/slots.js), not typed into the button's
-// handler, so the chooser and the slot cannot disagree about what a design is.
-ok(/SL\.byKey\.primary/.test(con), 'and it asks for whatever the Primary design position matches');
+// Both buttons are now one dropdown: say what the file is for, and the chooser searches for the
+// files that could be it. "Add another file" showing the whole account was the same unusable
+// shape as the browser it replaced, one layer up.
+ok(/id="pc-add-kind"/.test(con), 'there is one Add control, and it asks what the file is for');
+// AND NOTHING ABOVE IT. The section said "The files it is made of" over a paragraph about how a
+// project points at files rather than holding copies and how to mark a primary: all true, all
+// read once, all standing between somebody and the control that does the thing.
+ok(!/The files it is made of/.test(codeOf(con)) && /S\.sec\(''\)/.test(codeOf(con)),
+    'with no heading and no standing explanation above it');
+ok(!/'Add Design'/.test(con) && !/'Add another file'/.test(con), 'rather than a button per kind');
+// The extensions live with the position and the label (project/slots.js), not typed into a
+// handler, so the Add dropdown, the row's role dropdown and the chooser cannot disagree about
+// what a design or an order is.
+ok(/SL\.forLabel\(doc, addKindSel\.value\)/.test(con),
+    'and it asks for whatever that entry matches');
 ok(/\\.\(baja\|design\)\$/.test(fs.readFileSync('project/slots.js', 'utf8')),
-    'which is .baja and .design, by extension');
+    'which for a design is .baja and .design, by extension');
 ok(!/addOpenDesign/.test(con), 'the button that needed a design already open is gone');
 ok(!/project\/pick-file\.js/.test(con), 'and so is the file browser it used to open');
-ok(/exclude: \(doc\.files \|\| \[\]\)\.map/.test(con),
-    'what is already in the project is not offered again, which would invite a duplicate');
+ok(/exclude: slot\.kind \? \(doc\.files \|\| \[\]\)\.map/.test(con),
+    'what is already in the project is not offered again under a plain label, which would invite a duplicate');
 
 const pickCode = codeOf(pick);
 ok(!/showModal/.test(pickCode) && !/simple-file-browser/.test(pickCode),

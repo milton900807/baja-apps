@@ -134,12 +134,23 @@ const SL = new Function('return (' + slotsSrc + ')();')();
     {
         const con = fs.readFileSync('project/console.js', 'utf8');
         const code = codeOf(con);
-        ok(/const roleList = \(\) => SL\.all\(doc\)/.test(code),
-            'the roles come from the positions, so the two cannot drift apart');
+        ok(/const roleList = \(\) => addList\(\)/.test(code) && /SL\.adding\(doc\)/.test(code),
+            'the roles come from the positions and kinds, so the two cannot drift apart');
+        // EXCEPT THE PRIMARY DESIGN. That one has had its own control on this row all along --
+        // the Primary badge, which marks and unmarks it -- so offering it in the dropdown as
+        // well put one statement in two places on a single row, which is the thing this list
+        // was consolidated to stop.
+        ok(/filter\(\(x\) => x\.key !== 'primary'\)/.test(code),
+            'the primary design is not offered in the dropdown, having its own badge on the same row');
+        ok(/isPrimary\s*\?\s*'<option selected disabled>'/.test(code),
+            'and a file that IS the primary design says so there rather than reading as something else');
         ok(!/'Workbook'/.test(code) && !/'Analytics'/.test(code),
             'Workbook and Analytics are gone, having never been read by anything');
-        ok(/PLAIN_ROLES = \['Design', 'Report', 'Data', 'Other'\]/.test(code),
-            'with a short tail for files that answer none of the positions');
+        // The plain labels live in project/slots.js with the positions, each naming its own file
+        // type, rather than as a list of bare words in the screen that draws them.
+        ok(!/PLAIN_ROLES/.test(code), 'with no second list of labels kept in the screen');
+        ok(S.KINDS.length === 3 && S.KINDS.every((x) => x.kind && x.match),
+            'and a short tail of labels for files that answer none of the positions, each with a file type');
         ok(/const slot = slotForRole\(el\.value\);/.test(code) && /SL\.set\(doc, slot\.key/.test(code),
             'choosing a position in the dropdown fills that position');
         ok(/SL\.clear\(doc, x\.key\)/.test(code),
@@ -178,6 +189,50 @@ const SL = new Function('return (' + slotsSrc + ')();')();
         // The page does not advertise its own roadmap to somebody reading their project.
         ok(!/Still to come/.test(cc) && !/Still to come/.test(dc), 'and nothing promises future features');
         ok(!/An empty position is an answer too/.test(cc), 'nor explains itself above the answer');
+    }
+
+    // ---- what a file is FOR decides which files are offered -----------------------------------
+    //
+    // "Add a file" used to show every file in the account, on the theory that the person knows
+    // which extensions count. Saying what the file is for first is one more choice and several
+    // fewer things to read: the chooser then searches for the files that could be it.
+    {
+        const con = fs.readFileSync('project/console.js', 'utf8');
+        const code = codeOf(con);
+        const d = { kind: 'project', files: [], primary: '', slots: {}, extraSlots: [], slotDates: {} };
+        const names = S.adding(d).map((x) => x.label);
+
+        ok(names.indexOf('Data') < 0,
+            'Data is gone: every table in a programme is already one of the positions, so it named '
+            + 'nothing the others did not and a file under it could not be found from the question asked');
+        for (const n of ['Compounds ordered', 'Primary screen', 'Dose-response', 'Raw results', 'Design', 'Report', 'Other'])
+            ok(names.indexOf(n) >= 0, 'you can add a ' + n.toLowerCase());
+
+        const m = (label) => S.forLabel(d, label).match;
+        ok(m('Design').test('x.baja') && m('Design').test('x.design') && !m('Design').test('x.csv'),
+            'a design is a .baja or .design');
+        for (const n of ['Compounds ordered', 'Raw results', 'Primary screen', 'Dose-response']) {
+            ok(m(n).test('x.csv') && m(n).test('x.xlsx'), n + ' is a CSV or a spreadsheet');
+            ok(!m(n).test('x.baja') && !m(n).test('x.pdf'), 'and not a design or a PDF');
+            // .tsv and .xls are those same two formats under other extensions, and a chooser that
+            // refuses the file somebody is looking straight at is the failure this screen exists
+            // to avoid. It has happened twice.
+            ok(m(n).test('x.tsv') && m(n).test('x.xls'), 'including the same formats under their other names');
+        }
+        ok(m('Report').test('x.pdf') && !m('Report').test('x.csv'), 'a report is a PDF');
+        ok(m('Other').test('x.anything') && m('Other').test('x.pdf'), 'and Other is anything');
+        ok(!m('Other').test('a-folder-with-no-extension'),
+            'though still a file: something with no extension at all is not one');
+
+        // The screen is built from that list rather than from its own copy of it.
+        ok(/SL\.adding\(doc\)/.test(code), 'the console builds its Add dropdown from that one list');
+        ok(/id="pc-add-kind"/.test(code) && !/'Add Design'/.test(code) && !/'Add another file'/.test(code),
+            'and the two Add buttons are one dropdown');
+        ok(/addKindSel\.value = '';/.test(code),
+            'which resets to its prompt, being a verb rather than a setting the project is in');
+        ok(/exclude: slot\.kind \? \(doc\.files \|\| \[\]\)\.map/.test(code),
+            'adding under a plain label does not offer a file the project already has');
+        ok(/const addKind = async/.test(code) === false, 'and the browse-everything path is gone, not merely unused');
     }
 
     console.log(fails ? '\n' + fails + ' failed' : '\nall good');

@@ -57,12 +57,17 @@ function () {
         // SECTIONS. A long form with every field the same label over the same box runs
         // together into one column nobody can find their place in. Each group opens with a
         // dotted rule, room above it, and a heading that says what it is for.
+        // A TITLE IS OPTIONAL. Some sections earn a heading and a line explaining themselves;
+        // others are a control and the rows it produces, where a heading says nothing the
+        // controls do not and a paragraph above them says it at length. Passing no title leaves
+        // the rule that separates the section and nothing else.
         const sec = (title, o) => {
             const O = o || {};
+            const t = '' + (title == null ? '' : title);
             return '<div style="' + (O.first ? 'margin-top:4px;'
                 : 'margin-top:34px;padding-top:24px;border-top:2px dotted rgba(159,195,214,0.28);') + '">'
-                + '<div style="font:700 13px system-ui;letter-spacing:.09em;text-transform:uppercase;color:'
-                + C.accent + ';">' + title + tag(O.tag) + '</div>'
+                + (t ? ('<div style="font:700 13px system-ui;letter-spacing:.09em;text-transform:uppercase;color:'
+                    + C.accent + ';">' + t + tag(O.tag) + '</div>') : '')
                 + (O.sub ? '<div style="margin-top:6px;font:12.5px/1.55 system-ui;color:' + C.dim
                     + ';max-width:60ch;">' + O.sub + '</div>' : '')
                 + '</div>';

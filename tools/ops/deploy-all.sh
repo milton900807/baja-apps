@@ -2750,6 +2750,47 @@ fi
   install_group "a file row names one of the project positions, not its own vocabulary" \
     "project/console.js:WHAT A FILE IS FOR, FROM ONE LIST"
 
+  # ---- the primary design is not in the dropdown ----------------------------------
+  #
+  # Every other position is set from the role dropdown and nowhere else, but that one
+  # has had its own control on the same row all along: the Primary badge, which marks
+  # and unmarks it. Offering it in the dropdown too put one statement in two places on
+  # a single row, which is what consolidating the list was for.
+  #
+  # A file that already IS the primary design shows that in the select as a value it
+  # cannot be changed from -- otherwise the select falls back to its first option and
+  # quietly reassigns the file on the next change.
+  install_group "the primary design is marked by its badge, not by the dropdown" \
+    "project/console.js:NOT THE PRIMARY DESIGN, in either"
+
+  # ---- adding a file starts with what it is for -----------------------------------
+  #
+  # The files section had two buttons: "Add Design", and "Add another file" which
+  # showed every file in the account on the theory that the person knows which
+  # extensions count. It is now one dropdown: say what the file is for and the chooser
+  # searches for the files that could be it. One more choice, several fewer things to
+  # read, and the upload sits in the same place.
+  #
+  # Each entry names its own file type, in project/slots.js beside the positions, so
+  # the Add dropdown and the role dropdown on a row cannot disagree about what a design
+  # or an order is. A design is .baja or .design; an order, a screen, a dose-response
+  # and raw results are CSVs or spreadsheets (.tsv and .xls are those same two formats
+  # under other extensions, and a chooser that refuses the file somebody is looking
+  # straight at is the failure this screen exists to avoid); a report is a PDF; Other is
+  # anything with an extension.
+  #
+  # "Data" is gone. Every table in a programme is already one of the positions -- the
+  # order, the screen, the dose-response, the raw results -- so it named nothing the
+  # others did not, and a file filed under it was one nobody could find from the
+  # question they were asking.
+  install_group "adding a file starts from what it is for, and offers only those files" \
+    "project/slots.js:WHAT A RESULT ARRIVES AS" \
+    "project/slots.js:THINGS A PROJECT CARRIES THAT ANSWER NO POSITION" \
+    "project/console.js:WHAT A FILE IS FOR DECIDES WHICH FILES ARE OFFERED" \
+    "project/console.js:ONE CONTROL: say what you are adding" \
+    "project/console.js:NO HEADING AND NO EXPLANATION" \
+    "baja/ui/console-shell.js:A TITLE IS OPTIONAL"
+
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
 #
 # A patch rather than a copy (manchester/karyotype.js is 20,000 lines and not otherwise part
