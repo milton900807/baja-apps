@@ -271,6 +271,37 @@ const share = fs.readFileSync('manchester/design-share.js', 'utf8');
             'and somebody who joins later is caught up on what the group already has');
     }
 
+    // ---- the projects page shows and assigns groups --------------------------------------------
+    //
+    // A project in a group is open to everybody in that group, which makes it the most
+    // consequential fact about the project -- and it was not on the row at all: the only way to
+    // find out was to open the groups screen and read every group's list. Assigning one was
+    // reachable only through Share, behind the choice between working together and sending a
+    // copy: three screens to answer a question somebody is asking about the row in front of them.
+    {
+        const list = fs.readFileSync('project/projects-screen.js', 'utf8');
+        const lc = codeOf(list);
+        ok(/const groupsOf = \(p\) =>/.test(lc), 'the page can say which groups a project is in');
+        ok(/Shared with ' \+ esc\(gs\.map/.test(lc), 'and the row says so, by name');
+        ok(/class="ps-group"/.test(lc), 'with a Groups button on the row');
+        ok(/const toGroup = async \(r, g\)/.test(lc),
+            'and one function that puts a project in a group, used by the row and by Share alike');
+        ok(/await loadGroups\(\);/.test(lc), 'the groups are read with the projects');
+        // Read off the loaded document rather than per row: a row is drawn synchronously, and a
+        // per-row await would render the list in pieces.
+        ok(!/groupsOf = async/.test(lc), 'synchronously, so the list does not render in pieces');
+        // A `let` read before its declaration is a ReferenceError at run time that parsing the
+        // file never shows. This one was caught by opening the page in a browser.
+        ok(lc.indexOf('let gdoc = null;') < lc.indexOf('await loadGroups();'),
+            'with the declaration above the load that calls it');
+
+        const screen = codeOf(fs.readFileSync('project/groups-screen.js', 'utf8'));
+        ok(/has\[g\.id\]/.test(screen),
+            'and the picker marks a group that already has the project rather than offering it as new');
+        ok(/Share it again/.test(screen),
+            'while still allowing it, since that is how a group is brought up to date');
+    }
+
     console.log(fails ? '\n' + fails + ' failed' : '\nall good');
     process.exit(fails ? 1 : 0);
 })();

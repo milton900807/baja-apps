@@ -2910,6 +2910,8 @@ fi
     "project/groups.js:THE PROJECTS THE GROUP WORKS ON" \
     "project/groups.js:TAKING A PROJECT OUT OF A GROUP DOES NOT TAKE BACK THE ACCESS" \
     "project/projects-screen.js:A GROUP MEANS EVERYBODY IN IT" \
+    "project/projects-screen.js:WHICH GROUPS IT IS IN" \
+    "project/projects-screen.js:ASSIGNING A GROUP FROM THE ROW" \
     "project/groups-screen.js:CATCHING A NEW MEMBER UP ON THE GROUP" \
     "project/groups-screen.js:SAID PLAINLY, BECAUSE"
 
@@ -2944,10 +2946,22 @@ fi
   # so rather than leaving somebody to guess. The server work is in baja-server
   # (branch session-identity): the session change, the admin routes, and the
   # subscriptions/<domain>/_domain.json fallback that makes a whole domain possible.
+  # The administrators are a list they keep themselves (config/admins.json on the
+  # server, seeded with jeffmilto@gmail.com when it does not exist -- never with
+  # whoever asked first, which would be a land grab). One role: anybody on it can add
+  # and remove subscriptions AND administrators, so anyone added can remove whoever
+  # added them, which the screen says above the box. The last administrator cannot be
+  # removed, because an empty list is a system nobody can administer.
+  #
+  # The way in is a tile on the home page that ASKS the server (/admin/whoami) rather
+  # than carrying a name of its own: a hard-coded address would mean a deploy every
+  # time somebody was added, and would disagree with the server in the meantime.
   install_group "the subscriptions admin screen" \
     "admin/subscriptions.js:SUBSCRIPTIONS: WHO HAS ONE, AND FOR WHAT" \
     "admin/subscriptions.js:THREE STATES, NOT TWO" \
-    "baja/applications.js:WHO SEES THE SUBSCRIPTIONS SCREEN"
+    "admin/admins.js:WHO MAY ADMINISTER SUBSCRIPTIONS" \
+    "baja/home.js:ADMINISTRATION, FOR THE PEOPLE WHO DO IT" \
+    "baja/applications.js:NO ADMINISTRATOR LIST HERE"
 
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
 #

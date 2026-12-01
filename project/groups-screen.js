@@ -36,6 +36,11 @@ function (opts) {
         const hide = O.hide || null;
         const prevDisp = hide ? hide.style.display : '';
         const picking = !!O.pick;
+        // Which groups already have the thing being assigned. The picker says so rather than
+        // offering one of them as though it were new -- and still allows it, because sharing
+        // again is how somebody brings a group up to date with a project that has moved on.
+        const has = {};
+        for (const id of (O.has || [])) has['' + id] = true;
         let done = false;
 
         const finish = (v) => {
@@ -162,16 +167,23 @@ function (opts) {
                     // people" is the one thing about it nobody needs to be told.
                     ? esc(g.members.slice(0, 3).join(', ') + (n > 3 ? ' and ' + (n - 3) + ' more' : ''))
                     : 'No addresses yet.')
-                + '</div></div>'
+                + '</div>'
+                + (has[g.id]
+                    ? ('<div style="margin-top:3px;font:11.5px system-ui;color:#86efac;">'
+                        + 'Already has this project.</div>')
+                    : '')
+                + '</div>'
                 + '<div class="cs-rowacts" style="flex:0 0 auto;display:flex;gap:7px;flex-wrap:wrap;">'
                 + (picking
                     ? ('<button type="button" class="gs-pick" data-g="' + esc(g.id) + '"'
                         + (n ? '' : ' disabled title="This group has nobody in it yet."')
                         + ' style="cursor:' + (n ? 'pointer' : 'not-allowed') + ';border-radius:7px;'
                         + 'padding:7px 15px;font:700 12px system-ui;border:1px solid '
-                        + (n ? (S.C.go + ';background:' + S.C.go + ';color:' + S.C.goInk)
+                        + (n ? (has[g.id]
+                                ? 'rgba(255,255,255,0.22);background:transparent;color:#fff'
+                                : (S.C.go + ';background:' + S.C.go + ';color:' + S.C.goInk))
                             : 'rgba(255,255,255,0.14);background:transparent;color:' + S.C.quiet)
-                        + ';">Share with these</button>')
+                        + ';">' + (has[g.id] ? 'Share it again' : 'Share with these') + '</button>')
                     : '')
                 + '<button type="button" class="gs-open" data-g="' + esc(g.id) + '" '
                 + 'style="cursor:pointer;border-radius:7px;padding:7px 13px;font:700 12px system-ui;'

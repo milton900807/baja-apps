@@ -207,8 +207,29 @@ function (opts) {
         show(S.sec('Looking', { first: true })
             + '<div style="margin-top:12px;font:13px system-ui;color:' + S.C.dim + ';">Reading your folders for anything saved as a project…</div>');
 
+        // THE GROUPS, READ WITH THE PROJECTS, so a row can say which groups it is in without a
+        // request of its own and without the page waiting on one per row. Reloaded after any
+        // change here, because what a group contains is the thing these rows are reporting.
+        // Declared ABOVE the load that calls it: a `let` or `const` read before its declaration
+        // is a ReferenceError at run time that parsing the file will never show. Caught by
+        // opening the page in a browser, which is the only thing that catches it.
+        let gdoc = null;
+        const loadGroups = async () => {
+            try { gdoc = await (await exec('project/groups.js')).load(user); }
+            catch (e) { gdoc = null; }
+        };
+        // Read straight off the loaded document: a row is drawn synchronously, and a per-row
+        // await would mean the list rendering in pieces.
+        const groupsOf = (p) => {
+            if (!gdoc || !Array.isArray(gdoc.groups)) return [];
+            const q = '' + (p || '');
+            return gdoc.groups.filter((g) => Array.isArray(g.projects)
+                && g.projects.some((x) => x.path === q));
+        };
+
         // ---- the list ---------------------------------------------------------------------------
         const found = await projectsFor(user);
+        await loadGroups();
 
         // Each project's own details. Read in parallel: a person with twenty projects should
         // not wait for twenty round trips one after another. A file that will not read is
@@ -272,6 +293,19 @@ function (opts) {
                     + (r.updatedBy ? (' \u00b7 saved by ' + esc(r.updatedBy === user ? 'you' : r.updatedBy)) : '')
                     + (r.primary ? (' · primary: ' + esc((r.primary.split('/').pop() || ''))) : '')))
             + '</div>'
+            // WHICH GROUPS IT IS IN. A project in a group is open to everybody in that group, so
+            // this is the most consequential fact on the row and it was not on it at all: the
+            // only way to find out was to open the groups screen and read every group's list.
+            + ((() => {
+                const gs = groupsOf(r.path);
+                if (!gs.length) return '';
+                const people = gs.reduce((n, g) => n + ((g.members || []).length), 0);
+                return '<div style="margin-top:5px;font:11.5px system-ui;color:#86efac;'
+                    + 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'
+                    + 'Shared with ' + esc(gs.map((g) => g.name).join(', '))
+                    + (people ? esc(' \u00b7 ' + people + (people === 1 ? ' person' : ' people')) : '')
+                    + '</div>';
+            })())
             // WHERE IT HAS GOT TO, in the project's own words -- the line written when it was
             // last saved, or, for one saved before summaries existed, the line its own figures
             // make. Under the facts rather than over them: the name and the save date are what
@@ -289,6 +323,9 @@ function (opts) {
             + '<button type="button" class="ps-open" data-i="' + i + '" style="cursor:pointer;'
             + 'border-radius:7px;padding:7px 14px;font:700 12px system-ui;'
             + 'border:1px solid rgba(255,255,255,0.22);background:transparent;color:#fff;">Open</button>'
+            + '<button type="button" class="ps-group" data-i="' + i + '" style="cursor:pointer;'
+            + 'border-radius:7px;padding:7px 13px;font:700 12px system-ui;'
+            + 'border:1px solid rgba(255,255,255,0.22);background:transparent;color:#fff;">Groups</button>'
             + '<button type="button" class="ps-share" data-i="' + i + '" style="cursor:pointer;'
             + 'border-radius:7px;padding:7px 13px;font:700 12px system-ui;'
             + 'border:1px solid rgba(255,255,255,0.22);background:transparent;color:#fff;">Share</button>'
@@ -363,6 +400,40 @@ function (opts) {
         // filled in. A group is a list of addresses, so that is all it can mean while the server
         // has no identity to build anything else on -- each person gets their own copy, which the
         // groups screen says in those words before anybody picks one.
+        // PUTTING A PROJECT IN A GROUP, from wherever somebody asks for it: a row on this page,
+        // or the share flow. Adding it to the list and sharing it with every member are the same
+        // act -- a project in a group is open to everybody in it -- so they are one function
+        // rather than two that could be performed separately and disagree.
+        const toGroup = async (r, g) => {
+            const GS = await exec('project/group-share.js');
+            const G2 = await exec('project/groups.js');
+            if (!gdoc) await loadGroups();
+            if (!gdoc) { note = 'Your groups could not be read.'; render(); return; }
+            // Work against the group as it is in the document just read, not a copy from an
+            // earlier render: somebody may have changed it on the groups screen since.
+            const live = G2.byId(gdoc, g.id);
+            if (!live) { note = 'That group is not there any more.'; render(); return; }
+            const already = G2.hasProject(live, r.path);
+            G2.addProject(gdoc, live.id, r.path, r.name, user);
+            try { await G2.save(user, gdoc); }
+            catch (e) { note = 'The group was not updated: ' + (e && e.message ? e.message : e); render(); return; }
+
+            note = 'Sharing ' + r.name + ' with ' + live.name + '\u2026';
+            render();
+            const out = await GS.toMembers({
+                name: r.name, text: JSON.stringify(Object.assign({}, r.doc, {
+                    shared: { mode: 'together', by: user, at: new Date().toISOString(), group: live.name }
+                })),
+                addresses: live.members,
+                message: (already ? 'Updated' : 'Added') + ' in ' + live.name + ': '
+                    + r.name + '. Everyone in the group works on this one file.',
+                say: (m) => { note = m; render(); }
+            });
+            await loadGroups();
+            note = GS.report(out, r.name);
+            render();
+        };
+
         // TWO WAYS TO SHARE, AND THEY ARE DIFFERENT THINGS.
         //
         //   together  ONE project. Everyone named on it opens the same file and saves back into
@@ -389,40 +460,13 @@ function (opts) {
                 // that comes next, which is where somebody sharing with one person was always
                 // going to type them.
                 let picked = null;
-                const G = await exec('project/groups.js');
-                let haveGroups = false;
-                try {
-                    const gdoc = await G.load(user);
-                    haveGroups = !!(gdoc && gdoc.groups && gdoc.groups.length);
-                } catch (e) { haveGroups = false; }
+                if (!gdoc) await loadGroups();
+                const haveGroups = !!(gdoc && gdoc.groups && gdoc.groups.length);
 
                 // A GROUP MEANS EVERYBODY IN IT, so sharing a project with one is not a
                 // dialog to fill in: the addresses are already known, the project goes on the
                 // group's list, and each member is shared with and emailed. The dialog is still
                 // there for sharing with somebody who is in no group.
-                const toGroup = async (gdoc, g) => {
-                    const GS = await exec('project/group-share.js');
-                    const G2 = await exec('project/groups.js');
-                    const already = G2.hasProject(g, r.path);
-                    G2.addProject(gdoc, g.id, r.path, r.name, user);
-                    try { await G2.save(user, gdoc); }
-                    catch (e) { note = 'The group was not updated: ' + (e && e.message ? e.message : e); render(); return; }
-
-                    note = 'Sharing ' + r.name + ' with ' + g.name + '\u2026';
-                    render();
-                    const out = await GS.toMembers({
-                        name: r.name, text: JSON.stringify(Object.assign({}, r.doc, {
-                            shared: { mode: 'together', by: user, at: new Date().toISOString(), group: g.name }
-                        })),
-                        addresses: g.members,
-                        message: (already ? 'Updated' : 'Added') + ' in ' + g.name + ': '
-                            + r.name + '. Everyone in the group works on this one file.',
-                        say: (m) => { note = m; render(); }
-                    });
-                    note = GS.report(out, r.name);
-                    render();
-                };
-
                 if (haveGroups) {
                     picked = await exec('project/groups-screen.js', { hide: wrap, pick: true });
                     // CANCEL MEANS CANCEL. It used to carry on to the share dialog with nothing
@@ -436,9 +480,9 @@ function (opts) {
                     if (picked.skip) picked = null;
                     else if (how === 'together') {
                         // The group route does not need the dialog at all.
-                        const gdoc = await (await exec('project/groups.js')).load(user);
+                        await loadGroups();
                         const g = ((gdoc && gdoc.groups) || []).filter((x) => x.id === picked.id)[0];
-                        if (g) { await toGroup(gdoc, g); return; }
+                        if (g) { await toGroup(r, g); return; }
                     }
                 }
                 const openShare = await exec('manchester/design-share.js');
@@ -489,6 +533,30 @@ function (opts) {
         const paint = () => {
             for (const el of wrap.querySelectorAll('.ps-share')) {
                 el.onclick = () => shareRow(rows[+el.getAttribute('data-i')]);
+            }
+            // ASSIGNING A GROUP FROM THE ROW. It was only reachable through Share, behind the
+            // choice between working together and sending a copy -- three screens to answer a
+            // question somebody is asking about the row in front of them.
+            for (const el of wrap.querySelectorAll('.ps-group')) {
+                el.onclick = async () => {
+                    const r = rows[+el.getAttribute('data-i')];
+                    if (!r || r.broken) { note = 'That project could not be read.'; render(); return; }
+                    try {
+                        const picked = await exec('project/groups-screen.js', {
+                            hide: wrap, pick: true,
+                            // Which groups it is already in, so the picker can say so rather
+                            // than offering the same group again as though it were new.
+                            has: groupsOf(r.path).map((g) => g.id)
+                        });
+                        if (!picked || picked.skip) return;
+                        await loadGroups();
+                        const g = ((gdoc && gdoc.groups) || []).filter((x) => x.id === picked.id)[0];
+                        if (g) await toGroup(r, g);
+                    } catch (e) {
+                        note = 'Could not open groups: ' + (e && e.message ? e.message : e);
+                        render();
+                    }
+                };
             }
             for (const el of wrap.querySelectorAll('.ps-open')) {
                 el.onclick = () => {

@@ -32,13 +32,12 @@ function (options) {
         const o = options || {};
         const cfg = () => ({ silent: true, user: getUser(), mode: 'editor' });
 
-        // WHO SEES THE SUBSCRIPTIONS SCREEN. A list of addresses, which decides whether that
-        // entry is drawn and NOTHING else: the module is one anybody can run, and a check in a
-        // browser is the one place a check is trivially removed. What actually refuses is
-        // /admin/subscriptions on the server, which reads the HMAC session the server minted and
-        // answers 403 to a caller who merely says they are the administrator.
-        const ADMINS = ['jeffmilto@gmail.com'];
-        const WHO = ('' + ((typeof getUser === 'function' ? getUser() : '') || '')).trim().toLowerCase();
+        // NO ADMINISTRATOR LIST HERE. There was one, to decide whether to draw a Subscriptions
+        // entry, and it became a second answer to the same question the moment the
+        // administrators became a list they keep themselves: a name hard-coded here would mean a
+        // deploy every time somebody was added, and would disagree with the server in the
+        // meantime. The way in is the Administration tile on baja/home.js, which ASKS
+        // (/admin/whoami) instead of guessing.
 
         // Navigation is the same for every tile: clear, push a real URL so the back button
         // and a reload both land on the application rather than back here, then run it. The
@@ -114,17 +113,6 @@ function (options) {
                         icon: 'icons/svg/programme',
                         path: 'project/console'
                     },
-                    // SUBSCRIPTIONS, FOR THE PEOPLE WHO ADMINISTER THEM. Listed only for an
-                    // address on the list, which decides whether the entry is worth drawing and
-                    // nothing more: the screen itself is a module anybody can run, and the only
-                    // thing that refuses is the server, which checks the session it minted
-                    // rather than the address a request claims.
-                    ...(ADMINS.indexOf(WHO) >= 0 ? [{
-                        label: 'Subscriptions',
-                        description: 'Who has a subscription and for what: one person, or everybody at a domain.',
-                        icon: 'icons/svg/programme',
-                        path: 'admin/subscriptions'
-                    }] : []),
                     {
                         label: 'Project',
                         description: 'Development timelines, milestones, budget assumptions and capital models, built from plain-language descriptions.',

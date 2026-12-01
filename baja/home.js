@@ -197,6 +197,7 @@ function () {
             + '<span style="min-width:0;"><span style="display:block;font:700 15px Arial;color:#12242c;">Rare Disease DB</span>'
             + '<span style="display:block;font:12.5px/1.45 Arial;color:#6b8793;margin-top:2px;">Market research this team has '
             + 'already done, with the sources behind it.</span></span></button>'
+            + '<span id="baja-home-admin"></span>'
             + '</div>';
 
         const ID = 'baja-home';
@@ -402,6 +403,7 @@ function () {
                 // screen; it is a tile under Tools now, with the same hook. The doors are a
                 // page on a phone and a panel otherwise.
                 if (k === 'files') { await leaveFor('manchester/fb.js', '/app/baja/fb', null, 'My Files'); return; }
+                if (k === 'admin') { await exec('admin/admins.js', {}); return; }
                 if (k === 'research') { await leaveFor('baja/research.js', '/app/baja/research', null, 'Rare Disease DB'); return; }
                 if (phone) {
                     if (page === k) { showDoors(); return; }
@@ -462,6 +464,38 @@ function () {
         let tries = 0;
         const tick = () => { wire(); if (++tries > 300 || !window.__bajaHomeHandlers) return; setTimeout(tick, 100); };
         setTimeout(tick, 0);
+
+        // ADMINISTRATION, FOR THE PEOPLE WHO DO IT. Asked of the server rather than decided here:
+        // the administrators are a list the administrators themselves keep, so a name hard-coded
+        // in this page would be a second answer to the same question and would mean a deploy
+        // every time somebody was added.
+        //
+        // It is drawn into a placeholder AFTER the page, so nothing on this screen waits on the
+        // question. A refusal, a failure or a deployment with no sessions all mean the same thing
+        // here -- no tile -- because this is the door, not the lock: what actually refuses is the
+        // server, on every call the screens behind it make.
+        (async () => {
+            try {
+                const r = await GETJSON(host + '/admin/whoami');
+                if (!r || !r.admin) return;
+                const slot = document.getElementById('baja-home-admin');
+                if (!slot) return;
+                slot.innerHTML = '<button data-door="admin" class="baja-home-app" '
+                    + 'style="flex:1 1 300px;max-width:430px;cursor:pointer;text-align:left;'
+                    + 'display:flex;gap:12px;align-items:flex-start;border:1px solid #dbe4ea;'
+                    + 'background:#fff;border-radius:10px;padding:13px 15px;">'
+                    + toolIcon('<path d="M20 9l9 5v7c0 5-4 8.6-9 10-5-1.4-9-5-9-10v-7z" fill="none" '
+                        + 'stroke="#5b7d86" stroke-width="2.6" stroke-linejoin="round"/>')
+                    + '<span style="min-width:0;"><span style="display:block;font:700 15px Arial;'
+                    + 'color:#12242c;">Administration</span>'
+                    + '<span style="display:block;font:12.5px/1.45 Arial;color:#6b8793;margin-top:2px;">'
+                    + 'Who has a subscription and for what, and who may change it.</span></span></button>';
+                // The tile is a sibling of the others and the click listener is on the document,
+                // so it needs no wiring of its own; paint() only restores highlights.
+                try { paint(); } catch (e) { }
+            } catch (e) { /* no tile: the server is the lock, this is only the door */ }
+        })();
+
         return true;
     })();
 }
