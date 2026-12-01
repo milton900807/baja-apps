@@ -81,10 +81,13 @@ function () {
             if (r.error) return 'Nothing was shared: ' + r.error + '.';
             const bits = [];
             if (r.sent.length) {
+                // NOT "and all of them were emailed". Emailing is what sharing does, so saying
+                // it happened adds a clause to every success for the sake of the normal case.
+                // The exception is where the information is, and it has a sentence of its own
+                // below: who was shared with and NOT emailed, which is the one somebody has to
+                // act on.
                 bits.push((what ? what + ' is ' : 'Shared ') + 'now open to '
-                    + (r.sent.length === 1 ? r.sent[0] : r.sent.length + ' people')
-                    + (r.mailed ? ', and ' + (r.mailed === r.sent.length ? 'all of them were'
-                        : r.mailed + ' of them were') + ' emailed' : ''));
+                    + (r.sent.length === 1 ? r.sent[0] : r.sent.length + ' people'));
             }
             // A share that worked with an email that did not is not a failure of the share, and
             // saying so matters: the person has access and simply has not been told.
@@ -96,9 +99,12 @@ function () {
                     + soft.map((f) => f.to).join(', '));
             }
             if (hard.length) {
-                bits.push('not shared with ' + hard.map((f) => f.to + ' (' + f.why + ')').join('; '));
+                bits.push('Not shared with ' + hard.map((f) => f.to + ' (' + f.why + ')').join('; '));
             }
-            return bits.length ? (bits.join('. ') + '.') : 'Nothing was shared.';
+            // The clauses are joined with full stops, so each one starts like a sentence.
+            return bits.length
+                ? bits.map((b) => b.charAt(0).toUpperCase() + b.slice(1)).join('. ') + '.'
+                : 'Nothing was shared.';
         };
 
         return { toMembers, report };

@@ -237,6 +237,19 @@ const share = fs.readFileSync('manchester/design-share.js', 'utf8');
         ok(/soft: true/.test(code) && /shared but not emailed/.test(gs),
             'a share that went through with an email that did not says exactly that');
 
+        // AND NOTHING SAYS "and all of them were emailed". Emailing is what sharing does, so
+        // reporting that it happened adds a clause to every success for the sake of the normal
+        // case; the exception is where the information is, and it has its own sentence.
+        ok(!/all of them were/.test(code), 'and a success does not report that the mail went out');
+        const GS = await new Function('host', 'getUser', 'POSTJSON', 'return (' + gs + ')()')(
+            global.host, () => 'jeff@x.com', global.POSTJSON);
+        ok(GS.report({ sent: ['a@x.com', 'b@x.com'], failed: [], mailed: 2 }, 'SPTLC2')
+            === 'SPTLC2 is now open to 2 people.',
+            'so an ordinary success is one short sentence');
+        ok(/Not shared with b@x\.com \(sharing failed\)\.$/.test(
+            GS.report({ sent: ['a@x.com'], failed: [{ to: 'b@x.com', why: 'sharing failed' }], mailed: 1 }, 'SPTLC2')),
+            'and a clause after a full stop starts like a sentence');
+
         const list = codeOf(fs.readFileSync('project/projects-screen.js', 'utf8'));
         ok(/const toGroup = async/.test(list) && /G2\.addProject/.test(list),
             'sharing a project with a group puts it on the group\u2019s list');
