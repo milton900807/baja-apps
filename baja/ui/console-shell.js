@@ -92,8 +92,10 @@ function () {
                 const old = document.getElementById(O.id);
                 if (old && old.parentNode) old.parentNode.removeChild(old);
             } catch (e) { }
+            ensureCss();
             const no = document.createElement('div');
             no.id = O.id || 'baja-console';
+            no.className = 'baja-console-shell';
             no.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:' + C.bg + ';color:' + C.ink
                 + ';display:flex;align-items:center;justify-content:center;padding:6vmin;box-sizing:border-box;'
                 + 'text-align:center;font-family:' + FONT + ';';
@@ -109,6 +111,96 @@ function () {
             return no;
         };
 
+        // ---- the one stylesheet ----------------------------------------------------------
+        //
+        // THESE SCREENS ARE WRITTEN IN INLINE STYLES, because they are built as HTML strings and
+        // an inline style cannot be overridden by a rule in a sheet. That is fine until a phone:
+        // a media query is the only way to say "below this width, differently", and an inline
+        // style has nowhere to put one.
+        //
+        // So the handful of things that MUST change on a narrow screen are driven from classes
+        // instead, defined here once and used by every console. Everything else stays inline.
+        // The rules say !important for exactly that reason: each one is undoing an inline style.
+        //
+        // WHAT A PHONE ACTUALLY NEEDS HERE, in the order of how much it matters:
+        //
+        //   16px fields. Mobile Safari zooms the whole page in when a field with text smaller
+        //   than 16px takes focus, and it does not zoom back out. Every form in this application
+        //   used 14px, so every tap on every box left the page zoomed and scrolled sideways.
+        //   That one rule fixes more than the rest of this sheet put together.
+        //
+        //   A head bar that stacks. A title, an account pill and four buttons on one row needs
+        //   about 700px; on a phone the buttons ran off the right edge, and Save was one of them.
+        //
+        //   Tap targets. A 28px button is hard to hit, and the misses land on whatever is beside
+        //   it, which in these screens is often Remove.
+        //
+        //   No sideways scroll. A fixed overlay wider than the screen scrolls both ways, and a
+        //   page that slides under the thumb reads as broken rather than as wide.
+        const CSS_ID = 'baja-console-shell-css';
+        const ensureCss = () => {
+            try {
+                if (document.getElementById(CSS_ID)) return;
+                const st = document.createElement('style');
+                st.id = CSS_ID;
+                st.textContent = [
+                    '.baja-console-shell{overflow-x:hidden;}',
+                    '.baja-console-shell input,.baja-console-shell select,',
+                    '.baja-console-shell textarea{box-sizing:border-box;max-width:100%;}',
+                    // A cell in a row of columns names itself only once the row is a stack; on a
+                    // wide screen the column heading says it and twice is once too many.
+                    '.cs-cell-label{display:none;}',
+                    // A FLEX ITEM WILL NOT SHRINK BELOW ITS CONTENT unless it is told it may.
+                    // The body is a flex row and each console puts one column in it with a
+                    // basis of 460px or so; min-width defaults to auto, which means min-content,
+                    // so a column holding anything wide refused to come down to the width of a
+                    // phone and took the whole screen sideways with it. Everywhere, not only on
+                    // a phone: at any width this is what the basis was already asking for.
+                    '.baja-console-shell .cs-body>*{min-width:0;}',
+                    '@media (max-width:760px){',
+                    '  .baja-console-shell .cs-head{flex-wrap:wrap;gap:10px;padding:12px 14px;}',
+                    '  .baja-console-shell .cs-head>div:first-child{flex:1 1 100%;}',
+                    '  .baja-console-shell .cs-head>div:first-child>div:first-child{font-size:18px;}',
+                    '  .baja-console-shell .cs-blurb{display:none;}',
+                    '  .baja-console-shell [id$="-who-wrap"]{margin-left:0 !important;}',
+                    '  .baja-console-shell [id$="-who"]{max-width:62vw;overflow:hidden;}',
+                    '  .baja-console-shell [id$="-who"]>div{overflow:hidden;text-overflow:ellipsis;',
+                    '    white-space:nowrap;}',
+                    '  .baja-console-shell .cs-actions{margin-left:0 !important;flex:1 1 100%;gap:8px;}',
+                    '  .baja-console-shell .cs-actions>button{flex:1 1 auto;min-height:42px;}',
+                    '  .baja-console-shell .cs-body{padding:14px;gap:14px;}',
+                    '  .baja-console-shell [id$="-alarm"]{margin:12px 14px 0;}',
+                    '  .baja-console-shell button{min-height:38px;}',
+                    // THE ONE THAT MATTERS, as above.
+                    '  .baja-console-shell input,.baja-console-shell select,',
+                    '  .baja-console-shell textarea{font-size:16px !important;}',
+                    // A row of columns becomes a stack of named fields.
+                    '  .baja-console-shell .cs-cols{display:block !important;}',
+                    '  .baja-console-shell .cs-cols-head{display:none !important;}',
+                    '  .baja-console-shell .cs-cell{display:block;margin-top:9px;}',
+                    '  .baja-console-shell .cs-cell input,.baja-console-shell .cs-cell select{',
+                    '    text-align:left !important;}',
+                    '  .cs-cell-label{display:block;font:600 10.5px system-ui;letter-spacing:.07em;',
+                    '    text-transform:uppercase;color:#5f8599;margin-bottom:3px;}',
+                    // A row of controls keeps its size and sits left. Stretching them to the
+                    // full width was worse than cramped: a lone remove cross became a
+                    // full-width bar that reads as the main action on the card.
+                    // THE CONTROLS GO UNDER THE TEXT, on their own line. Left on the same row
+                    // they won, and the text beside them was squeezed into a column three words
+                    // wide: "14 hours ago" came out as three lines. Full width here means the
+                    // line, not the buttons -- those keep their size and sit left.
+                    '  .baja-console-shell .cs-rowacts{flex:1 1 100% !important;margin-top:10px;',
+                    '    justify-content:flex-start;}',
+                    '  .baja-console-shell .cs-rowacts>button{flex:0 0 auto;min-width:52px;}',
+                    // A row that laid its parts side by side stacks them.
+                    '  .baja-console-shell .cs-stack{flex-wrap:wrap !important;}',
+                    '  .baja-console-shell .cs-stack>*{min-width:0;}',
+                    '}'
+                ].join('\n');
+                (document.head || document.documentElement).appendChild(st);
+            } catch (e) { /* no sheet is the desktop layout, which is not a broken one */ }
+        };
+
         // The overlay and its head bar, returned as an element with the body left empty for
         // the console to fill. `menu` is the account pill's list: [{key, label, danger}].
         //
@@ -122,8 +214,10 @@ function () {
                 const old = document.getElementById(id);
                 if (old && old.parentNode) old.parentNode.removeChild(old);
             } catch (e) { }
+            ensureCss();
             const wrap = document.createElement('div');
             wrap.id = id;
+            wrap.className = 'baja-console-shell';
             wrap.style.cssText = 'position:fixed;inset:0;z-index:2147483000;overflow:auto;background:' + C.bg
                 + ';color:' + C.ink + ';font-family:' + FONT + ';';
             const items = (O.menu || []).map((m) => '<button type="button" data-go="' + esc(m.key)
@@ -214,15 +308,29 @@ function () {
             if (days < 14) return days + ' days ago';
             return when(iso);
         };
+        // A DATE WITHOUT A TIME IS A DAY, AND STAYS THAT DAY.
+        //
+        // "2026-09-29" parses as midnight UTC, so formatted in the reader's own zone it came out
+        // as 28 September everywhere west of London: a project typed as started on the 29th said
+        // the 28th back to the person who typed it. A bug that reads as a typo, which is why it
+        // survives.
+        //
+        // So a bare date is read and written in UTC, and a full timestamp -- which really is a
+        // moment, not a day -- is read in the reader's own zone as before.
+        const DAY_ONLY = /^\d{4}-\d{2}-\d{2}$/;
         const when = (iso) => {
-            const t = Date.parse('' + (iso || ''));
+            const raw = ('' + (iso || '')).trim();
+            const t = Date.parse(raw);
             if (!isFinite(t)) return '';
             try {
+                const dayOnly = DAY_ONLY.test(raw);
                 const d = new Date(t);
-                const sameYear = d.getFullYear() === new Date().getFullYear();
-                return d.toLocaleDateString(undefined, sameYear
+                const year = dayOnly ? d.getUTCFullYear() : d.getFullYear();
+                const opts = (year === new Date().getFullYear())
                     ? { month: 'short', day: 'numeric' }
-                    : { year: 'numeric', month: 'short', day: 'numeric' });
+                    : { year: 'numeric', month: 'short', day: 'numeric' };
+                if (dayOnly) opts.timeZone = 'UTC';
+                return d.toLocaleDateString(undefined, opts);
             } catch (e) { return ''; }
         };
         // A size somebody can read. Files here run from a few hundred bytes to tens of
@@ -235,7 +343,15 @@ function () {
             return (v / (1024 * 1024)).toFixed(v < 10 * 1024 * 1024 ? 1 : 0) + ' MB';
         };
 
-        return { esc, C, FONT, lbl, inp, reqInp, tag, sec, part, btn, frame, signInFirst,
-            wireMenu, ago, when, size };
+        // A CELL IN A ROW OF COLUMNS, which becomes a named field when the row is a stack.
+        // The label is written for the phone and hidden on a wide screen, where the column
+        // heading above says the same thing.
+        const cell = (label, inner) => '<label class="cs-cell">'
+            + '<span class="cs-cell-label">' + esc(label) + '</span>' + inner + '</label>';
+
+        return {
+            esc, C, FONT, lbl, inp, reqInp, tag, sec, part, btn, cell,
+            frame, signInFirst, wireMenu, ago, when, size, ensureCss
+        };
     })();
 }

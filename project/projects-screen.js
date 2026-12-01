@@ -230,11 +230,12 @@ function (opts) {
         // meant for Delete landing on Open if it missed by a pixel -- and the two are not
         // equally recoverable. The row is a div, and each action is its own control.
         const row = (r, i) => '<div class="ps-row" data-i="' + i + '" '
-            + 'style="display:flex;gap:12px;align-items:flex-start;margin-top:8px;'
+            + 'class="cs-stack" style="display:flex;gap:12px;align-items:flex-start;margin-top:8px;'
             + 'padding:13px 15px;border-radius:10px;background:rgba(255,255,255,0.03);'
             + 'border:1px solid rgba(255,255,255,0.10);">'
             + '<div style="flex:1 1 auto;min-width:0;">'
-            + '<div style="display:flex;gap:12px;align-items:baseline;">'
+            + '<div class="cs-stack" style="display:flex;gap:12px;align-items:baseline;'
+            + 'flex-wrap:wrap;">'
             + '<span style="font:600 15px system-ui;">' + esc(r.name) + '</span>'
             + (r.status ? ('<span style="font:600 10.5px system-ui;letter-spacing:.06em;'
                 + 'text-transform:uppercase;color:' + S.C.accent + ';">' + esc(r.status) + '</span>') : '')
@@ -258,7 +259,8 @@ function (opts) {
                 + 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(r.folder)
                 + '</div>') : '')
             + '</div>'
-            + '<div style="flex:0 0 auto;display:flex;gap:7px;align-items:center;">'
+            + '<div class="cs-rowacts" style="flex:0 0 auto;display:flex;gap:7px;'
+            + 'align-items:center;flex-wrap:wrap;">'
             + '<button type="button" class="ps-open" data-i="' + i + '" style="cursor:pointer;'
             + 'border-radius:7px;padding:7px 14px;font:700 12px system-ui;'
             + 'border:1px solid rgba(255,255,255,0.22);background:transparent;color:#fff;">Open</button>'
@@ -343,7 +345,7 @@ function (opts) {
             + '<div style="margin-top:5px;font:12.5px/1.6 system-ui;color:#fca5a5;max-width:60ch;">'
             + 'This removes the project file. The design, the workbook and the other files it '
             + 'points at are not touched. It cannot be undone.</div>'
-            + '<div style="margin-top:11px;display:flex;gap:8px;">'
+            + '<div class="cs-rowacts" style="margin-top:11px;display:flex;gap:8px;flex-wrap:wrap;">'
             + '<button type="button" id="ps-yes" style="cursor:pointer;border-radius:7px;'
             + 'padding:7px 15px;font:700 12px system-ui;border:1px solid #ef4444;background:#ef4444;'
             + 'color:#2b0707;">Delete it</button>'

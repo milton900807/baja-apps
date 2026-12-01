@@ -229,7 +229,7 @@ function (path, config) {
                 + '<label for="pc-summary" style="' + S.lbl + '">Summary' + S.tag('optional') + '</label>'
                 + '<textarea id="pc-summary" rows="3" placeholder="A sentence or two: what it is for, and for whom"'
                 + ' style="' + S.inp + 'resize:vertical;">' + esc(doc.summary) + '</textarea>'
-                + '<div style="display:flex;gap:12px;flex-wrap:wrap;">'
+                + '<div class="cs-stack" style="display:flex;gap:12px;flex-wrap:wrap;">'
                 + '<div style="flex:1 1 150px;"><label for="pc-status" style="' + S.lbl + '">Status</label>'
                 + '<select id="pc-status" style="' + S.inp + '">'
                 + ['Active', 'Planning', 'On hold', 'Complete', 'Stopped']
@@ -263,7 +263,8 @@ function (path, config) {
                         + 'not been done yet, which a missing row cannot.'
                 })
                 + SL.all(doc).map(slotRow).join('')
-                + '<div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-top:14px;">'
+                + '<div class="cs-stack" style="display:flex;gap:8px;align-items:flex-end;'
+                + 'flex-wrap:wrap;margin-top:14px;">'
                 + '<label style="flex:1 1 240px;max-width:360px;">'
                 + '<span style="' + S.lbl + 'margin-top:0;">Another position</span>'
                 + '<input id="pc-slot-new" placeholder="what else this project has to get to" '
@@ -300,7 +301,8 @@ function (path, config) {
             const f = p ? ((doc.files || []).filter((x) => x.path === p)[0] || { path: p }) : null;
             const nm = f ? ('' + (f.name || (('' + f.path).split('/').pop()) || 'file')) : '';
             const k = f ? K.of(nm) : null;
-            return '<div style="display:flex;gap:12px;align-items:flex-start;padding:12px 14px;'
+            return '<div class="cs-stack" style="display:flex;gap:12px;align-items:flex-start;'
+                + 'padding:12px 14px;'
                 + 'margin-top:8px;border-radius:10px;background:rgba(255,255,255,0.03);'
                 + 'border:1px solid ' + (p ? 'rgba(34,197,94,0.4)' : 'rgba(255,255,255,0.10)') + ';">'
                 + '<div style="flex:1 1 auto;min-width:0;">'
@@ -315,7 +317,8 @@ function (path, config) {
                     : ('<div style="margin-top:4px;font:12.5px/1.55 system-ui;color:' + S.C.dim
                         + ';max-width:60ch;">' + esc(slot.note) + '</div>'))
                 + '</div>'
-                + '<div style="flex:0 0 auto;display:flex;gap:6px;align-items:center;">'
+                + '<div class="cs-rowacts" style="flex:0 0 auto;display:flex;gap:6px;'
+                + 'align-items:center;flex-wrap:wrap;">'
                 + (p
                     ? ((k && k.app ? ('<button type="button" class="pc-slot-open" data-k="' + esc(slot.key)
                         + '" style="cursor:pointer;border-radius:7px;padding:6px 12px;font:700 11.5px '

@@ -252,24 +252,42 @@ function (opts) {
         S.wireMenu(wrap, ID, (k) => { if (k === 'back') leave(); });
         wrap.addEventListener('keydown', (e) => { if (e && e.key === 'Escape') leave(); });
 
-        const cell = (extra) => S.inp.replace('width:100%;', 'width:100%;') + (extra || '');
         const SMALL = 'box-sizing:border-box;background:' + S.C.field + ';color:' + S.C.fieldInk
             + ';border:1px solid rgba(159,195,214,0.28);border-radius:7px;padding:7px 8px;'
             + 'font:13px system-ui;width:100%;';
 
-        const rowHtml = (r, i) => '<div class="g-row" data-i="' + i + '" style="display:grid;'
-            + 'grid-template-columns:minmax(120px,1fr) 118px 132px 64px 96px 64px auto;gap:7px;'
+        // SIX COLUMNS ON A DESKTOP, A STACK OF NAMED FIELDS ON A PHONE.
+        //
+        // The columns need about 740px between them, so on a phone the row ran off the right
+        // edge and took % done and the three buttons with it: a stage could be typed but not
+        // moved or removed, and nothing said why. Narrowing them was not the answer -- a date
+        // field has a minimum of its own, and six fields at 60px is a row nobody can read.
+        //
+        // So the row is a grid that the shell stylesheet turns into a block below 760px, and
+        // each field carries a label (S.cell) that is hidden while the column heading above is
+        // doing that job. The heading row goes with the columns. One markup, two layouts, and
+        // nothing here measures the window: a phone turned on its side is a wide screen again
+        // the moment it is turned, which a width read once at draw time would miss.
+        const COLS = 'grid-template-columns:minmax(120px,1fr) 118px 132px 64px 96px 64px auto;';
+
+        const rowHtml = (r, i) => '<div class="g-row cs-cols" data-i="' + i + '" style="display:grid;'
+            + COLS + 'gap:7px;'
             + 'align-items:center;padding:8px;margin-top:7px;border-radius:9px;'
             + 'background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.10);">'
-            + '<input class="g-name" data-i="' + i + '" value="' + esc(r.name) + '" placeholder="what happens" style="' + SMALL + '">'
-            + '<select class="g-part" data-i="' + i + '" style="' + SMALL + '">'
-            + PARTS.map((p) => '<option' + (p === r.part ? ' selected' : '') + '>' + esc(p) + '</option>').join('')
-            + '</select>'
-            + '<input class="g-start" data-i="' + i + '" type="date" value="' + esc(r.start) + '" style="' + SMALL + '">'
-            + '<input class="g-weeks" data-i="' + i + '" inputmode="decimal" value="' + esc(r.weeks) + '" style="' + SMALL + 'text-align:right;">'
-            + '<input class="g-cost" data-i="' + i + '" inputmode="decimal" value="' + esc(r.cost || '') + '" placeholder="0" style="' + SMALL + 'text-align:right;">'
-            + '<input class="g-done" data-i="' + i + '" inputmode="numeric" value="' + esc(r.done || 0) + '" style="' + SMALL + 'text-align:right;">'
-            + '<div style="display:flex;gap:4px;">'
+            + S.cell('Stage', '<input class="g-name" data-i="' + i + '" value="' + esc(r.name)
+                + '" placeholder="what happens" style="' + SMALL + '">')
+            + S.cell('Part', '<select class="g-part" data-i="' + i + '" style="' + SMALL + '">'
+                + PARTS.map((p) => '<option' + (p === r.part ? ' selected' : '') + '>' + esc(p) + '</option>').join('')
+                + '</select>')
+            + S.cell('Starts', '<input class="g-start" data-i="' + i + '" type="date" value="'
+                + esc(r.start) + '" style="' + SMALL + '">')
+            + S.cell('Weeks', '<input class="g-weeks" data-i="' + i + '" inputmode="decimal" value="'
+                + esc(r.weeks) + '" style="' + SMALL + 'text-align:right;">')
+            + S.cell('Cost', '<input class="g-cost" data-i="' + i + '" inputmode="decimal" value="'
+                + esc(r.cost || '') + '" placeholder="0" style="' + SMALL + 'text-align:right;">')
+            + S.cell('% done', '<input class="g-done" data-i="' + i + '" inputmode="numeric" value="'
+                + esc(r.done || 0) + '" style="' + SMALL + 'text-align:right;">')
+            + '<div class="cs-rowacts" style="display:flex;gap:4px;">'
             + '<button type="button" class="g-up" data-i="' + i + '" title="Move up" style="' + SMALL
             + 'width:auto;cursor:pointer;padding:6px 9px;">↑</button>'
             + '<button type="button" class="g-dn" data-i="' + i + '" title="Move down" style="' + SMALL
@@ -278,27 +296,31 @@ function (opts) {
             + 'width:auto;cursor:pointer;padding:6px 9px;color:' + S.C.bad + ';">✕</button>'
             + '</div></div>';
 
-        const head = '<div style="display:grid;grid-template-columns:minmax(120px,1fr) 118px 132px 64px 96px 64px auto;'
+        const head = '<div class="cs-cols-head" style="display:grid;' + COLS
             + 'gap:7px;margin-top:14px;padding:0 8px;font:600 10.5px system-ui;letter-spacing:.07em;'
             + 'text-transform:uppercase;color:#5f8599;">'
             + '<div>Stage</div><div>Part</div><div>Starts</div><div style="text-align:right;">Weeks</div>'
             + '<div style="text-align:right;">Cost</div><div style="text-align:right;">% done</div>'
             + '<div style="width:112px;"></div></div>';
 
-        const mileHtml = (x, i) => '<div style="display:grid;grid-template-columns:1fr 132px auto;gap:7px;'
+        const mileHtml = (x, i) => '<div class="cs-cols" style="display:grid;'
+            + 'grid-template-columns:1fr 132px auto;gap:7px;'
             + 'align-items:center;padding:8px;margin-top:7px;border-radius:9px;'
             + 'background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.10);">'
-            + '<input class="g-mname" data-i="' + i + '" value="' + esc(x.name) + '" placeholder="what was reached" style="' + SMALL + '">'
-            + '<input class="g-mat" data-i="' + i + '" type="date" value="' + esc(x.at) + '" style="' + SMALL + '">'
+            + S.cell('Milestone', '<input class="g-mname" data-i="' + i + '" value="' + esc(x.name)
+                + '" placeholder="what was reached" style="' + SMALL + '">')
+            + S.cell('Date', '<input class="g-mat" data-i="' + i + '" type="date" value="'
+                + esc(x.at) + '" style="' + SMALL + '">')
+            + '<div class="cs-rowacts" style="display:flex;">'
             + '<button type="button" class="g-mrm" data-i="' + i + '" title="Remove" style="' + SMALL
             + 'width:auto;cursor:pointer;padding:6px 9px;color:' + S.C.bad + ';">✕</button>'
-            + '</div>';
+            + '</div></div>';
 
         const draw = () => {
             body.innerHTML = '<div style="flex:1 1 620px;max-width:1100px;">'
 
                 + S.sec('The schedule', { first: true })
-                + '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:12px;">'
+                + '<div class="cs-stack" style="display:flex;gap:12px;flex-wrap:wrap;margin-top:12px;">'
                 + '<label style="flex:1 1 220px;"><span style="' + S.lbl + '">Name</span>'
                 + '<input id="g-name" value="' + esc(model.name) + '" placeholder="what this schedule is for" style="' + S.inp + '"></label>'
                 + '<label style="flex:0 0 150px;"><span style="' + S.lbl + '">Starts</span>'

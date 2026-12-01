@@ -80,8 +80,18 @@ function (opts) {
                 + 'It is saved into your own files and then added here. Text files only: CSV, TSV, '
                 + 'plain text, JSON, FASTA. A spreadsheet or a PDF cannot be stored as it stands, '
                 + 'so export it as CSV first.</div>'
-                + '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px;">'
-                + '<input id="pf-file" type="file" style="font:12.5px system-ui;color:' + S.C.dim + ';max-width:100%;">'
+                // The native file input draws a light grey system button, which on this dark
+                // panel looks like a piece of another application. It is still the input doing
+                // the work -- a label wrapping it opens the same picker, with the same keyboard
+                // behaviour -- it is just not the thing being looked at.
+                + '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px;">'
+                + '<label for="pf-file" style="cursor:pointer;border-radius:8px;padding:9px 16px;'
+                + 'font:700 12.5px system-ui;border:1px solid rgba(79,208,230,0.5);'
+                + 'background:rgba(79,208,230,0.12);color:#cfeef6;display:inline-block;">'
+                + 'Choose a file\u2026</label>'
+                + '<input id="pf-file" type="file" '
+                + 'accept=".csv,.tsv,.txt,.json,.fa,.fasta,.md,text/*" '
+                + 'style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;">'
                 + '</div>'
                 + '<div id="pf-upout" style="margin-top:8px;font:12px/1.6 system-ui;color:' + S.C.dim + ';"></div>'
                 + '</div>')
@@ -213,7 +223,7 @@ function (opts) {
         // "you" is the true answer and is said once at the top rather than repeated down every
         // row as though it had been looked up per file. A file that arrived from somebody else
         // is a copy in this account, and the file system still says this account.
-        const row = (f, i) => '<div style="display:flex;gap:12px;align-items:center;'
+        const row = (f, i) => '<div class="cs-stack" style="display:flex;gap:12px;align-items:center;'
             + 'padding:11px 14px;margin-top:8px;border-radius:10px;background:rgba(255,255,255,0.03);'
             + 'border:1px solid rgba(255,255,255,0.10);">'
             + '<div style="flex:1 1 auto;min-width:0;">'

@@ -2660,6 +2660,40 @@ fi
     "project/gantt.js:SAVE IS ON THIS SCREEN, not two screens away" \
     "project/console.js:WRITING THE PROJECT, with no screen of its own attached"
 
+  # ---- the consoles on a phone ----------------------------------------------------
+  #
+  # These screens are built as HTML strings with inline styles, and an inline style
+  # cannot be overridden by a rule in a sheet -- which is fine until a phone, because a
+  # media query is the only way to say "below this width, differently" and an inline
+  # style has nowhere to put one. So the few things that must change on a narrow screen
+  # are driven from classes defined once in the shell.
+  #
+  # In the order of how much each mattered:
+  #
+  #   16px fields. Mobile Safari zooms the page in when a field smaller than 16px takes
+  #   focus and does not zoom back out. Every form here used 14px, so every tap on every
+  #   box left the page zoomed and scrolled sideways.
+  #
+  #   A flex item will not shrink below its content unless told it may. Each console puts
+  #   one column in the body with a basis of 460px; min-width defaults to min-content, so
+  #   the column refused to come down to a phone's width and took the screen with it.
+  #
+  #   The schedule's stage row needs 740px, so % done and the move and remove buttons ran
+  #   off the right edge: a stage could be typed but not moved or removed, and nothing
+  #   said why. It is now a row of columns the sheet turns into a stack of named fields.
+  #
+  # And a date with no time keeps its day. "2026-09-29" parses as midnight UTC, so read
+  # in the reader's own zone it came out as 28 September everywhere west of London: a
+  # project typed as started on the 29th said the 28th back to whoever typed it.
+  install_group "the consoles work on a phone" \
+    "baja/ui/console-shell.js:THESE SCREENS ARE WRITTEN IN INLINE STYLES" \
+    "baja/ui/console-shell.js:A DATE WITHOUT A TIME IS A DAY, AND STAYS THAT DAY" \
+    "project/gantt.js:SIX COLUMNS ON A DESKTOP, A STACK OF NAMED FIELDS ON A PHONE" \
+    "project/pick-from-files.js:The native file input draws a light grey system button" \
+    "project/console.js:class=\"cs-stack\" style=\"display:flex;gap:12px;align-items:flex-start;" \
+    "project/dashboard.js:class=\"cs-stack\" style=\"display:flex;gap:12px;align-items:flex-start;" \
+    "project/projects-screen.js:class=\"cs-rowacts\" style=\"flex:0 0 auto;display:flex;gap:7px;"
+
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
 #
 # A patch rather than a copy (manchester/karyotype.js is 20,000 lines and not otherwise part

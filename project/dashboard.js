@@ -195,7 +195,8 @@ function (path, config) {
             // the date the FILE last changed: a design saved this morning may have been the
             // primary design since August, and this page should say August.
             const when = p ? S.when(SL.dateOf(doc, slot.key)) : '';
-            return '<div style="display:flex;gap:12px;align-items:flex-start;padding:13px 15px;'
+            return '<div class="cs-stack" style="display:flex;gap:12px;align-items:flex-start;'
+                + 'padding:13px 15px;'
                 + 'margin-top:8px;border-radius:10px;'
                 + (p
                     ? ('background:' + (isFirst ? 'rgba(251,191,36,0.07)' : 'rgba(34,197,94,0.06)')
