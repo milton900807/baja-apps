@@ -270,14 +270,12 @@ function (opts) {
                 // AND A WAY PAST IT. Sharing with one person who is in no group is an ordinary
                 // thing to want, and a screen whose only other button is Cancel turns it into
                 // starting over.
+                // The button says what it does, so there is nothing to explain above it.
                 + (picking
                     ? ('<div style="margin-top:18px;padding-top:16px;'
                         + 'border-top:1px dotted rgba(159,195,214,0.26);">'
-                        + '<div style="font:12.5px/1.6 system-ui;color:' + S.C.quiet
-                        + ';max-width:62ch;">Sharing with somebody who is not in a group? '
-                        + 'Carry on and type their address on the next screen.</div>'
-                        + '<div style="margin-top:10px;">' + A('gs-skip', 'Type an address instead')
-                        + '</div></div>')
+                        + A('gs-skip', 'Share with user')
+                        + '</div>')
                     : '')
                 + '</div>';
             wire();

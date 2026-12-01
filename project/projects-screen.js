@@ -475,8 +475,8 @@ function (opts) {
                     // the next screen anyway is not that theory being right, it is a button that
                     // does not do what it says.
                     if (!picked) return;
-                    // "Type an address instead" is not Cancel: it carries on to the dialog with
-                    // nothing filled in.
+                    // "Share with user" is not Cancel: it carries on to the dialog with nothing
+                    // filled in, for sharing with somebody who is in no group.
                     if (picked.skip) picked = null;
                     else if (how === 'together') {
                         // The group route does not need the dialog at all.
