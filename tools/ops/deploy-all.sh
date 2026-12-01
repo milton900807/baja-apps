@@ -2694,6 +2694,34 @@ fi
     "project/dashboard.js:class=\"cs-stack\" style=\"display:flex;gap:12px;align-items:flex-start;" \
     "project/projects-screen.js:class=\"cs-rowacts\" style=\"flex:0 0 auto;display:flex;gap:7px;"
 
+  # ---- a project says where it has got to, in one line ----------------------------
+  #
+  # Saving a project now writes a one-line summary, shown at the top of the project page
+  # and in the list of projects.
+  #
+  # THE ORDER IS THE WHOLE POINT. project/status-note.js reads the project and works out
+  # where it stands with NO MODEL INVOLVED: positions filled, what the schedule says,
+  # which stage today falls in, what is late. It then compares that against the status
+  # the LAST sentence was written from, which the note carries with it -- so "what
+  # happened last time" is the difference between two snapshots of the same facts, not a
+  # model's recollection. Only then is a model asked to read those facts aloud.
+  #
+  # The line sits where a reader stops reading and starts believing, so: every figure in
+  # it is in the status object stored beside it, the prompt forbids rounding "70% done"
+  # into "nearly finished" and forbids judgement and advice, and the line is marked as
+  # written by a model rather than shown as something the project measured.
+  #
+  # An unreachable model costs the writing and nothing else: the save already happened,
+  # the status object is still right, and the screens fall back to a plainer line
+  # assembled from it.
+  install_group "a project summarizes where it has got to when it is saved" \
+    "project/status-note.js:WHERE A PROJECT HAS GOT TO, AS A FACT AND THEN AS A SENTENCE" \
+    "py/bio/project/status-line.py:THE FACTS ARE WORKED OUT BEFORE THIS RUNS" \
+    "project/console.js:THE ONE-LINE SUMMARY, BUILT AFTER THE SAVE AND NEVER BEFORE IT" \
+    "project/console.js:CALLED A DESCRIPTION, NOT A SUMMARY" \
+    "project/dashboard.js:WHERE IT STANDS, FIRST" \
+    "project/projects-screen.js:WHERE IT HAS GOT TO, in the project"
+
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
 #
 # A patch rather than a copy (manchester/karyotype.js is 20,000 lines and not otherwise part

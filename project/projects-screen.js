@@ -26,6 +26,7 @@ function (opts) {
     return new Promise(async (resolve) => {
         const O = opts || {};
         const S = await exec('baja/ui/console-shell.js');
+        const SN = await exec('project/status-note.js');
         const esc = S.esc;
         const host = (window['env'] && window['env']['apiUrl']) || window.location.origin;
         const user = ('' + ((typeof getUser === 'function' ? getUser() : '') || '')).trim();
@@ -213,6 +214,10 @@ function (opts) {
                 primary: ok ? ('' + (doc.primary || '')) : '',
                 updated: ok ? ('' + (doc.updated || '')) : '',
                 updatedBy: ok ? ('' + (doc.updatedBy || '')) : '',
+                // The whole document, for the one line at the top of the row. It is already
+                // read and parsed to get the name and the file count; keeping it costs nothing
+                // and saves reading every project a second time to summarize it.
+                doc: ok ? doc : null,
                 broken: !ok
             };
         }));
@@ -229,8 +234,8 @@ function (opts) {
         // With Delete on the row as well, a row that is itself a button would mean a press
         // meant for Delete landing on Open if it missed by a pixel -- and the two are not
         // equally recoverable. The row is a div, and each action is its own control.
-        const row = (r, i) => '<div class="ps-row" data-i="' + i + '" '
-            + 'class="cs-stack" style="display:flex;gap:12px;align-items:flex-start;margin-top:8px;'
+        const row = (r, i) => '<div class="ps-row cs-stack" data-i="' + i + '" '
+            + 'style="display:flex;gap:12px;align-items:flex-start;margin-top:8px;'
             + 'padding:13px 15px;border-radius:10px;background:rgba(255,255,255,0.03);'
             + 'border:1px solid rgba(255,255,255,0.10);">'
             + '<div style="flex:1 1 auto;min-width:0;">'
@@ -253,6 +258,12 @@ function (opts) {
                     + (r.updatedBy ? (' \u00b7 saved by ' + esc(r.updatedBy === user ? 'you' : r.updatedBy)) : '')
                     + (r.primary ? (' · primary: ' + esc((r.primary.split('/').pop() || ''))) : '')))
             + '</div>'
+            // WHERE IT HAS GOT TO, in the project's own words -- the line written when it was
+            // last saved, or, for one saved before summaries existed, the line its own figures
+            // make. Under the facts rather than over them: the name and the save date are what
+            // somebody scans a list by, and the sentence is what they read once they have found
+            // the row they wanted.
+            + (r.doc ? SN.banner(r.doc, S, { compact: true }) : '')
             // WHERE IT IS. A project can be anywhere in the account now, so two can carry the
             // same name in different folders and the name alone would not tell them apart.
             + (r.folder ? ('<div style="margin-top:3px;font:11px system-ui;color:#5f8599;'

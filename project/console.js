@@ -70,6 +70,10 @@ function (path, config) {
             // different fact: a design saved this morning may have been the primary design since
             // August, and the page should say August.
             extraSlots: [], slotDates: {},
+            // The one-line summary and the facts it was written from. Null until a save has
+            // built one. The status object travels WITH the sentence so the next save can say
+            // what moved, and so a reader can check the sentence against the figures.
+            note: null,
             // WHO, AS WELL AS WHEN. A file system records only when a file changed, so "last
             // saved by" can only be true for the documents this application writes itself --
             // and a project is one of them. Recorded at the moment of saving, by the account
@@ -96,6 +100,7 @@ function (path, config) {
         // with. A schedule built here is the same object they carry, so there is one picture of
         // what a plan looks like rather than a second one that drifts from it.
         const PV = await exec('fundraise/plan-view.js');
+        const SN = await exec('project/status-note.js');
         const kindOf = (name) => K.of(name);
 
         // WHAT /load-file ACTUALLY ANSWERS WITH. Not { value }: it reads the file, inflates it
@@ -220,13 +225,18 @@ function (path, config) {
 
         const draw = () => {
             const files = doc.files || [];
+            const banner = SN.banner(doc, S);
             body.innerHTML = '<div class="pc-col" style="flex:1 1 460px;max-width:720px;">'
-                + S.sec('The project', { first: true })
+                + banner
+                + S.sec('The project', { first: !banner })
                 + '<label for="pc-name" style="' + S.lbl + 'margin-top:12px;color:' + S.C.warnInk
                 + ';">Project name' + S.tag(doc.name ? '' : 'required') + '</label>'
                 + '<input id="pc-name" value="' + esc(doc.name) + '" placeholder="What this project is"'
                 + ' style="' + (doc.name ? S.inp : S.reqInp) + '"/>'
-                + '<label for="pc-summary" style="' + S.lbl + '">Summary' + S.tag('optional') + '</label>'
+                // CALLED A DESCRIPTION, NOT A SUMMARY. The page now carries a summary of its own
+                // at the top, written at each save; two things called the same word on one page
+                // is one too many, and this is the one somebody types.
+                + '<label for="pc-summary" style="' + S.lbl + '">Description' + S.tag('optional') + '</label>'
                 + '<textarea id="pc-summary" rows="3" placeholder="A sentence or two: what it is for, and for whom"'
                 + ' style="' + S.inp + 'resize:vertical;">' + esc(doc.summary) + '</textarea>'
                 + '<div class="cs-stack" style="display:flex;gap:12px;flex-wrap:wrap;">'
@@ -405,6 +415,9 @@ function (path, config) {
                             doc.plan = p;
                             dirty = true;
                             await writeDoc();
+                            // A schedule is most of what the summary is about, so a save from
+                            // that screen earns a new one as much as a save from this one.
+                            addNote();
                         }
                     });
                     // Whether or not it saved along the way, the plan it was last holding is
@@ -676,6 +689,47 @@ function (path, config) {
             return docPath;
         };
 
+        // THE ONE-LINE SUMMARY, BUILT AFTER THE SAVE AND NEVER BEFORE IT.
+        //
+        // The project is written first and the sentence is written second, as its own save. Two
+        // reasons, and the first is the one that decides it: a model takes seconds and can fail,
+        // and nothing about pressing Save should wait on a sentence or be lost to one. The
+        // second is that the sentence describes the project AS SAVED, so it has to be written
+        // from what actually reached the server rather than from what was about to.
+        //
+        // The status object is worked out here, from the document, with no model involved
+        // (project/status-note.js), and the previous one travels with the previous sentence, so
+        // "what happened last time" is the difference between two snapshots of the same facts
+        // rather than a model's impression. If the sentence cannot be written, the status object
+        // is saved on its own and the screens read their plainer summary off it.
+        let noting = false;
+        const addNote = async () => {
+            if (noting) return;
+            noting = true;
+            try {
+                const st = SN.build(doc, user);
+                const ch = SN.changed(doc.note && doc.note.status, st);
+                const got = await SN.ask(st, ch);
+                doc.note = {
+                    line: got.line || '',
+                    // Said plainly, because this sits where a measurement would: the sentence
+                    // is a model reading the status object aloud, and the object is beside it.
+                    written_by: got.line ? 'model' : '',
+                    model: got.model || '',
+                    built: new Date().toISOString(),
+                    status: st,
+                    changed: ch
+                };
+                // A second write, quiet: the project is already safe and this only adds to it.
+                // A failure here loses the sentence, not the work.
+                try { await writeDoc(); } catch (e) { }
+                draw();
+            } catch (e) {
+                // Nothing to report: the project saved, and a project with no sentence shows
+                // the one its own figures make.
+            } finally { noting = false; }
+        };
+
         const save = async () => {
             if (!('' + (doc.name || '')).trim()) {
                 alarm('Give the project a name first.');
@@ -688,6 +742,9 @@ function (path, config) {
                 await writeDoc();
                 alarm('');
                 if (b) { b.textContent = 'Saved'; setTimeout(() => { try { b.textContent = 'Save'; } catch (e) { } }, 1400); }
+                // Not awaited: the save is done and the person can carry on. The summary lands
+                // a moment later and redraws the one line it belongs to.
+                addNote();
                 return true;
             } catch (e) {
                 alarm('Not saved: ' + (e && e.message ? e.message : e));

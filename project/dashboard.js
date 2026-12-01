@@ -25,6 +25,7 @@ function (path, config) {
         const SL = await exec('project/slots.js');
         // One renderer for a plan, shared with the project console and the public campaign page.
         const PV = await exec('fundraise/plan-view.js');
+        const SN = await exec('project/status-note.js');
         const esc = S.esc;
         const host = (window['env'] && window['env']['apiUrl']) || window.location.origin;
         const user = ('' + ((typeof getUser === 'function' ? getUser() : '') || '')).trim();
@@ -233,13 +234,18 @@ function (path, config) {
         // plan this page says is not there, rather than an empty frame with a heading over it.
         const plan = PV.clean(doc.plan);
 
+        // WHERE IT STANDS, FIRST. One line before the headings, because somebody opening a
+        // project they have not touched for three weeks wants the answer before the layout.
+        const banner = SN.banner(doc, S);
+
         body.innerHTML = '<div style="flex:1 1 520px;max-width:820px;">'
-            + S.sec('The project', { first: true })
+            + banner
+            + S.sec('The project', { first: !banner })
             + (doc.summary
                 ? ('<div style="margin-top:12px;font:14px/1.7 system-ui;color:#d6e4f0;max-width:68ch;">'
                     + esc(doc.summary) + '</div>')
                 : ('<div style="margin-top:12px;font:13px system-ui;color:' + S.C.dim + ';">'
-                    + 'No summary. <b>Edit</b> adds one.</div>'))
+                    + 'No description. <b>Edit</b> adds one.</div>'))
             + '<div style="margin-top:16px;display:flex;gap:26px;flex-wrap:wrap;">'
             + fact('Status', esc(doc.status || ''))
             + fact('Started', esc(when(doc.started)) || (doc.started ? esc(doc.started) : ''))

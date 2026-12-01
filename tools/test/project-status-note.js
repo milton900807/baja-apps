@@ -1,0 +1,218 @@
+// WHERE A PROJECT HAS GOT TO: A FACT, AND THEN A SENTENCE.
+//
+//     node tools/test/project-status-note.js
+//
+// Saving a project now writes a one-line summary that shows at the top of the project page and
+// in the list of projects. That line is in the place where a reader stops reading and starts
+// believing, so almost everything here is about keeping it honest.
+//
+// THE ORDER IS THE POINT. project/status-note.js reads the project and works out where it
+// stands with NO MODEL INVOLVED: which positions are filled, what the schedule says, which stage
+// today falls in, what is late. Then it compares that against the status the LAST sentence was
+// written from, which the note carries with it, and that difference is what "what happened last
+// time" means -- two snapshots of the same facts, not a model's recollection. Only then is a
+// model asked to read those facts aloud in one sentence.
+//
+// WHAT THIS PINS.
+//
+//   A NUMBER IN THE SENTENCE IS A NUMBER ON THE PAGE. Everything the model is given is in the
+//   status object, and the status object is stored beside the sentence, so any figure in it can
+//   be checked. The prompt forbids rounding "70% done" into "nearly finished".
+//
+//   A MODEL'S SENTENCE SAYS IT IS ONE. It is marked as written by a model rather than shown as
+//   something the project measured.
+//
+//   NO MODEL, NO PROBLEM. If the model cannot be reached the save still happens, the status
+//   object is still right, and the screens fall back to a line assembled from that object --
+//   plainer, and never wrong.
+//
+//   LATE MEANS PAST ITS END AND UNFINISHED, and only on a plan that records progress at all.
+//   A forecast records none, so calling every stage of one late would be the first sentence on
+//   every project that has not started.
+//
+//   SAVING IS NOT HELD UP BY WRITING. The project is written first and the sentence second, as
+//   its own save, because a model takes seconds and can fail.
+const fs = require('fs');
+
+let fails = 0;
+const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
+const codeOf = (t) => t.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
+
+const snSrc = fs.readFileSync('project/status-note.js', 'utf8');
+const con = fs.readFileSync('project/console.js', 'utf8');
+const dash = fs.readFileSync('project/dashboard.js', 'utf8');
+const list = fs.readFileSync('project/projects-screen.js', 'utf8');
+const py = fs.readFileSync('py/bio/project/status-line.py', 'utf8');
+
+const DAY = 86400000;
+const iso = (t) => new Date(t).toISOString();
+
+(async () => {
+    // The real module, with the real slots and the real renderer behind it.
+    const mods = {
+        'project/slots.js': fs.readFileSync('project/slots.js', 'utf8'),
+        'fundraise/plan-view.js': fs.readFileSync('fundraise/plan-view.js', 'utf8'),
+        'project/status-note.js': snSrc
+    };
+    const cache = {};
+    let asked = null;
+    let failModel = false;
+    const exec = async (path, ...args) => {
+        if (path === '/py/bio/project/status-line.py') {
+            asked = { status: JSON.parse(args[1]), changed: JSON.parse(args[2]) };
+            if (failModel) throw new Error('model unreachable');
+            return { status: 'OK', line: 'Synthesis is running at 70% done; the primary screen was filled with screen.csv.', model: 'claude-sonnet-5-5' };
+        }
+        if (!mods[path]) throw new Error('no module ' + path);
+        if (!cache[path]) cache[path] = new Function('exec', 'return (' + mods[path] + ')')(exec);
+        return await cache[path](...args);
+    };
+    global.EngineMonitor = function () { };
+    const SN = await exec('project/status-note.js');
+
+    const now = Date.now();
+    const doc = {
+        kind: 'project', name: 'SPTLC2', status: 'Active', started: '2026-09-29', due: '',
+        updated: iso(now), updatedBy: 'jeffmilto@gmail.com',
+        files: [{ path: '/u/p/sptlc2.baja', name: 'sptlc2.baja' }],
+        primary: '/u/p/sptlc2.baja',
+        extraSlots: [], slotDates: { primary: iso(now - 30 * DAY) },
+        plan: {
+            kind: 'program-plan', currency: 'USD', total: 260000,
+            phases: [
+                { name: 'Design', group: 'Design', start: iso(now - 60 * DAY), end: iso(now - 40 * DAY), cost: 10000, done: 100 },
+                { name: 'Synthesis', group: 'Synthesis', start: iso(now - 40 * DAY), end: iso(now + 10 * DAY), cost: 250000, done: 70 },
+                { name: 'Primary screen', group: 'Screening', start: iso(now + 12 * DAY), end: iso(now + 40 * DAY), cost: 0, done: 0 }
+            ],
+            milestones: [], groups: [{ name: 'Design', cost: 10000 }, { name: 'Synthesis', cost: 250000 }]
+        }
+    };
+
+    // ---- the facts, with no model anywhere near them ---------------------------------
+    const st = SN.build(doc, 'jeffmilto@gmail.com');
+    ok(st.name === 'SPTLC2' && st.state === 'Active', 'the status object carries what the project says it is');
+    ok(st.positions_total === 5 && st.positions_filled === 1, 'and how many positions are filled');
+    ok(st.positions[0].filled && st.positions[0].file === 'sptlc2.baja',
+        'with the file in each one named, so the sentence has something to name');
+    ok(st.schedule && st.schedule.stages === 3, 'the schedule is read through the renderer that draws it');
+    ok(st.schedule.now_running.length === 1 && st.schedule.now_running[0].name === 'Synthesis',
+        'the stage today falls in is worked out here, not guessed at by a model');
+    ok(st.schedule.now_running[0].done === 70, 'with its progress as recorded, unrounded');
+    ok(st.schedule.next_up && st.schedule.next_up.name === 'Primary screen', 'and the one after it');
+    ok(st.schedule.late.length === 0, 'a finished stage in the past is not late');
+
+    // ---- late is past its end AND unfinished -----------------------------------------
+    {
+        const d2 = JSON.parse(JSON.stringify(doc));
+        d2.plan.phases[1].end = iso(now - 11 * DAY);
+        const s2 = SN.build(d2, '');
+        ok(s2.schedule.late.length === 1 && s2.schedule.late[0].name === 'Synthesis',
+            'a stage past its end and unfinished is late');
+        ok(s2.schedule.late[0].days_over === 11, 'by a number of days anybody can check');
+
+        // A forecast records no progress at all, so none of it is late.
+        const d3 = JSON.parse(JSON.stringify(d2));
+        for (const ph of d3.plan.phases) ph.done = 0;
+        const s3 = SN.build(d3, '');
+        ok(s3.schedule.tracking_progress === false && s3.schedule.late.length === 0,
+            'a plan that records no progress has nothing late, because nothing is claimed about it');
+    }
+
+    // ---- what happened last time is a diff, not a memory -------------------------------
+    {
+        const before = SN.build(doc, '');
+        const after = JSON.parse(JSON.stringify(doc));
+        after.slots = { screen: '/u/p/screen.csv' };
+        after.slotDates.screen = iso(now);
+        after.files.push({ path: '/u/p/screen.csv', name: 'screen.csv' });
+        const st2 = SN.build(after, '');
+        const ch = SN.changed(before, st2);
+        ok(ch.some((x) => /Primary screen was filled with screen\.csv/.test(x)),
+            'filling a position since the last save is said, in words, with no model involved');
+        ok(ch.some((x) => /added 1 file/.test(x)), 'and so is a file arriving');
+        ok(SN.changed(before, before).length === 0,
+            'a project that did not change says nothing changed, rather than inventing movement');
+        ok(SN.changed(null, st2).length === 0,
+            'and a first-ever save has nothing to compare against, so it claims no history');
+    }
+
+    // ---- the model is given the facts and nothing else ---------------------------------
+    {
+        const ch = ['Primary screen was filled with screen.csv'];
+        const got = await SN.ask(st, ch);
+        ok(/70% done/.test(got.line), 'the sentence comes back');
+        ok(asked && asked.status.schedule.now_running[0].done === 70,
+            'and the model was handed the worked-out status, not the project document');
+        ok(asked.changed.length === 1, 'and the list of what moved');
+        ok(JSON.stringify(asked.status).indexOf('/u/p/') < 0,
+            'no full paths go out: a file is named, its place in the account is not');
+    }
+
+    // ---- no model, no problem ----------------------------------------------------------
+    {
+        failModel = true;
+        const got = await SN.ask(st, []);
+        failModel = false;
+        ok(got.line === '', 'an unreachable model returns no sentence rather than a made-up one');
+        const p = SN.plain(st);
+        ok(/Synthesis is running at 70% done/.test(p) && /1 of 5 positions filled/.test(p),
+            'and the facts still make a plainer line: ' + p);
+        ok(SN.text({ name: 'x', note: null, files: [], primary: '' }).byModel === false,
+            'a project with no sentence is not presented as having one');
+    }
+
+    // ---- a model's sentence says it is one ----------------------------------------------
+    {
+        const S = await (new Function('exec', 'return (' + fs.readFileSync('baja/ui/console-shell.js', 'utf8') + ')')(exec))();
+        const withNote = Object.assign({}, doc, {
+            note: { line: 'Synthesis is running at 70% done.', written_by: 'model',
+                model: 'claude-sonnet-5-5', built: iso(now), status: st, changed: [] }
+        });
+        const html = SN.banner(withNote, S);
+        ok(/Summary/.test(html), 'the line is marked as a summary rather than shown as a measurement');
+        ok(/claude-sonnet-5-5/.test(html), 'and names the model that wrote it');
+        ok(/70% done/.test(html), 'and shows the sentence');
+
+        const plainDoc = Object.assign({}, doc, { note: null });
+        const html2 = SN.banner(plainDoc, S);
+        ok(!/Summary/.test(html2),
+            'a line the project assembled from its own figures carries no such mark, having nothing to attribute');
+        ok(/positions filled/.test(html2), 'but is still shown');
+
+        // It must escape: the sentence arrives from a model and goes into a page.
+        const nasty = Object.assign({}, doc, {
+            note: { line: 'x <img src=q onerror=alert(1)> y', written_by: 'model', model: 'm', built: iso(now), status: st }
+        });
+        ok(SN.banner(nasty, S).indexOf('<img') < 0, 'and a sentence is escaped on the way into the page');
+    }
+
+    // ---- saving is not held up by writing -------------------------------------------------
+    {
+        const c = codeOf(con);
+        ok(/await writeDoc\(\);[\s\S]{0,400}addNote\(\);/.test(c),
+            'the project is written first and the sentence second');
+        ok(!/await addNote\(\)/.test(c), 'and the save does not wait on the model');
+        ok(/doc\.note = \{/.test(c) && /status: st/.test(c),
+            'the facts the sentence was written from are stored with it, so the next save can diff them');
+        ok(/written_by: got\.line \? 'model' : ''/.test(c), 'and the sentence records that a model wrote it');
+    }
+
+    // ---- all three screens show the same line, drawn by one definition ---------------------
+    for (const [name, src] of [['console', con], ['dashboard', dash], ['the projects list', list]]) {
+        ok(/SN\.banner\(/.test(codeOf(src)), name + ' shows the line');
+    }
+    ok((codeOf(dash).match(/font:14px\/1\.55 system-ui;color:#dff1f7/g) || []).length === 0,
+        'and none of them draws its own version of it');
+
+    // ---- the prompt forbids the things that would make the line unsafe ----------------------
+    ok(/ONLY WHAT YOU ARE GIVEN/.test(py), 'the prompt says the facts are the only source');
+    ok(/DO NOT ROUND, SOFTEN OR CHARACTERISE A NUMBER/.test(py), 'and that a figure is not to be softened');
+    ok(/NO JUDGEMENT AND NO ADVICE/.test(py), 'and that it is not to judge or advise');
+    ok(/temperature=0/.test(py), 'asked at temperature zero, since this is reporting and not writing');
+    ok(/resolve_model/.test(py), 'and through the one place a retired model id is mapped');
+    ok(/works\.resolve\(\{"status": "ERROR", "line": ""/.test(py),
+        'a failure returns no line rather than a half-written one');
+
+    console.log(fails ? '\n' + fails + ' failed' : '\nall good');
+    process.exit(fails ? 1 : 0);
+})();

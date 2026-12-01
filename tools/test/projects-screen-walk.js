@@ -52,11 +52,22 @@ const docs = {
     '/jeff@x.com/loose.project': '{ not json',
 };
 
+const MODS = {};
 const sandbox = () => {
     const body = document.body;
     return {
-        exec: async (p) => {
+        exec: async (p, ...a) => {
             if (p === 'baja/ui/console-shell.js') return SHELL;
+            // The row carries the project's own one-line summary now. This test is about the
+            // walk -- which files are found and how they are listed -- so the real module is
+            // loaded rather than stubbed: a banner that threw would take the whole list down,
+            // and that is worth finding here.
+            if (p === 'project/status-note.js' || p === 'project/slots.js'
+                || p === 'fundraise/plan-view.js') {
+                if (!MODS[p]) MODS[p] = new Function('exec',
+                    'return (' + fs.readFileSync(p, 'utf8') + ')')(sandbox().exec);
+                return await MODS[p](...a);
+            }
             throw new Error('unexpected exec ' + p);
         },
         GETJSON: async (url) => {
