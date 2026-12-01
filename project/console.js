@@ -287,12 +287,40 @@ function (path, config) {
                         + 'else belongs to this project.</div>')
                 + '</div>'
 
-                + S.sec('Status', {
-                    sub: 'The questions asked of a programme are always the same ones, and in '
-                        + 'this order. An empty position is an answer too: it says the thing has '
-                        + 'not been done yet, which a missing row cannot.'
-                })
-                + SL.all(doc).map(slotRow).join('')
+                // No standing explanation under the heading either: it said the same thing
+                // every time, to somebody who by now knows it, above the rows that are the
+                // actual answer.
+                + S.sec('Status')
+                + SL.all(doc).filter((x) => SL.pathOf(doc, x.key)).map(slotRow).join('')
+                // THE EMPTY POSITIONS, AS A ROW OF BUTTONS. The sentence each one used to print
+                // is its tooltip; the label says which question it answers, which is the part
+                // worth reading every time.
+                + (() => {
+                    const left = SL.all(doc).filter((x) => !SL.pathOf(doc, x.key));
+                    if (!left.length) return '';
+                    return '<div style="margin-top:' + (SL.filled(doc) ? '14' : '12') + 'px;">'
+                        + '<div style="font:12px system-ui;color:' + S.C.quiet + ';margin-bottom:8px;">'
+                        + (SL.filled(doc) ? 'Not yet:' : 'Nothing recorded yet. Add what there is:')
+                        + '</div>'
+                        + '<div style="display:flex;gap:8px;flex-wrap:wrap;">'
+                        + left.map((x) => '<button type="button" class="pc-slot-add" data-k="'
+                            + esc(x.key) + '" title="' + esc(x.note) + '" style="cursor:pointer;'
+                            + 'border-radius:8px;padding:8px 14px;font:700 12px system-ui;'
+                            + 'border:1px dashed rgba(159,195,214,0.42);background:rgba(255,255,255,0.02);'
+                            + 'color:#cfe6f0;">' + esc(x.label)
+                            // A position the project invented can be dropped, and with no row of
+                            // its own left to drop it from, the cross goes on the button.
+                            + '</button>'
+                            + (x.custom
+                                ? ('<button type="button" class="pc-slot-drop" data-k="' + esc(x.key)
+                                    + '" title="Remove the ' + esc(x.label) + ' position" '
+                                    + 'style="cursor:pointer;border-radius:8px;padding:8px 10px;'
+                                    + 'font:700 12px system-ui;border:1px solid rgba(255,255,255,0.14);'
+                                    + 'background:transparent;color:' + S.C.quiet + ';margin-left:-4px;">'
+                                    + '\u2715</button>')
+                                : '')).join('')
+                        + '</div></div>';
+                })()
                 + '<div class="cs-stack" style="display:flex;gap:8px;align-items:flex-end;'
                 + 'flex-wrap:wrap;margin-top:14px;">'
                 + '<label style="flex:1 1 240px;max-width:360px;">'
@@ -302,11 +330,12 @@ function (path, config) {
                 + A('pc-slot-addnew', 'Add it')
                 + '</div>'
 
+                // The explanation only while there is nothing to explain it ABOUT. Over a chart
+                // that is already on the screen, a paragraph saying what a chart is reads as
+                // filler, and it was three lines of it every single time.
                 + S.sec('Schedule and cost', {
-                    sub: 'What this project does, in what order, for how long and at what cost, drawn '
-                        + 'as a chart. Built here, and the same plan a fundraising campaign carries, so '
-                        + 'a project already scheduled does not get scheduled again to raise money '
-                        + 'against it.'
+                    sub: hasPlan() ? '' : 'What this project does, in what order, for how long and '
+                        + 'at what cost, drawn as a chart.'
                 })
                 + '<div id="pc-plan" style="margin-top:14px;"></div>'
                 + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;">'
@@ -314,16 +343,30 @@ function (path, config) {
                 + (hasPlan() ? A('pc-gantt-rm', 'Remove the schedule') : '')
                 + '</div>'
 
-                + S.sec('Still to come', {
-                    sub: 'A summary of the compounds on the primary design, read from the design this '
-                        + 'project already points at rather than typed again here.'
-                })
+                // "STILL TO COME" IS GONE. A page that tells its reader what it will do one day
+                // spends their attention on something they cannot use, every time they open it,
+                // and it is the one part of the page that is never about their project. The
+                // compound summary will turn up when it turns up.
+
                 + '</div>';
             wire();
             mark();
             drawPlan();
         };
 
+        // STATUS IS WHAT HAS HAPPENED, NOT A LIST OF WHAT HAS NOT.
+        //
+        // Every position used to get a row whether or not it was filled, and every empty one
+        // carried a sentence explaining what would go in it. Five cards of prose stood between
+        // the reader and anything that was true of their own project. The argument for it was
+        // that an empty position is itself an answer, and it is -- the first time somebody reads
+        // the page. By the third it is a script.
+        //
+        // So the filled positions are the section. The empty ones become a row of small buttons
+        // underneath, each one named for the position it fills, which is less to read AND fewer
+        // presses than finding the right card and pressing the button on it. The sentence that
+        // used to be printed is the button's tooltip, where it is available to somebody who
+        // wants it and silent to everybody else.
         const slotRow = (slot) => {
             const p = SL.pathOf(doc, slot.key);
             // The date the POSITION was filled, which the project wrote down at the time.
@@ -344,8 +387,7 @@ function (path, config) {
                         + '<div style="margin-top:2px;font:11.5px system-ui;color:' + S.C.dim + ';">'
                         + [esc(k ? k.kind : ''), (when ? esc('added ' + when) : '')]
                             .filter(Boolean).join(' \u00b7 ') + '</div>')
-                    : ('<div style="margin-top:4px;font:12.5px/1.55 system-ui;color:' + S.C.dim
-                        + ';max-width:60ch;">' + esc(slot.note) + '</div>'))
+                    : '')
                 + '</div>'
                 + '<div class="cs-rowacts" style="flex:0 0 auto;display:flex;gap:6px;'
                 + 'align-items:center;flex-wrap:wrap;">'
@@ -362,9 +404,8 @@ function (path, config) {
                         + '" style="cursor:pointer;border-radius:7px;padding:7px 14px;font:700 12px '
                         + 'system-ui;border:1px solid ' + S.C.go + ';background:' + S.C.go + ';color:'
                         + S.C.goInk + ';">' + esc(slot.verb) + '</button>'))
-                // A position the project added is the project's to drop again. The five every
-                // programme has are not: an empty one is an answer, so there is nothing to
-                // tidy away.
+                // A position the project added is the project's to drop again. The built-in
+                // five are not: they are the questions asked of every programme.
                 + (slot.custom
                     ? ('<button type="button" class="pc-slot-drop" data-k="' + esc(slot.key)
                         + '" title="Remove this position" style="cursor:pointer;border-radius:7px;'

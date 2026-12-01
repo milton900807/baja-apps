@@ -2584,8 +2584,8 @@ fi
   # a project saved before this existed says "not recorded" rather than guessing.
   install_group "the named positions a project fills, and when each file was last saved" \
     "project/slots.js:THE NAMED POSITIONS A PROJECT FILLS" \
-    "project/console.js:An empty position is an answer too: it says the thing has" \
-    "project/dashboard.js:AN EMPTY POSITION IS SHOWN, not skipped" \
+    "project/console.js:STATUS IS WHAT HAS HAPPENED, NOT A LIST OF WHAT HAS NOT" \
+    "project/dashboard.js:STATUS IS WHAT HAS HAPPENED, NOT A LIST OF WHAT HAS NOT" \
     "project/find-files.js:MOST RECENTLY SAVED FIRST" \
     "baja/ui/console-shell.js:WHEN SOMETHING HAPPENED, said the way a person would say it" \
     "project/projects-screen.js:WHO, when the project recorded one"
@@ -2733,7 +2733,7 @@ fi
   install_group "the summary names what happened instead of counting positions" \
     "project/status-note.js:NOT A COUNT OF POSITIONS" \
     "py/bio/project/status-line.py:NEVER COUNT THE POSITIONS" \
-    "project/dashboard.js:The count only while there is something to count"
+    "project/dashboard.js:No count either. Said once and by name"
 
   # ---- the file row's role dropdown IS the positions ------------------------------
   #

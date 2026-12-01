@@ -117,7 +117,9 @@ const SL = new Function('return (' + slotsSrc + ')();')();
     // ---- both screens read the whole list from one definition ------------------------------------
     ok(/SL\.all\(doc\)/.test(codeOf(con)), 'the console lists every position, built-in and added');
     ok(/SL\.all\(doc\)/.test(codeOf(dash)), 'and so does the dashboard');
-    ok(/SL\.count\(doc\)/.test(codeOf(dash)), 'and counts against the whole list, not the five');
+    // The count is gone: "0 of 5 filled in" over five rows that each said "Not yet" was the
+    // same nothing said twice, and once the empty rows went there was nothing left to count.
+    ok(!/of ' \+ SL\.count\(doc\)/.test(codeOf(dash)), 'and neither screen counts them at the reader');
     ok(/SL\.dateOf/.test(codeOf(con)) && /SL\.dateOf/.test(codeOf(dash)),
         'and both show when a position was filled');
     ok(!/extraSlots/.test(codeOf(dash)), 'neither screen reaches past the module into the raw field');
@@ -146,6 +148,36 @@ const SL = new Function('return (' + slotsSrc + ')();')();
             'the Primary button goes the same way, so the primary design is dated like the rest');
         ok(!/doc\.primary = f\.path/.test(code),
             'and nothing sets the primary design by hand any more');
+    }
+
+    // ---- Status shows what happened, not a list of what has not ------------------------------
+    //
+    // Every position used to get a row whether or not it was filled, and every empty one carried
+    // a sentence explaining what would go in it. Five cards of standing prose stood between the
+    // reader and anything true of their own project. "An empty position is itself an answer" is
+    // right the first time somebody reads the page and a script by the third.
+    {
+        const con = fs.readFileSync('project/console.js', 'utf8');
+        const dash = fs.readFileSync('project/dashboard.js', 'utf8');
+        const cc = codeOf(con), dc = codeOf(dash);
+
+        for (const [nm, code] of [['the console', cc], ['the dashboard', dc]]) {
+            ok(/filter\(\(x\) => SL\.pathOf\(doc, x\.key\)\)/.test(code),
+                nm + ' lists the positions that are filled');
+            ok(!/Not yet\. ' \+ esc\(slot\.note\)/.test(code) && !/esc\(slot\.note\) \+ '<\/div>'/.test(code),
+                nm + ' does not print a paragraph about each position that is not');
+        }
+        // Nothing is unsaid: what is missing is named, once.
+        ok(/Not yet: ' \+ esc\(left\.join/.test(dc),
+            'the dashboard names what is missing in one line rather than a card each');
+        ok(/title="' \+ esc\(x\.note\)/.test(cc),
+            'and in the console the sentence becomes the add button\u2019s tooltip, available and silent');
+        ok(/class="pc-slot-add" data-k="'\s*\+ esc\(x\.key\)/.test(cc),
+            'with a button per empty position, which is fewer presses than a card each as well as less to read');
+
+        // The page does not advertise its own roadmap to somebody reading their project.
+        ok(!/Still to come/.test(cc) && !/Still to come/.test(dc), 'and nothing promises future features');
+        ok(!/An empty position is an answer too/.test(cc), 'nor explains itself above the answer');
     }
 
     console.log(fails ? '\n' + fails + ' failed' : '\nall good');

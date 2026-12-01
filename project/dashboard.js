@@ -186,6 +186,18 @@ function (path, config) {
                 + '</div></div>';
         };
 
+        // STATUS IS WHAT HAS HAPPENED, NOT A LIST OF WHAT HAS NOT.
+        //
+        // This section used to print every position whether or not it was filled, each empty one
+        // carrying a sentence explaining what would go in it: five cards of "Not yet. The screen
+        // these compounds went into, and the one its conclusions rest on." before the reader got
+        // to anything that was actually true of the project. The argument for it was that an
+        // empty position is itself an answer, and it is -- the first time somebody reads the
+        // page. By the third time it is a script, and it pushes the real content off the screen.
+        //
+        // So the filled ones are the section, and what is missing is said once, by name, in a
+        // line underneath. The reader still learns there is no dose-response; they just do not
+        // read a paragraph about it.
         const slotRow = (slot) => {
             const p = SL.pathOf(doc, slot.key);
             const f = p ? (files.filter((x) => x.path === p)[0] || { path: p }) : null;
@@ -214,8 +226,7 @@ function (path, config) {
                         + '<div style="margin-top:2px;font:12px system-ui;color:' + S.C.dim + ';">'
                         + [esc(k ? k.kind : ''), (when ? esc('added ' + when) : '')]
                             .filter(Boolean).join(' \u00b7 ') + '</div>')
-                    : ('<div style="margin-top:4px;font:12.5px/1.6 system-ui;color:' + S.C.dim
-                        + ';max-width:62ch;">Not yet. ' + esc(slot.note) + '</div>'))
+                    : '')
                 + '</div>'
                 + (p && k && k.app
                     ? ('<button type="button" class="pd-slot" data-k="' + esc(slot.key)
@@ -272,14 +283,28 @@ function (path, config) {
             // data underneath. Read top to bottom this section is the history of the programme,
             // which is what somebody opening a project is usually after.
             //
-            // AN EMPTY POSITION IS SHOWN, not skipped. "No dose-response yet" is an answer; a
-            // row that simply is not there reads as a page that forgot to mention it.
-            + S.sec('Status', {
-                // The count only while there is something to count. "0 of 5 filled in" under a
-                // list of five rows that each say "Not yet" is the same nothing said twice.
-                sub: SL.filled(doc) ? (SL.filled(doc) + ' of ' + SL.count(doc) + ' filled in.') : ''
-            })
-            + SL.all(doc).map(slotRow).join('')
+            // AN EMPTY POSITION GETS A NAME AND NOT A ROW. It used to get a row, on the argument
+            // that "no dose-response yet" is an answer and a missing row reads as a page that
+            // forgot to mention it. Both true, and both outweighed by what it cost: five cards
+            // of standing prose above the handful of rows that were true of this project. The
+            // names are listed in one line underneath instead, so nothing is unsaid and nothing
+            // is said five times.
+            //
+            // No count either. Said once and by name beats counted: "0 of 5 filled in" over
+            // five rows that each said "Not yet" was the same nothing said twice.
+            + S.sec('Status')
+            + (SL.all(doc).filter((x) => SL.pathOf(doc, x.key)).map(slotRow).join('')
+                || ('<div style="margin-top:12px;font:13px/1.65 system-ui;color:' + S.C.dim
+                    + ';max-width:64ch;">Nothing recorded against this project yet. '
+                    + '<b>Edit</b> adds the design, the order, the screens and the data.</div>'))
+            // WHAT IS NOT THERE, SAID ONCE AND BY NAME. A reader does still need to know that
+            // there is no dose-response; they do not need a paragraph about what one would be.
+            + (() => {
+                const left = SL.all(doc).filter((x) => !SL.pathOf(doc, x.key)).map((x) => x.label);
+                if (!left.length || !SL.filled(doc)) return '';
+                return '<div style="margin-top:12px;font:12.5px/1.6 system-ui;color:#6f99ad;">'
+                    + 'Not yet: ' + esc(left.join(', ').toLowerCase()) + '.</div>';
+            })()
 
             + S.sec('Its files (' + files.length + ')')
             + (files.length
@@ -299,14 +324,12 @@ function (path, config) {
                 })
                     + '<div id="pd-plan" style="margin-top:16px;"></div>')
                 : (S.sec('Schedule and cost', {
-                    sub: 'Not built yet. <b>Edit</b> adds a schedule: the stages in order, how long '
-                        + 'each takes, what it costs and how far along it is, drawn as a chart.'
+                    sub: 'Not built yet. <b>Edit</b> adds one.'
                 })))
 
-            + S.sec('Still to come', {
-                sub: 'A summary of the compounds on the primary design, read from the design this '
-                    + 'project points at rather than entered again here.'
-            })
+            // "Still to come" removed: see project/console.js. A page does not advertise its
+            // own roadmap to somebody who opened it to read their project.
+
             + '</div>';
 
         // AFTER the body is in the document: the renderer writes its own markup, and building

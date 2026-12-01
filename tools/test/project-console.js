@@ -177,8 +177,14 @@ ok(/seenDir\[q\]/.test(find), 'and no folder is walked twice');
 ok(/label: 'Project Manager'/.test(apps) && /path: 'project\/console'/.test(apps),
     'the app is registered, so there is a way in that is not a typed URL');
 
-// ---- AND IT SAYS WHAT IS NOT BUILT YET --------------------------------------------------------
-ok(/Still to come/.test(con), 'the sections that are not built yet are named');
+// ---- AND IT DOES NOT ADVERTISE ITS OWN ROADMAP ------------------------------------------------
+//
+// It used to carry a "Still to come" section naming what had not been built. The intent was
+// honesty -- better to say a thing is missing than to let somebody hunt for it -- but it is the
+// one part of the page that is never about the reader's project, and they read it every time
+// they open one. What is missing from a project is worth saying; what is missing from the
+// application belongs in its release notes.
+ok(!/Still to come/.test(codeOf(con)), 'the page does not spend the reader\u2019s attention on unbuilt features');
 ok(/fundraise\/plan-editor\.js and plan-view\.js/.test(con),
     'with where they will come from, which is code that already exists');
 
