@@ -2926,6 +2926,29 @@ fi
   install_group "the Groups button works with no projects" \
     "project/projects-screen.js:THE HEAD BAR IS WIRED ONCE, HERE, WITH THE OTHER TWO"
 
+  # ---- administering subscriptions ------------------------------------------------
+  #
+  # Adding and removing subscriptions, for one person or a whole domain.
+  #
+  # THE GATE IS ON THE SERVER AND IT IS A VERIFIED SESSION. The check in applications.js
+  # decides only whether the entry is worth drawing: the module is one anybody can run,
+  # and a browser is the one place a client-side check is trivially removed. What
+  # refuses is /admin/subscriptions, which reads the HMAC session the server itself
+  # minted and answers 403 to a caller who merely SAYS they are the administrator --
+  # everything else in that server identifies people by the address a request claims,
+  # which is a one-line curl away from anybody granting themselves a subscription.
+  #
+  # SO THIS SCREEN DOES NOTHING UNTIL THE SERVER SIDE IS DEPLOYED, and the server side
+  # needs sessions being minted, because before that there is nothing to verify and
+  # every call is refused. That is the correct failure -- closed -- and the screen says
+  # so rather than leaving somebody to guess. The server work is in baja-server
+  # (branch session-identity): the session change, the admin routes, and the
+  # subscriptions/<domain>/_domain.json fallback that makes a whole domain possible.
+  install_group "the subscriptions admin screen" \
+    "admin/subscriptions.js:SUBSCRIPTIONS: WHO HAS ONE, AND FOR WHAT" \
+    "admin/subscriptions.js:THREE STATES, NOT TWO" \
+    "baja/applications.js:WHO SEES THE SUBSCRIPTIONS SCREEN"
+
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
 #
 # A patch rather than a copy (manchester/karyotype.js is 20,000 lines and not otherwise part
