@@ -2917,6 +2917,24 @@ fi
   # the other's projects in it. The server now holds them, one file per group, and these
   # screens read and write that: there is no local document to save, and no rename,
   # because the name IS the group.
+  # ---- the work itself, on the home page ------------------------------------------
+  #
+  # The four doors said what this application can do and nothing about what is in it, so
+  # somebody coming back to a project went through Project, then Projects already under
+  # way, to find out which one. The three the projects page would put at the top are on
+  # the splash page now, in the same order, each with a small chart of its schedule where
+  # there is one -- the stages as thin tracks, the milestones as marks, and today, which
+  # is the whole point: a thumbnail without it is a picture of a schedule rather than of
+  # where the work has got to. Pressing one opens that project.
+  #
+  # The thumbnail lives beside the full plan view, sharing its cleaning and its rule about
+  # what a faint bar means, so the small chart and the one it links to cannot disagree.
+  install_group "the three projects to pick up, with their schedules" \
+    "fundraise/plan-view.js:THE SAME PLAN, SMALL ENOUGH TO SIT ON A TILE" \
+    "fundraise/plan-view.js:A ROW IS THE SAME THICKNESS WHATEVER THE PLAN" \
+    "baja/home.js:THE THREE PROJECTS MOST LIKELY TO BE WANTED, WITH THEIR SCHEDULES" \
+    "baja/home.js:ONE PROJECT, BY PATH"
+
   install_group "groups are global and their names cannot clash" \
     "project/groups.js:THE GROUPS ARE GLOBAL, AND THE NAME IS THE IDENTITY" \
     "project/groups.js:the groups somebody already had, before they were global" \

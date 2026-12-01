@@ -239,6 +239,11 @@ function () {
             + door('design', 'Design', 'The tools for designing a therapy', '#0f6e7a')
             + door('tools', 'Tools', 'Files, project planning, analytics and more', '#5b7d86')
             + '</div>'
+            // THE WORK ITSELF, UNDER THE DOORS. The four doors say what this application can do;
+            // somebody who already has projects is nearly always here to get back into one of
+            // them, and had to go through Project and then Projects already under way to find
+            // out which. Filled in after the page is drawn, so nothing waits on reading folders.
+            + '<div id="baja-home-recent"></div>'
             + (phone ? '' : '<div data-panel style="display:none;margin-top:18px;padding:18px;'
                 + 'border:1px solid #e1e8ed;border-radius:14px;background:#f7fafc;"></div>');
 
@@ -377,6 +382,11 @@ function () {
                 if (f) return act(() => h.fund(f.getAttribute('data-fund')));
                 const pj = t.closest('[data-proj]');
                 if (pj) return act(() => h.proj(pj.getAttribute('data-proj')));
+                // A project card on the splash page, which opens that one project rather than
+                // the list. The path is on the element because this is the only thing on this
+                // page that addresses a particular file.
+                const op = t.closest('[data-openproj]');
+                if (op) return act(() => h.openProject(op.getAttribute('data-openproj')));
                 if (!t.closest('#' + PANEL_ID)) h.away();
             };
             // Non-passive: useCapture leaves `passive` to the browser, and a capture
@@ -448,6 +458,15 @@ function () {
                 }
                 await leaveFor('project/console', '/app/project/console', ['', null], 'a new project');
             },
+            // ONE PROJECT, BY PATH. The same place Projects already under way goes -- the
+            // dashboard rather than the form that edits it, because opening one is nearly always
+            // to read it.
+            openProject: async (pth) => {
+                const t = ('' + (pth || '')).trim();
+                if (!t) return;
+                await open('project/dashboard', '/app/project/dashboard?path='
+                    + encodeURIComponent(t), [t, null], 'a project');
+            },
             away: () => { if (!phone && openDoor) { openDoor = ''; paint(); } },
             moved: () => { if (openDoor) place(); },
         };
@@ -494,6 +513,115 @@ function () {
                 // so it needs no wiring of its own; paint() only restores highlights.
                 try { paint(); } catch (e) { }
             } catch (e) { /* no tile: the server is the lock, this is only the door */ }
+        })();
+
+        // ---- THE THREE PROJECTS MOST LIKELY TO BE WANTED, WITH THEIR SCHEDULES ---------------
+        //
+        // Somebody with projects is nearly always here to get back into one, and had to go
+        // through Project, then Projects already under way, to find out which. These are the
+        // same three the projects page would put at the top, in the same order -- the order they
+        // chose if they have one, otherwise most recently saved -- because two pages disagreeing
+        // about which project is the current one is worse than one of them not saying.
+        //
+        // A SMALL CHART, WHERE THERE IS A SCHEDULE TO DRAW. One question is being asked at a
+        // glance: is this programme on time. So the stages as thin tracks, the milestones as
+        // marks, and today -- and pressing it opens the project, where the full chart is.
+        //
+        // DRAWN AFTER THE PAGE, AND NOTHING WAITS ON IT. Listing an account's folders is a
+        // request per folder; the doors above are what somebody came for and must not sit behind
+        // it. The walk is bounded tighter than the projects page's, because this is a glance
+        // rather than the list: a home page that reads three hundred folders to draw three cards
+        // has spent somebody's first second on the wrong thing.
+        //
+        // FAILURE DRAWS NOTHING. A reader who has no projects and a reader whose folders could
+        // not be read both see the doors and nothing else, which is honest: this is a shortcut,
+        // and a shortcut that reports its own machinery is worse than an absent one.
+        (async () => {
+            try {
+                if (!who) return;
+                const slot = document.getElementById('baja-home-recent');
+                if (!slot) return;
+
+                const found = await exec('project/find-files.js', {
+                    match: /\.project$/i, user: who, maxFolders: 120, maxDepth: 4
+                });
+                let files = (found && found.files) || [];
+                if (!files.length) return;
+
+                // The order they put them in, if they have one. project/order.js is the same
+                // list the projects page reads, so the top three here are its top three.
+                try {
+                    const OR = await exec('project/order.js');
+                    const ord = await OR.load(who);
+                    if (ord && ord.paths && ord.paths.length) files = OR.apply(ord, files);
+                } catch (e) { }
+
+                const top = files.slice(0, 3);
+                const PV = await exec('fundraise/plan-view.js');
+                const SN = await exec('project/status-note.js');
+                const host2 = (window['env'] && window['env']['apiUrl']) || window.location.origin;
+
+                const read = async (f) => {
+                    try {
+                        const rs = await POSTJSON({ path: f.path, key: 'user', user: who },
+                            host2 + '/load-file');
+                        // /load-file returns the parsed document AS the body; a refusal arrives
+                        // shaped like a wrapper, which is not a document.
+                        let d = rs;
+                        if (d && typeof d === 'string') d = JSON.parse(d);
+                        if (d && d.kind !== 'project' && typeof d.value === 'string') d = JSON.parse(d.value);
+                        return (d && d.kind === 'project') ? d : null;
+                    } catch (e) { return null; }
+                };
+                const docs = await Promise.all(top.map(read));
+
+                const card = (f, doc) => {
+                    const name = (doc && ('' + (doc.name || '')).trim())
+                        || f.file.replace(/\.project$/i, '');
+                    let chart = '';
+                    try { chart = doc ? PV.thumb(doc.plan, { light: true, height: 42 }) : ''; }
+                    catch (e) { chart = ''; }
+                    // The one line the project says about itself, which the projects page and the
+                    // dashboard both show -- never thrown from, and absent rather than wrong.
+                    let line = '';
+                    try {
+                        const t = doc ? SN.text(doc) : null;
+                        line = (t && ('' + (t.line || '')).trim()) || '';
+                    } catch (e) { line = ''; }
+                    return '<button data-openproj="' + esc(f.path) + '" class="baja-home-app" '
+                        // min-width:0 and overflow:hidden, or the nowrap status line below sets
+                        // the card's width: a flex item will not shrink below its content unless
+                        // told it may, so one project with a long sentence came out wider than
+                        // the others and past the max-width instead of ellipsising.
+                        + 'style="flex:1 1 260px;max-width:430px;min-width:0;overflow:hidden;'
+                        + 'cursor:pointer;text-align:left;'
+                        + 'border:1px solid #dbe4ea;background:#fff;border-radius:10px;'
+                        + 'padding:13px 15px;display:block;">'
+                        + '<span style="display:block;font:700 15px Arial;color:#12242c;'
+                        + 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'
+                        + esc(name) + '</span>'
+                        + (line ? ('<span style="display:block;font:12px/1.45 Arial;color:#6b8793;'
+                            + 'margin-top:3px;overflow:hidden;text-overflow:ellipsis;'
+                            + 'white-space:nowrap;">' + esc(line) + '</span>') : '')
+                        + (chart ? ('<span style="display:block;margin-top:10px;">' + chart
+                            + '</span>') : '')
+                        + '</button>';
+                };
+
+                const cards = top.map((f, i) => card(f, docs[i])).join('');
+                slot.innerHTML = '<div style="font:700 11px Arial;letter-spacing:.08em;'
+                    + 'text-transform:uppercase;color:#6b8793;margin:22px 0 10px;">'
+                    + 'Pick up where you left off</div>'
+                    // align-items:flex-start so the names line up along the top. Without it the
+                    // cards stretch to the tallest and each one centres its own content, so a
+                    // project with no chart has its name floating in the middle of a tall box
+                    // while the one beside it starts at the top.
+                    + '<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start;">'
+                    + cards + '</div>';
+                // The cards are siblings of the tiles and the click listener is on the document,
+                // so they need no wiring of their own; paint() only restores highlights.
+                try { paint(); } catch (e) { }
+            } catch (e) { /* a shortcut that reports its own machinery is worse than an absent one */ }
         })();
 
         return true;

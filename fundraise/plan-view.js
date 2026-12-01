@@ -317,5 +317,115 @@ function () {
             + '</div>';
     };
 
-    return { clean: clean, html: html, money: money };
+    // ---- THE SAME PLAN, SMALL ENOUGH TO SIT ON A TILE --------------------------------------
+    //
+    //   el.innerHTML = PV.thumb(doc.plan, { light: true, height: 44 });
+    //
+    // html() draws the whole plan: stage names, costs, the money bars, the milestone list. On a
+    // home page tile there is room for none of that and no reason for it -- somebody glancing at
+    // it is asking one question, which is whether this programme is on time. So: one thin track
+    // per stage, the bars where they fall on the programme's span, the milestones as marks, and
+    // today. Nothing with text in it except the two end dates.
+    //
+    // TODAY IS THE POINT OF IT. A thumbnail without it is a picture of a schedule; with it, it
+    // is a picture of where the work has got to. Drawn as a line only when today is inside the
+    // span -- a line pinned to whichever end is nearest would say the programme is starting or
+    // ending now, which is a different and wrong claim -- and when it is outside, the span dates
+    // say so plainly instead.
+    //
+    // LIGHT AND DARK, because this draws on the home page, which is white, and the consoles,
+    // which are not. The same two colours either way for the bars; only the furniture changes.
+    //
+    // Returns '' for a plan with no stages, so a caller can test it and draw nothing rather than
+    // an empty frame with a date range in it.
+    const thumb = (plan, opts) => {
+        const p = (plan && plan.__clean) ? plan : clean(plan);
+        if (!p || !p.phases.length) return '';
+        const o = opts || {};
+        const light = !!o.light;
+        const h = Math.max(24, Math.min(120, +o.height || 44));
+
+        const t0 = Math.min.apply(null, p.phases.map((x) => x.start));
+        const t1 = Math.max.apply(null, p.phases.map((x) => x.end)
+            .concat(p.milestones.map((m) => m.at)));
+        const range = Math.max(1, t1 - t0);
+        const pos = (t) => Math.max(0, Math.min(100, (t - t0) / range * 100));
+        const now = Date.now();
+        const todayIn = now > t0 && now < t1;
+
+        // ONE ROW PER STAGE, up to six. A programme with twenty stages drawn as twenty one-pixel
+        // lines is a grey smear; six rows and a count is still a shape somebody can read.
+        const MAX = 6;
+
+        const ink = light ? '#5f7d8c' : '#9fb3c8';
+        const rule = light ? 'rgba(18,36,44,0.10)' : 'rgba(255,255,255,0.13)';
+        const track = light ? 'rgba(18,36,44,0.06)' : 'rgba(255,255,255,0.06)';
+        const bar = light ? '#2f7f9e' : '#4fd0e6';
+        const doneInk = light ? '#1d5f78' : '#86efac';
+
+        // THE FINISHED SHARE, once anything reports it -- the same rule as the full view, so a
+        // thumbnail and the chart it links to do not disagree about what a bar means.
+        const tracking = p.phases.some((x) => x.done > 0);
+
+        const month = (t) => {
+            const d = new Date(t);
+            // UTC, because a plan's dates are days rather than moments: read in the reader's own
+            // zone, a date stored as midnight comes out as the day before everywhere west of
+            // London, and the whole chart shifts by one.
+            return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+            ][d.getUTCMonth()] + ' ' + (('' + d.getUTCFullYear()).slice(2));
+        };
+
+        // A ROW IS THE SAME THICKNESS WHATEVER THE PLAN. This divided the height by the number of
+        // stages, so a one-stage plan drew one 42px slab and a four-stage plan drew four 9px
+        // lines -- and side by side on a page of cards they read as different kinds of thing,
+        // the slab looking like a finished whole rather than a single stage. The thickness is
+        // fixed and the height follows from it; `height` is a cap on how many rows are shown,
+        // not a box they are stretched to fill.
+        const ROW = 8, GAP = 2;
+        const fit = Math.max(1, Math.floor((h + GAP) / (ROW + GAP)));
+        const rowH = ROW;
+        const rows = p.phases.slice(0, Math.min(MAX, fit));
+        const hidden = p.phases.length - rows.length;
+
+        return '<div class="baja-plan-thumb" style="position:relative;">'
+            + '<div style="position:relative;height:' + (rowH * rows.length + (rows.length - 1) * 2)
+            + 'px;">'
+            + rows.map((x) => {
+                const left = pos(x.start);
+                const width = Math.max(1.2, pos(x.end) - left);
+                const share = tracking ? Math.max(0, Math.min(100, +x.done || 0)) : 0;
+                return '<div style="position:relative;height:' + rowH + 'px;margin-bottom:2px;'
+                    + 'border-radius:' + Math.min(3, rowH / 2) + 'px;background:' + track + ';">'
+                    + '<div style="position:absolute;top:0;bottom:0;left:' + left + '%;width:'
+                    + width + '%;border-radius:' + Math.min(3, rowH / 2) + 'px;background:' + bar
+                    + ';opacity:' + (tracking ? '0.33' : '1') + ';"></div>'
+                    + (share > 0
+                        ? ('<div style="position:absolute;top:0;bottom:0;left:' + left + '%;width:'
+                            + (width * share / 100) + '%;border-radius:'
+                            + Math.min(3, rowH / 2) + 'px;background:' + doneInk + ';"></div>')
+                        : '')
+                    + '</div>';
+            }).join('')
+            // The milestones, as marks rather than diamonds with names: a name needs room this
+            // has not got, and the chart it links to has them all.
+            + p.milestones.slice(0, 12).map((m) => '<div style="position:absolute;top:0;bottom:0;'
+                + 'left:' + pos(m.at) + '%;width:0;border-left:1px solid ' + rule + ';"></div>').join('')
+            + (todayIn
+                ? ('<div style="position:absolute;top:-2px;bottom:-2px;left:' + pos(now)
+                    + '%;width:0;border-left:2px solid ' + (light ? '#b45309' : '#fbbf24') + ';"></div>')
+                : '')
+            + '</div>'
+            + '<div style="display:flex;justify-content:space-between;gap:8px;margin-top:5px;'
+            + 'font:10.5px system-ui;color:' + ink + ';">'
+            + '<span>' + esc(month(t0)) + '</span>'
+            + (hidden > 0 ? '<span>+' + hidden + ' more</span>' : '')
+            // WHEN TODAY IS OUTSIDE THE SPAN, SAY SO. No line is drawn, and a reader who cannot
+            // see one has no way to tell that from a chart whose line happens to be at an edge.
+            + (todayIn ? '' : ('<span>' + (now <= t0 ? 'not started' : 'past its end') + '</span>'))
+            + '<span>' + esc(month(t1)) + '</span>'
+            + '</div></div>';
+    };
+
+    return { clean: clean, html: html, money: money, thumb: thumb };
 }
