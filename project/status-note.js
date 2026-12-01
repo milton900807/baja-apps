@@ -142,15 +142,57 @@ function () {
             return st;
         };
 
+        // A STATUS OBJECT READ BACK OFF A SAVED PROJECT, which may have been written by an
+        // older version of this file.
+        //
+        // THIS IS WHAT BROKE THE PROJECTS PAGE. The status object used to carry `files` as a
+        // COUNT and a `positions` array beside it; it now carries `files` as a list of
+        // {name, role, added} and no positions. Every project saved before that change has the
+        // old shape sitting in doc.note.status, and plain() went straight to st.files.slice --
+        // "(st.files || []).slice is not a function" -- which threw while drawing the row, took
+        // the whole list with it, and left the page on "Reading your folders..." for ever.
+        //
+        // A stored object is a record written by whatever version was running that day, so
+        // every read of one goes through here: a field that is the wrong type is treated as
+        // absent rather than trusted into a method call. What cannot be recovered is not
+        // invented -- an old status recorded that there were three files and not which three,
+        // so the list comes back empty and the sentence says less, which is the right outcome.
+        const readStatus = (v) => {
+            if (!v || typeof v !== 'object') return null;
+            const out = Object.assign({}, v);
+            out.files = Array.isArray(v.files)
+                ? v.files.filter((f) => f && typeof f === 'object').map((f) => ({
+                    name: '' + (f.name || ''), role: '' + (f.role || ''), added: '' + (f.added || '')
+                }))
+                : [];
+            out.file_count = (typeof v.file_count === 'number') ? v.file_count
+                : (typeof v.files === 'number' ? v.files : out.files.length);
+            out.comment = '' + (v.comment || '');
+            const sc = v.schedule;
+            if (sc && typeof sc === 'object') {
+                out.schedule = Object.assign({}, sc);
+                for (const k of ['now_running', 'late', 'milestones', 'milestones_passed']) {
+                    out.schedule[k] = Array.isArray(sc[k]) ? sc[k] : [];
+                }
+            } else { out.schedule = null; }
+            // The positions an older version recorded are not carried forward: what a file is
+            // for is the role on the file now, and keeping both would be the two-places problem
+            // this change removed.
+            delete out.positions;
+            delete out.positions_filled;
+            delete out.positions_total;
+            return out;
+        };
+
         // ---- what moved ------------------------------------------------------------------
         //
         // Plain sentences, not a structural diff: they go to a model, and they are also what a
         // person reads when the model cannot be reached. Only differences that somebody would
         // call a change -- a project whose only difference is the save date has not changed.
-        const changed = (prev, now) => {
+        const changed = (prevRaw, nowRaw) => {
             const out = [];
-            if (!prev || typeof prev !== 'object') return out;
-            const p = prev, n = now;
+            const p = readStatus(prevRaw), n = readStatus(nowRaw);
+            if (!p || !n) return out;
 
             // FILES, BY NAME. "Added 1 file" was true and useless; which file, and what it is
             // for, is the thing somebody wants from a line saying what happened last time.
@@ -217,7 +259,8 @@ function () {
         //
         // It counts nothing. It used to end "0 of 5 positions filled", which took the most
         // prominent line on the page to report that nothing had happened.
-        const plain = (st) => {
+        const plain = (raw) => {
+            const st = readStatus(raw);
             if (!st) return '';
             const bits = [];
             const s = st.schedule;
@@ -304,12 +347,22 @@ function () {
             }
             // No sentence: the facts still make one. Either from the status the last save
             // recorded, or worked out now from the document in front of us.
-            const st = (n && n.status) || null;
+            const st = readStatus(n && n.status);
             const line = plain(st || build(doc || {}, ''));
             return { line: line, byModel: false, model: '', built: (n && n.built) || '', status: st };
         };
 
+        // ONE BAD PROJECT MUST NOT TAKE THE LIST DOWN. This is drawn once per row on the
+        // projects page, from documents written by every version this application has had. A
+        // throw in here emptied the whole page and left it reading "Reading your folders..."
+        // with the real error only in the console -- the worst possible shape for a failure,
+        // because the one project at fault is invisible and the ones that are fine are gone too.
+        // A row with no summary line is a row; a page with no rows is nothing.
         const banner = (doc, S, opts) => {
+            try { return bannerOf(doc, S, opts); } catch (e) { return ''; }
+        };
+
+        const bannerOf = (doc, S, opts) => {
             const O = opts || {};
             const t = text(doc);
             if (!t.line) return '';
@@ -341,6 +394,6 @@ function () {
                 + '</div></div>';
         };
 
-        return { build, changed, plain, ask, text, banner };
+        return { build, changed, plain, ask, text, banner, readStatus };
     })();
 }

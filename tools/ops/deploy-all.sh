@@ -2763,6 +2763,30 @@ fi
     "py/bio/project/status-line.py:THE OWNER" \
     "py/bio/project/status-line.py:MILESTONES ARE WHAT A PROGRAMME IS MEASURED BY"
 
+  # ---- a status object saved by an older version ----------------------------------
+  #
+  # THIS BROKE THE PROJECTS PAGE. The status object used to carry `files` as a COUNT
+  # with a `positions` array beside it; it now carries `files` as a list and no
+  # positions. Every project saved before that has the old shape in doc.note.status,
+  # and plain() went straight to st.files.slice -- "(st.files || []).slice is not a
+  # function" -- which threw while drawing the row, took the whole list with it, and
+  # left the page on "Reading your folders..." for ever with the error only in the
+  # console: the one project at fault invisible and the ones that were fine gone too.
+  #
+  # A stored object is a record written by whatever version was running that day, so
+  # every read of one now goes through readStatus: a field of the wrong type is treated
+  # as absent rather than trusted into a method call, and what cannot be recovered is
+  # not invented (an old status recorded that there were three files, not which three).
+  #
+  # And the drawing is survivable either way: the banner never throws, a row that
+  # cannot be drawn is one broken row with its Open button, and a render that fails
+  # says so instead of leaving the page mid-load.
+  install_group "an older saved status cannot take the projects page down" \
+    "project/status-note.js:THIS IS WHAT BROKE THE PROJECTS PAGE" \
+    "project/status-note.js:ONE BAD PROJECT MUST NOT TAKE THE LIST DOWN" \
+    "project/projects-screen.js:PER ROW, so one project that cannot be drawn" \
+    "project/projects-screen.js:THE LAST THING THIS SCREEN DOES"
+
   # ---- groups: named lists of people, so an address is typed once -----------------
   #
   # Sharing a project with a group shares it with every address in it, through the same

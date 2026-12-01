@@ -291,6 +291,22 @@ function (opts) {
         let note = '';
         const alarm = (m) => { note = '' + (m || ''); render(); };
 
+        // A project this screen cannot draw is still a project, and the one thing somebody
+        // needs from it is the way in. Its name and Open, and what went wrong said plainly.
+        const brokenRow = (r, i, e) => '<div class="cs-stack" style="display:flex;gap:12px;'
+            + 'align-items:flex-start;margin-top:8px;padding:13px 15px;border-radius:10px;'
+            + 'background:rgba(127,29,29,0.18);border:1px solid rgba(252,165,165,0.4);">'
+            + '<div style="flex:1 1 auto;min-width:0;">'
+            + '<div style="font:600 15px system-ui;">' + esc((r && r.name) || 'A project') + '</div>'
+            + '<div style="margin-top:3px;font:11.5px/1.6 system-ui;color:#fecaca;">'
+            + 'This row could not be drawn: ' + esc('' + (e && e.message ? e.message : e))
+            + '. The project itself is not damaged; opening it should still work.</div></div>'
+            + '<div class="cs-rowacts" style="flex:0 0 auto;display:flex;">'
+            + '<button type="button" class="ps-open" data-i="' + i + '" style="cursor:pointer;'
+            + 'border-radius:7px;padding:7px 14px;font:700 12px system-ui;'
+            + 'border:1px solid rgba(255,255,255,0.22);background:transparent;color:#fff;">Open</button>'
+            + '</div></div>';
+
         const render = () => {
             if (!rows.length) {
                 show(S.sec('No projects yet', { first: true })
@@ -313,7 +329,15 @@ function (opts) {
                         + 'it has not found. The ones listed are real; the list may not be all of '
                         + 'them.</div>'))
                 + '<div id="ps-list">'
-                + rows.map((r, i) => (i === confirming ? confirmRow(r) : row(r, i))).join('')
+                // PER ROW, so one project that cannot be drawn does not take the list with it.
+                // That is not hypothetical: a project saved by an older version carried a status
+                // object of the old shape, drawing its summary threw, and the whole page sat on
+                // "Reading your folders..." for ever with the real error only in the console --
+                // the one project at fault invisible and the ones that were fine gone too.
+                + rows.map((r, i) => {
+                    try { return (i === confirming ? confirmRow(r) : row(r, i)); }
+                    catch (e) { return brokenRow(r, i, e); }
+                }).join('')
                 + '</div>');
             paint();
         };
@@ -433,6 +457,17 @@ function (opts) {
             }
         };
 
-        render();
+        // THE LAST THING THIS SCREEN DOES, and if it throws the page is left on "Reading your
+        // folders..." with nothing to act on. Saying what happened is the least this owes
+        // somebody whose list did not appear.
+        try { render(); }
+        catch (e) {
+            show(S.sec('Could not draw the list', { first: true })
+                + '<div style="margin-top:12px;font:13px/1.65 system-ui;color:#fecaca;max-width:66ch;">'
+                + esc('' + (e && e.message ? e.message : e))
+                + '</div><div style="margin-top:10px;font:12.5px/1.6 system-ui;color:' + S.C.dim
+                + ';max-width:66ch;">Your projects are not damaged. Reload the page; if it keeps '
+                + 'happening, the message above is the thing to report.</div>');
+        }
     });
 }

@@ -248,6 +248,69 @@ const iso = (t) => new Date(t).toISOString();
     ok(/works\.resolve\(\{"status": "ERROR", "line": ""/.test(py),
         'a failure returns no line rather than a half-written one');
 
+    // ---- A STATUS OBJECT SAVED BY AN OLDER VERSION ---------------------------------------
+    //
+    // THIS IS THE ONE THAT BROKE THE PROJECTS PAGE. The status object used to carry `files` as a
+    // COUNT with a `positions` array beside it; it now carries `files` as a list of
+    // {name, role, added} and no positions. Every project saved before that change has the old
+    // shape sitting in doc.note.status, and plain() went straight to st.files.slice --
+    // "(st.files || []).slice is not a function" -- which threw while drawing the row, took the
+    // whole list with it, and left the page on "Reading your folders..." for ever.
+    //
+    // A stored object is a record written by whatever version was running that day. Every read
+    // of one goes through readStatus, which treats a field of the wrong type as absent rather
+    // than trusting it into a method call.
+    {
+        const OLD = {
+            name: 'SPTLC2', state: 'Active', files: 3,          // a COUNT, as it used to be
+            positions: [{ key: 'primary', label: 'Primary design', filled: true, file: 'x.baja' }],
+            positions_filled: 1, positions_total: 5,
+            schedule: { stages: 2, now_running: [{ name: 'Synthesis', done: 70, end: '2026-12-11' }],
+                late: [], next_up: null, tracking_progress: true, milestones: [] },
+            last_saved: '2026-11-30'
+        };
+
+        let line = null;
+        try { line = SN.plain(OLD); } catch (e) { line = 'THREW: ' + e.message; }
+        ok(typeof line === 'string' && line.indexOf('THREW') < 0,
+            'the old shape does not throw on its way to a sentence: ' + line);
+        ok(/Synthesis is running at 70% done/.test(line),
+            'and what it does still carry is still said');
+        // What cannot be recovered is not invented: the old status recorded that there were
+        // three files, not which three.
+        const r = SN.readStatus(OLD);
+        ok(Array.isArray(r.files) && r.files.length === 0, 'the file list comes back empty rather than wrong');
+        ok(r.file_count === 3, 'with the count kept, since that is what was actually recorded');
+        ok(r.positions === undefined, 'and the positions are not carried forward');
+
+        // changed() reads a stored status too, and iterating a number is the same crash.
+        let ch = null;
+        try { ch = SN.changed(OLD, SN.build(doc, '')); } catch (e) { ch = 'THREW: ' + e.message; }
+        ok(Array.isArray(ch), 'diffing against the old shape does not throw either');
+
+        // And the row that draws it must never take the page down, whatever is in the document.
+        const S2 = await (new Function('exec', 'return (' + fs.readFileSync('baja/ui/console-shell.js', 'utf8') + ')')(exec))();
+        for (const bad of [
+            { note: { line: '', status: OLD } },
+            { note: { status: { files: 'not even a number' } } },
+            { note: { status: [] } },
+            { note: 'a string where an object goes' },
+            { files: 7 },
+            null
+        ]) {
+            let html = null;
+            try { html = SN.banner(bad, S2); } catch (e) { html = 'THREW: ' + e.message; }
+            ok(typeof html === 'string' && html.indexOf('THREW') < 0,
+                'a banner from ' + JSON.stringify(bad).slice(0, 46) + ' is a string, not a throw');
+        }
+
+        const list = fs.readFileSync('project/projects-screen.js', 'utf8');
+        ok(/catch \(e\) \{ return brokenRow\(r, i, e\); \}/.test(list),
+            'and a row that cannot be drawn is one broken row, not an empty page');
+        ok(/Could not draw the list/.test(list),
+            'with the page saying what happened rather than sitting on "Reading your folders"');
+    }
+
     console.log(fails ? '\n' + fails + ' failed' : '\nall good');
     process.exit(fails ? 1 : 0);
 })();
