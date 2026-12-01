@@ -10,12 +10,18 @@ function (opts) {
     // and editing the lists, and choosing one to share with. A separate chooser would have been
     // a second place where a group is drawn and a second thing to keep in step.
     //
-    // WHAT IT SAYS ABOUT ITSELF. Sharing with a group sends each person their own copy, through
-    // the same /share-with as sharing with one person. It does not give them this project. The
-    // screen says so, at the top, in those words -- because "share with a group" is read as
-    // collaboration, and the server has no identity to build collaboration on: the only thing a
-    // request carries is the address it claims. Saying it once at the top is cheaper than
-    // somebody finding out when an edit they expected never arrives.
+    // WHAT IT SAYS ABOUT ITSELF. A group is a list of addresses; WHICH KIND of sharing it is
+    // used for is chosen per project, in project/share-how.js -- one project everybody edits, or
+    // a copy each. This screen says that, at the top, because "share with a group" is read as
+    // collaboration and somebody who got a copy instead finds out when an edit they expected
+    // never arrives.
+    //
+    // It used to say sharing was ALWAYS a copy. That was wrong, and wrong in the direction that
+    // matters: the server keeps one file under the owner's folder, writes the member's address
+    // into that folder's .share list, and /collab/save checks the list before letting anybody
+    // write to it. Working on one project together was already supported; what made it behave as
+    // a copy was this application saving through /save-user-data, which writes into whichever
+    // account asked.
     //
     // Drawn as a fixed overlay like every screen here: the widget layer renders UNDER these, so
     // a dialog opened from inside one cannot be seen.
@@ -81,13 +87,16 @@ function (opts) {
             finally { saving = false; }
         };
 
+        // THERE ARE TWO WAYS TO SHARE AND THEY ARE DIFFERENT THINGS, so the screen says which
+        // is which rather than calling both "sharing". The choice is made when a project is
+        // shared, not here; this is the list of people, and it says what the list is for.
         const WHAT_SHARING_IS = '<div style="padding:13px 15px;border-radius:10px;'
             + 'background:rgba(79,208,230,0.07);border:1px solid rgba(79,208,230,0.22);'
-            + 'font:12.5px/1.65 system-ui;color:#cfeef6;max-width:72ch;">'
-            + '<b>Sharing with a group sends each person their own copy.</b> They get an email '
-            + 'with a link to it, in their own files. It does not give them this project: their '
-            + 'edits do not come back, yours do not reach them, and sharing again sends a fresh '
-            + 'copy. A group is a list of addresses so you type them once.'
+            + 'font:12.5px/1.65 system-ui;color:#cfeef6;max-width:74ch;">'
+            + '<b>A group is a list of addresses, so you type them once.</b> When you share a '
+            + 'project you choose what sharing means: <b>work on it together</b>, where there is '
+            + 'one project and everyone\u2019s edits go into it, or <b>send a copy</b>, where '
+            + 'each person gets their own and nothing comes back.'
             + '</div>';
 
         const memberRow = (g, e) => '<div class="cs-stack" style="display:flex;gap:10px;'

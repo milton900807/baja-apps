@@ -2789,21 +2789,59 @@ fi
 
   # ---- groups: named lists of people, so an address is typed once -----------------
   #
-  # Sharing a project with a group shares it with every address in it, through the same
-  # /share-with that sharing with one person uses: each of them gets their OWN COPY, in
-  # their own files, with an email linking to it.
+  # A group is a list of addresses under a name, kept in the owner's own file. Sharing a
+  # project with one shares it with every address in it; WHICH KIND of sharing that is
+  # gets chosen per project (project/share-how.js): one project everybody edits, or a
+  # copy each.
   #
-  # It is NOT access to this project, and that is not a design preference -- it is
-  # where the server is. The only identity a request carries is the address it claims:
-  # /save-user-data reads req.body.user and /session/whoami answers enforcing:false. A
-  # members list checked against a self-declared identity is a lock on an open door. So
-  # nothing here is written as though it granted anything, and the screen says in plain
-  # words that a copy is what gets sent, before anybody picks a group.
+  # The server does check the list -- /share-with writes each member into the shared
+  # folder's .share file and /collab/save refuses a caller the list does not name -- so
+  # it is a real lock on a real file. What it cannot do is prove who is at the door: a
+  # request carries the address it CLAIMS, so somebody who knows a member's address
+  # could present it. A lock that accepts a name rather than a key, and share-how.js
+  # says so to the person deciding what to put in a shared project.
   install_group "groups of people to share a project with" \
     "project/groups.js:NAMED LISTS OF PEOPLE, SO AN ADDRESS IS TYPED ONCE" \
     "project/groups-screen.js:THE GROUPS SCREEN: named lists of people" \
     "project/projects-screen.js:SHARING A PROJECT WITH A GROUP" \
     "manchester/design-share.js:addresses to start with in the To box"
+
+  # ---- one project, shared, with edits going into it ------------------------------
+  #
+  # Sharing was described as "each person gets their own copy", and that was not the
+  # server's doing. /share-with keeps ONE file under the owner's folder, writes the
+  # recipient's address into that folder's .share list, and hands the recipient a
+  # pointer to it; /collab/save writes that one file in place after checking the list,
+  # refuses a view-only share, and tells the others it changed. The copy behaviour came
+  # from the CLIENT: the console saved through /save-user-data, which derives the folder
+  # from whichever account asked, so the second person's edits landed in their own files
+  # and the first person never saw them.
+  #
+  # A shared project now saves back to the file it came from. Two people editing one
+  # file means the second save must not eat the first, so the file is re-read
+  # immediately before writing and the save is refused if it moved, naming who moved it
+  # and saying the work is still on screen. Refused rather than merged: a project holds
+  # a schedule, a file list and somebody's note, and a merge that guessed which half to
+  # keep would look like success. Check-then-write is two requests and not a
+  # transaction, so this makes the overwrite rare rather than impossible; the server is
+  # where it could be made impossible.
+  #
+  # A copy is still a copy: both arrive as a pointer to the same file, so the DOCUMENT
+  # records which kind it was and a copy saves into the reader's own files.
+  #
+  # And the choice is asked before the addresses, because calling both of them "sharing"
+  # is how somebody ends up waiting for edits that are never coming. The screen is plain
+  # about what the member list is: the server does check it before letting anybody
+  # write, so it is a real lock, but a request carries the address it CLAIMS -- a lock
+  # that accepts a name rather than a key.
+  install_group "a project can be shared to work on together, with edits going into one file" \
+    "project/console.js:WHERE THE FILE ACTUALLY LIVES, WHICH IS NOT ALWAYS WHERE IT WAS OPENED FROM" \
+    "project/console.js:TWO PEOPLE EDITING ONE FILE: THE SECOND SAVE MUST NOT EAT THE FIRST" \
+    "project/console.js:A COPY IS NOT THE SHARED FILE" \
+    "project/console.js:WHOSE PROJECT THIS IS, when it is not the reader" \
+    "project/share-how.js:WHICH KIND OF SHARING, ASKED BEFORE THE ADDRESSES" \
+    "project/projects-screen.js:TWO WAYS TO SHARE, AND THEY ARE DIFFERENT THINGS" \
+    "project/groups-screen.js:THERE ARE TWO WAYS TO SHARE AND THEY ARE DIFFERENT THINGS"
 
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
 #

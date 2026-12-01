@@ -1,0 +1,113 @@
+// ONE PROJECT, SHARED, WITH EDITS GOING INTO IT.
+//
+//     node tools/test/co-editing.js
+//
+// WHAT WAS ACTUALLY WRONG. Sharing was described as "each person gets their own copy", and that
+// was not the server's doing. /share-with keeps ONE file under the owner's folder, writes the
+// recipient's address into that folder's .share list, and gives the recipient a pointer to it;
+// /collab/save writes that one file in place after checking the list, refuses a view-only share,
+// and tells the others it changed. The copy behaviour came from THIS CLIENT: the console saved
+// through /save-user-data, which derives the folder from whichever account asked, so the second
+// person's edits landed in their own files and the first person never saw them.
+//
+// WHAT THIS PINS.
+//
+//   A SHARED PROJECT SAVES BACK TO THE FILE IT CAME FROM, through /collab/save, not into the
+//   reader's own folder.
+//
+//   THE SECOND SAVE MUST NOT EAT THE FIRST. Both people load, both type, and whoever saves
+//   second would otherwise write over the other with no error and no warning. The file is
+//   re-read immediately before writing and the save is refused if it moved, naming who moved it.
+//   Refused rather than merged: a project holds a schedule, a file list and somebody's note, and
+//   a merge that guessed which half to keep would look like success.
+//
+//   A COPY IS STILL A COPY. Both arrive as a pointer to the same one file, because that is the
+//   only shape /share-with has, so the DOCUMENT records which it is and a copy saves into the
+//   reader's own files the first time they press Save.
+//
+//   AND THE SCREENS SAY WHICH IS WHICH, before anybody types an address, because waiting for
+//   edits that are never coming is what calling both of them "sharing" produces.
+const fs = require('fs');
+
+let fails = 0;
+const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
+const codeOf = (t) => t.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
+
+const con = fs.readFileSync('project/console.js', 'utf8');
+const list = fs.readFileSync('project/projects-screen.js', 'utf8');
+const how = fs.readFileSync('project/share-how.js', 'utf8');
+const groups = fs.readFileSync('project/groups-screen.js', 'utf8');
+const share = fs.readFileSync('manchester/design-share.js', 'utf8');
+const cc = codeOf(con);
+
+// ---- the shared file is remembered, and written back to ----------------------------------
+ok(/sharedPath = q;/.test(cc),
+    'following a share pointer remembers the real path rather than only reading through it');
+ok(/sharedBy = '' \+ \(rs\.shared_by \|\| ''\)/.test(cc), 'and whose project it is');
+ok(/'\/collab\/save'/.test(cc), 'a shared project saves through /collab/save');
+ok(/path: sharedPath, user: user, value: body/.test(cc), 'to the path it was opened from');
+ok(/save-user-data/.test(cc), 'and a project of one’s own still saves the ordinary way');
+// The order matters: the shared branch must return before the /save-user-data call, or a shared
+// project would be written twice -- once in place and once as a copy.
+ok(cc.indexOf("'/collab/save'") < cc.indexOf('save-user-data'),
+    'with the shared branch first and returning, so nothing is written twice');
+
+// ---- the second save does not eat the first -------------------------------------------------
+ok(/let savedStamp = '';/.test(cc), 'what the file said when we last agreed with it is kept');
+ok(/savedStamp = '' \+ \(got\.updated \|\| ''\)/.test(cc), 'set when it is loaded');
+ok((cc.match(/savedStamp = doc\.updated;/g) || []).length === 2, 'and after every save, both kinds');
+ok(/theirs !== savedStamp/.test(cc), 'and compared with the file just before writing');
+ok(/somebody else saved this project/.test(con), 'a save that would overwrite is refused, in words');
+ok(/Your changes are still on screen and have not been written/.test(con),
+    'saying the work is not lost, which is the first thing somebody needs to hear');
+ok(/live\.updatedBy/.test(cc), 'and naming who got there first where the project recorded it');
+// The declaration has to sit above the load that assigns it: a `let` read before its declaration
+// is a ReferenceError at run time that parsing the file will never show.
+ok(cc.indexOf("let savedStamp") < cc.indexOf("savedStamp = '' + (got.updated"),
+    'with the declaration above its first use, which parsing alone would not have caught');
+// Honest about the window: check-then-write is two requests, not a transaction.
+ok(/window between the check and the write/.test(con),
+    'and the remaining race is written down rather than implied away');
+
+// ---- a copy is still a copy --------------------------------------------------------------------
+ok(/shared: \{ mode: how, by: user, at: new Date\(\)\.toISOString\(\) \}/.test(codeOf(list)),
+    'the shared document records which kind of sharing it was');
+ok(/got\.shared && got\.shared\.mode === 'copy'/.test(cc), 'and the console reads it on opening');
+ok(/sharedPath = '';[\s\S]{0,60}docPath = '';/.test(cc),
+    'a copy forgets the shared path, so Save writes into the reader’s own files');
+
+// ---- the choice is made before the addresses -----------------------------------------------------
+ok(/project\/share-how\.js/.test(codeOf(list)), 'the projects page asks which kind of sharing first');
+ok(/Work on it together/.test(how) && /Send a copy/.test(how), 'offering both, by name');
+ok(/One project\./.test(how) && /A snapshot each/.test(how), 'each saying what it actually does');
+ok(/finish\('together'\)/.test(how) && /finish\('copy'\)/.test(how), 'and answering one or the other');
+ok(/access: how === 'together' \? 'edit' : 'copy'/.test(codeOf(list)),
+    'which is carried into the share');
+ok(/access: \(O\.access === 'view' \? 'view' : 'edit'\)/.test(codeOf(share)),
+    'and the dialog sends the server an access it understands');
+
+// ---- what the list can and cannot do, said on the screen -------------------------------------------
+//
+// The server DOES check the list before writing, so this is a real lock -- which is more than I
+// said earlier. What it cannot do is prove who is at the door: a request carries the address it
+// claims. A lock that accepts a name rather than a key, and the person deciding what to put in a
+// shared project is the one who needs to know that.
+const howText = how.replace(/'\s*\n?\s*\+\s*'/g, '');
+ok(/lock that accepts a name rather than a key/.test(howText),
+    'the screen says the list is checked but the caller is not proved');
+ok(/keep anything that must not be read by the wrong person out of a shared project/.test(howText),
+    'and what to do about it, in a sentence somebody can act on');
+ok(/does check it before letting anybody write/.test(howText),
+    'and does not understate it either: the list is a real check, not decoration');
+ok(!/each person gets their own copy/i.test(groups),
+    'and the groups screen no longer says sharing is always a copy, which was not true');
+ok(/work on it together/i.test(groups) && /send a copy/i.test(groups),
+    'but names both, since the choice is made per project');
+
+// ---- somebody editing a shared project is told before they type, not after they save ----------------
+ok(/You are editing the shared project/.test(con), 'the console says so at the top of the page');
+ok(/your changes are theirs too/.test(con), 'and what saving means');
+ok(/const shareBar = sharedPath/.test(cc), 'only when it really is one');
+
+console.log(fails ? '\n' + fails + ' failed' : '\nall good');
+process.exit(fails ? 1 : 0);

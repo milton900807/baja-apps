@@ -65,6 +65,10 @@ function (path, config) {
             // The schedule, in the same shape a fundraising campaign carries (project/gantt.js
             // builds it, fundraise/plan-view.js draws it). Null until there is one.
             plan: null,
+            // How this project came to be here, when it came from somebody else: {mode, by, at}
+            // with mode 'together' (one file, edits shared) or 'copy' (a snapshot of their own).
+            // Null for a project of one's own.
+            shared: null,
             // Positions of this project's own, past the five every programme has, and the date
             // each position was filled. A file system records when a FILE changed, which is a
             // different fact: a design saved this morning may have been the primary design since
@@ -124,12 +128,36 @@ function (path, config) {
             } catch (e) { return null; }
         };
 
+        // WHERE THE FILE ACTUALLY LIVES, WHICH IS NOT ALWAYS WHERE IT WAS OPENED FROM.
+        //
+        // A project shared to work on together is ONE file, under the owner's folder. What the
+        // other person has is a pointer to it: /load-file on their path answers {shared_from:
+        // <the real path>}, and this follows that, which it has always done.
+        //
+        // What it did NOT do was remember. Saving went to /save-user-data, which writes into
+        // whichever account the request claims, so the second person's edits landed in their own
+        // folder and the first person never saw them. That is the whole reason sharing behaved
+        // as "everybody gets a copy": not the server, which keeps one file and checks a list
+        // before letting anybody write to it, but this client saving somewhere else.
+        //
+        // So the canonical path is kept, and a save goes back to the file it came from.
+        let sharedPath = '';     // the real path, when this was opened through a share
+        let sharedBy = '';       // whose project it is
+        // WHAT THE FILE SAID WHEN WE LAST AGREED WITH IT. Set on load and on every save, and
+        // compared against the file just before writing: if it has moved, somebody else saved
+        // while this screen was open. Declared HERE rather than beside writeDoc, because the
+        // load below assigns it and a `let` read before its declaration is a ReferenceError at
+        // run time that no amount of parsing the file will show.
+        let savedStamp = '';
         const read = async (p) => {
             const ask = async (q) => await POSTJSON({ path: q, key: 'user', user: user }, host + '/load-file');
-            let rs = await ask((function () { try { return decodeURIComponent(p); } catch (e) { return p; } })());
+            const first = (function () { try { return decodeURIComponent(p); } catch (e) { return p; } })();
+            let rs = await ask(first);
             if (rs && rs.shared_from) {
                 let q = '' + rs.shared_from;
                 if (!q.startsWith('/')) q = '/' + q;
+                sharedPath = q;
+                sharedBy = '' + (rs.shared_by || '');
                 rs = await ask(q);
             }
             return rs;
@@ -138,7 +166,19 @@ function (path, config) {
         if (docPath) {
             try {
                 const got = docOf(await read(docPath));
-                if (got && got.kind === 'project') doc = Object.assign(EMPTY(), got);
+                if (got && got.kind === 'project') {
+                    doc = Object.assign(EMPTY(), got);
+                    // What the file said when we agreed with it. A save compares against this.
+                    savedStamp = '' + (got.updated || '');
+                    // A COPY IS NOT THE SHARED FILE. Both arrive as a pointer to one file under
+                    // the owner's folder, because that is the only shape /share-with has; the
+                    // document says which it is, and a copy saves into the reader's own files
+                    // the first time they press Save, exactly as a project of their own would.
+                    if (got.shared && got.shared.mode === 'copy') {
+                        sharedPath = '';
+                        docPath = '';
+                    }
+                }
             } catch (e) { /* reported on screen below, once there is a screen */ }
         }
 
@@ -269,9 +309,24 @@ function (path, config) {
         const draw = () => {
             const files = doc.files || [];
             const banner = SN.banner(doc, S);
+            // WHOSE PROJECT THIS IS, when it is not the reader's own. Somebody editing a shared
+            // project should know it before they type, not after they save: what they write goes
+            // into somebody else's file and the owner will see it.
+            const shareBar = sharedPath
+                ? ('<div style="padding:12px 15px;border-radius:10px;'
+                    + 'border:1px solid rgba(251,191,36,0.45);background:rgba(120,83,10,0.18);'
+                    + 'font:12.5px/1.65 system-ui;color:' + S.C.warnInk + ';max-width:74ch;'
+                    + 'margin-bottom:4px;">'
+                    + '<b>You are editing the shared project'
+                    + (sharedBy ? ', which belongs to ' + esc(sharedBy) : '') + '.</b> '
+                    + 'Saving writes into that one file, so your changes are theirs too. If they '
+                    + 'save while you have this open, you will be told rather than writing over '
+                    + 'them.</div>')
+                : '';
             body.innerHTML = '<div class="pc-col" style="flex:1 1 460px;max-width:720px;">'
+                + shareBar
                 + banner
-                + S.sec('The project', { first: !banner })
+                + S.sec('The project', { first: !banner && !shareBar })
                 + '<label for="pc-name" style="' + S.lbl + 'margin-top:12px;color:' + S.C.warnInk
                 + ';">Project name' + S.tag(doc.name ? '' : 'required') + '</label>'
                 + '<input id="pc-name" value="' + esc(doc.name) + '" placeholder="What this project is"'
@@ -628,19 +683,71 @@ function (path, config) {
         const writeDoc = async () => {
             const name = ('' + (doc.name || '')).trim();
             if (!name) throw new Error('the project needs a name first');
+
+            // TWO PEOPLE EDITING ONE FILE: THE SECOND SAVE MUST NOT EAT THE FIRST.
+            //
+            // This is the whole difference between shared editing that works and shared editing
+            // that loses an afternoon. Both people load the project, both type, and whoever
+            // saves second would otherwise write their own copy of it over the other's -- no
+            // error, no warning, the work simply gone and nobody able to say when.
+            //
+            // So a shared file is re-read immediately before it is written, and if its updated
+            // stamp is not the one we last agreed with, the save is refused and says who moved
+            // it. Refusing is the right answer rather than merging: a project holds a schedule,
+            // a file list and somebody's note, and a merge that guessed which half to keep would
+            // be a worse outcome than being told to reload, because it would look like success.
+            //
+            // There is a window between the check and the write -- it is two requests, not a
+            // transaction -- so this makes the overwrite rare rather than impossible. The server
+            // is where it could be made impossible, and that is a change to make there.
+            if (sharedPath) {
+                let live = null;
+                try { live = docOf(await read(docPath || sharedPath)); } catch (e) { live = null; }
+                const theirs = '' + ((live && live.updated) || '');
+                if (live && savedStamp && theirs && theirs !== savedStamp) {
+                    const who = ('' + ((live && live.updatedBy) || '')).trim();
+                    throw new Error('somebody else saved this project'
+                        + (who && who !== user ? ' (' + who + ')' : '')
+                        + ' while you had it open'
+                        + (live.updated ? ', at ' + (S.when(live.updated) || live.updated) : '')
+                        + '. Your changes are still on screen and have not been written. Reload to '
+                        + 'see theirs, or copy what you need out of here first');
+                }
+            }
+
             doc.updated = new Date().toISOString();
             doc.updatedBy = user;
             if (!doc.createdBy) doc.createdBy = user;
             if (!doc.created) doc.created = doc.updated;
-            const rs = await POSTJSON({
+            const body = JSON.stringify(doc);
+            let rs = null;
+            if (sharedPath) {
+                // BACK TO THE ONE FILE. /collab/save writes the canonical path in place after
+                // checking the folder's own list of who may, refuses a view-only share, and
+                // tells everybody else in the document that it changed. /save-user-data cannot
+                // do this: it derives the folder from the caller, so it can only ever write a
+                // copy into the caller's own files.
+                rs = await POSTJSON({ path: sharedPath, user: user, value: body }, host + '/collab/save');
+                if (!rs || !(rs.status === 'saved' || rs.path)) {
+                    const why = (rs && (rs.error || rs.msg)) || 'the project was not saved';
+                    throw new Error(/access/i.test('' + why)
+                        ? (why + ' Ask ' + (sharedBy || 'its owner') + ' to share it with you again.')
+                        : why);
+                }
+                savedStamp = doc.updated;
+                dirty = false;
+                return docPath;
+            }
+            rs = await POSTJSON({
                 name: slug(name) + '.project', key: 'user', user: user,
                 spath: (config && config.folder) || 'projects',
-                value: JSON.stringify(doc)
+                value: body
             }, host + '/save-user-data');
             if (!rs || !(rs.status === 'saved' || rs.path)) {
                 throw new Error((rs && (rs.error || rs.msg || rs.status)) || 'the project was not saved');
             }
             docPath = ('' + (rs.path || docPath)).replace(/\/{2,}/g, '/');
+            savedStamp = doc.updated;
             dirty = false;
             // The URL now names a real file, so a reload comes back to this project rather than
             // to an empty console.

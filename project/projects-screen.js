@@ -351,9 +351,24 @@ function (opts) {
         // filled in. A group is a list of addresses, so that is all it can mean while the server
         // has no identity to build anything else on -- each person gets their own copy, which the
         // groups screen says in those words before anybody picks one.
+        // TWO WAYS TO SHARE, AND THEY ARE DIFFERENT THINGS.
+        //
+        //   together  ONE project. Everyone named on it opens the same file and saves back into
+        //             it, so edits are shared. The server keeps the one copy under the owner's
+        //             folder, checks the folder's list of who may write before letting anybody,
+        //             and tells the others when it changes.
+        //   a copy    A snapshot each. Theirs is theirs; nothing comes back and nothing reaches
+        //             them afterwards.
+        //
+        // Both go through the same /share-with; what differs is where the other person's SAVE
+        // goes, which is why this was behaving as a copy whatever anybody chose: the console
+        // saved through /save-user-data, which writes into whichever account asked, so a second
+        // person's edits landed in their own files. It now saves back to the file it opened.
         const shareRow = async (r) => {
             if (!r || r.broken) { note = 'That project could not be read, so there is nothing to share.'; render(); return; }
             try {
+                const how = await exec('project/share-how.js', { hide: wrap, name: r.name });
+                if (!how) return;
                 const picked = await exec('project/groups-screen.js', { hide: wrap, pick: true });
                 // Backing out of the group list is not backing out of sharing: the dialog still
                 // opens, with nothing filled in, because somebody may have come to share with
@@ -363,12 +378,27 @@ function (opts) {
                 openShare(null, ('' + (r.name || 'project')).replace(/[\\/]+/g, '_'), {
                     what: 'project', ext: '.project', viewer: 'project/dashboard',
                     to: picked ? picked.members.join(', ') : '',
-                    note: 'Each person gets their own copy of the project as it was last saved. '
-                        + 'The files it points at are not shared with it.'
+                    access: how === 'together' ? 'edit' : 'copy',
+                    heading: how === 'together' ? 'Work on it together' : 'Send a copy',
+                    note: (how === 'together'
+                        ? 'One project. Everyone you name here opens the same file and their edits '
+                            + 'go into it, as do yours. Whoever saves second is told if the other '
+                            + 'got there first, rather than writing over them.'
+                        : 'A snapshot each, as the project was last saved. Theirs is theirs: '
+                            + 'nothing comes back and nothing reaches them afterwards.')
+                        + ' The files the project points at are not shared with it.'
                         + (picked ? ' Addresses from ' + picked.name + '.' : ''),
                     textOf: async () => {
                         if (!doc || doc.kind !== 'project') throw new Error('the project could not be read');
-                        return JSON.stringify(doc);
+                        // THE DOCUMENT RECORDS HOW IT WAS SHARED, because the server cannot tell
+                        // the two apart: /share-with keeps one copy and hands out a pointer to it
+                        // either way, so what differs is only where the other person's SAVE goes.
+                        // Writing it into the project means the console knows, on opening it,
+                        // whether it is looking at the shared file or at its own snapshot --
+                        // rather than that being a thing somebody has to remember.
+                        return JSON.stringify(Object.assign({}, doc, {
+                            shared: { mode: how, by: user, at: new Date().toISOString() }
+                        }));
                     }
                 });
             } catch (e) {

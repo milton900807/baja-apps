@@ -8,27 +8,27 @@ function () {
     //   G.addMember(doc, id, 'sam@lab.org');     // -> '' or why it was refused
     //   await G.save(user, doc);
     //
-    // WHAT A GROUP IS HERE, AND WHAT IT IS NOT.
+    // WHAT A GROUP IS HERE.
     //
-    // It is a list of email addresses under a name. Sharing a project with a group shares it
-    // with every address in it, through the same /share-with that sharing with one person uses:
-    // each of them gets their OWN COPY, in their own files, and an email with a link to it.
+    // A list of email addresses under a name, and nothing else. Sharing a project with a group
+    // shares it with every address in it; WHICH KIND of sharing that is gets chosen per project,
+    // in project/share-how.js -- one project everybody edits, or a copy each.
     //
-    // It is NOT access to this project. Their copy is theirs; edits they make do not come back,
-    // and edits made here do not reach them. Sharing again sends a fresh copy.
+    // WHAT THE LIST CAN AND CANNOT DO. The server does check it: /share-with writes each
+    // member's address into the shared folder's .share file, and /collab/save refuses a caller
+    // the list does not name. So it is a real lock on a real file.
     //
-    // THAT DISTINCTION IS NOT A DESIGN PREFERENCE, it is where the server is. The only identity
-    // a request carries is the address it claims: /save-user-data reads req.body.user, and
-    // /session/whoami answers enforcing:false. A members list checked against a self-declared
-    // identity is a lock on an open door -- anybody who knows the address of a group member can
-    // present it. So nothing here is written as though it granted anything, and the screens say
-    // in plain words that a copy is what gets sent. When the server verifies a session, shared
-    // editing becomes a real thing to build, and these same lists are what it will be built on.
+    // What it cannot do is prove who is at the door. The only identity a request carries is the
+    // address it claims -- /save-user-data reads req.body.user, and /session/whoami answers
+    // enforcing:false -- so somebody who knows a member's address could present it. A lock that
+    // accepts a name rather than a key. project/share-how.js says that to the person deciding
+    // what to put in a shared project, because they are the one it bears on. Verifying the
+    // session is the change that would make it a key, and these same lists are what it would
+    // then be checked against.
     //
     // THE GROUPS ARE THE OWNER'S OWN FILE, in their own folder, like everything else here. There
     // is no directory of groups and no group that exists independently of somebody's list: a
-    // group is one person's address book page, which is the only thing it can honestly be while
-    // identity is a claim.
+    // group is one person's address book page.
     return (async () => {
         const FOLDER = 'groups';
         const FILE = 'groups.json';

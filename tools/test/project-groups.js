@@ -111,18 +111,22 @@ const share = fs.readFileSync('manchester/design-share.js', 'utf8');
         ok(messy.groups.every((x) => !!x.id), 'every group has an id, including one saved without');
     }
 
-    // ---- the screen says what sharing actually does --------------------------------------------
-    ok(/Sharing with a group sends each person their own copy/.test(screen),
-        'the screen says a copy is what gets sent, before anybody picks a group');
-    ok(/It does not give them this project/.test(screen),
-        'and that it is not access to this project');
-    ok(/edits do not come back, yours do not reach them/.test(screen),
-        'and which way the edits do not flow, in both directions');
-    ok(/sharing again sends a fresh/.test(screen), 'and what sharing a second time does');
-    ok(/lock on an open door/.test(src) && /enforcing:false|enforcing: false/.test(src),
-        'with the reason recorded where somebody changing it will read it');
-    ok(!/permission|access control|members? can edit/i.test(codeOf(screen)),
-        'and nothing in the screen is phrased as though it granted anything');
+    // ---- the screen says what a group is FOR, and leaves the kind of sharing to the project ----
+    //
+    // It used to say sharing was always a copy, which was wrong: the server keeps one file and
+    // checks the folder's list before letting anybody write to it, so working on one project
+    // together is a real thing. Which of the two a share is gets chosen per project, in
+    // project/share-how.js, so this screen says what the list is for and names both.
+    const flat = screen.replace(/'\s*\n?\s*\+\s*'/g, '');
+    ok(/A group is a list of addresses, so you type them once/.test(flat),
+        'the screen says what the list is for');
+    ok(/work on it together/i.test(flat) && /send a copy/i.test(flat),
+        'and names both kinds of sharing, since the choice is made per project');
+    ok(/one project and everyone/i.test(flat), 'saying what working together means');
+    ok(/each person gets their own and nothing comes back/i.test(flat),
+        'and what a copy means');
+    ok(!/does not give them this project/i.test(flat),
+        'and no longer claims sharing can never give access, which was not true');
 
     // ---- sharing with a group is the ordinary share, with the addresses filled in -----------------
     ok(/to: picked \? picked\.members\.join\(', '\) : ''/.test(codeOf(list)),

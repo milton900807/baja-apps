@@ -18,6 +18,11 @@ function () {
     //            is saved shares what is saved, and nothing on screen is touched.
     //   note     one line under the heading, for anything the sharer should know first --
     //            that a project is shared as it was last saved, for instance.
+    //   access   'edit' (the default) or 'view'. A copy and a shared file both go out as
+    //            'edit' -- the server keeps one file and hands out a pointer either way, and
+    //            which of the two it is depends on where the recipient's client SAVES, which
+    //            the shared document itself records. 'view' asks the server to refuse their
+    //            writes outright.
     //   to       addresses to start with in the To box, already filled in. A group
     //            (project/groups.js) is a list of addresses, so sharing with one is sharing
     //            with each of them -- the same dialog, the same /share-with, the addresses
@@ -130,7 +135,7 @@ function () {
             let firstLink = '';
             for (const to of addrs) {
                 let r = null;
-                try { r = body(await POSTJSON({ user: user, to: to, name: fileName, value: text, message: message }, host_ + '/share-with')); }
+                try { r = body(await POSTJSON({ user: user, to: to, name: fileName, value: text, message: message, access: (O.access === 'view' ? 'view' : 'edit') }, host_ + '/share-with')); }
                 catch (e) { r = { error: '' + (e && e.message ? e.message : e) }; }
                 if (r && r.url) {
                     if (!firstLink) firstLink = r.url;
