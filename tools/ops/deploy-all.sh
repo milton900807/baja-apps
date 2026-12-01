@@ -2843,6 +2843,33 @@ fi
     "project/projects-screen.js:TWO WAYS TO SHARE, AND THEY ARE DIFFERENT THINGS" \
     "project/groups-screen.js:THERE ARE TWO WAYS TO SHARE AND THEY ARE DIFFERENT THINGS"
 
+  # ---- a saved group vanished, and Cancel did not cancel --------------------------
+  #
+  # A group saved fine and was gone the moment the screen asked for it back. The save
+  # works because /save-user-data builds the folder itself from `user` and `spath`; the
+  # load asked for '/<the email, URI-encoded>/groups/groups.json', and no such folder
+  # exists. A user's folder is named by encodeEmail(), which is AES with a server-side
+  # key: a client cannot compute it. What /load-file does with key:'user' is SUBSTITUTE
+  # -- a path containing '/myfiles/' has that replaced with the caller's own folder --
+  # so '/myfiles/...' is how a client names its own file.
+  #
+  # The symptom was silence: a missing file answers with a refusal-shaped body, which
+  # load() reads as "no groups yet", correct for a first run and indistinguishable from
+  # asking in the wrong place.
+  #
+  # Two more from the same screen. Cancel on the group list carried on to the share
+  # dialog anyway, which is a button that does not do what it says. And the group step
+  # was shown even with no groups, so "Work on it together" on a fresh account landed on
+  # a page headed "No groups yet" whose only button was Cancel; it is skipped now, the
+  # new-group box is on the picker too, and there is a way past it for sharing with
+  # somebody who is in no group.
+  install_group "a group survives being saved, and Cancel cancels" \
+    "project/groups.js:THE PATH THE SERVER UNDERSTANDS, WHICH IS NOT ONE WITH AN EMAIL IN IT" \
+    "project/projects-screen.js:CANCEL MEANS CANCEL" \
+    "project/projects-screen.js:THE GROUP STEP IS SKIPPED WHEN THERE ARE NO GROUPS" \
+    "project/groups-screen.js:THE BOX IS HERE WHEN PICKING TOO" \
+    "project/groups-screen.js:AND A WAY PAST IT"
+
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
 #
 # A patch rather than a copy (manchester/karyotype.js is 20,000 lines and not otherwise part

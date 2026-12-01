@@ -193,14 +193,29 @@ function (opts) {
                         + ';max-width:64ch;">A group is a name and a list of addresses. Make one '
                         + 'for the people you share with most and you will not type their '
                         + 'addresses again.</div>'))
-                + (picking ? '' : ('<div class="cs-stack" style="display:flex;gap:8px;'
-                    + 'align-items:flex-end;flex-wrap:wrap;margin-top:16px;">'
-                    + '<label style="flex:1 1 240px;max-width:380px;">'
-                    + '<span style="' + S.lbl + 'margin-top:0;">New group</span>'
-                    + '<input id="gs-new" placeholder="what to call it" maxlength="80" style="'
-                    + S.inp + '"></label>'
-                    + A('gs-newgo', 'Create it')
-                    + '</div>'))
+                // THE BOX IS HERE WHEN PICKING TOO. Somebody choosing a group who finds the one
+                // they want is not there had to cancel, leave for the groups screen, make it, and
+                // start sharing again. It is the same box; hiding it only lengthened that path.
+                + '<div class="cs-stack" style="display:flex;gap:8px;'
+                + 'align-items:flex-end;flex-wrap:wrap;margin-top:16px;">'
+                + '<label style="flex:1 1 240px;max-width:380px;">'
+                + '<span style="' + S.lbl + 'margin-top:0;">New group</span>'
+                + '<input id="gs-new" placeholder="what to call it" maxlength="80" style="'
+                + S.inp + '"></label>'
+                + A('gs-newgo', 'Create it')
+                + '</div>'
+                // AND A WAY PAST IT. Sharing with one person who is in no group is an ordinary
+                // thing to want, and a screen whose only other button is Cancel turns it into
+                // starting over.
+                + (picking
+                    ? ('<div style="margin-top:18px;padding-top:16px;'
+                        + 'border-top:1px dotted rgba(159,195,214,0.26);">'
+                        + '<div style="font:12.5px/1.6 system-ui;color:' + S.C.quiet
+                        + ';max-width:62ch;">Sharing with somebody who is not in a group? '
+                        + 'Carry on and type their address on the next screen.</div>'
+                        + '<div style="margin-top:10px;">' + A('gs-skip', 'Type an address instead')
+                        + '</div></div>')
+                    : '')
                 + '</div>';
             wire();
         };
@@ -279,6 +294,11 @@ function (opts) {
                     if (await keep()) draw(); else draw();
                 };
             }
+            const skip = $('gs-skip');
+            // Not null: null is Cancel, and these are different answers. This one says carry on
+            // without a group.
+            if (skip) skip.onclick = () => finish({ id: '', name: '', members: [], skip: true });
+
             for (const el of wrap.querySelectorAll('.gs-pick')) {
                 el.onclick = () => {
                     const g = G.byId(doc, el.getAttribute('data-g'));

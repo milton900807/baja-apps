@@ -369,10 +369,33 @@ function (opts) {
             try {
                 const how = await exec('project/share-how.js', { hide: wrap, name: r.name });
                 if (!how) return;
-                const picked = await exec('project/groups-screen.js', { hide: wrap, pick: true });
-                // Backing out of the group list is not backing out of sharing: the dialog still
-                // opens, with nothing filled in, because somebody may have come to share with
-                // one person and looked at the groups on the way.
+
+                // THE GROUP STEP IS SKIPPED WHEN THERE ARE NO GROUPS. It was shown regardless,
+                // so pressing "Work on it together" on an account with none landed on a page
+                // headed "No groups yet" with nothing to press but Cancel -- a step that exists
+                // only to say it has nothing to offer. The addresses can be typed in the dialog
+                // that comes next, which is where somebody sharing with one person was always
+                // going to type them.
+                let picked = null;
+                const G = await exec('project/groups.js');
+                let haveGroups = false;
+                try {
+                    const gdoc = await G.load(user);
+                    haveGroups = !!(gdoc && gdoc.groups && gdoc.groups.length);
+                } catch (e) { haveGroups = false; }
+
+                if (haveGroups) {
+                    picked = await exec('project/groups-screen.js', { hide: wrap, pick: true });
+                    // CANCEL MEANS CANCEL. It used to carry on to the share dialog with nothing
+                    // filled in, on the theory that somebody might have been looking at the
+                    // groups on the way to sharing with one person. Pressing Cancel and getting
+                    // the next screen anyway is not that theory being right, it is a button that
+                    // does not do what it says.
+                    if (!picked) return;
+                    // "Type an address instead" is not Cancel: it carries on to the dialog with
+                    // nothing filled in.
+                    if (picked.skip) picked = null;
+                }
                 const openShare = await exec('manchester/design-share.js');
                 const doc = r.doc;
                 openShare(null, ('' + (r.name || 'project')).replace(/[\\/]+/g, '_'), {

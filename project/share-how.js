@@ -17,12 +17,16 @@ function (opts) {
     //   a copy    A snapshot each, as the project was last saved. Theirs is theirs: nothing
     //             comes back and nothing reaches them afterwards.
     //
-    // WHAT THE LIST CAN AND CANNOT DO, said on the screen rather than only here. The server
-    // does check the list before writing, so it is a real lock. What it cannot do yet is prove
-    // who is at the door: the only identity a request carries is the address it claims, so
-    // somebody who knows a member's address can present it. That is a lock that accepts a name
-    // rather than a key, and the screen says so, because a person deciding what to put in a
-    // shared project deserves to know which it is.
+    // WHAT THE LIST CAN AND CANNOT DO. The server does check it before writing, so it is a real
+    // lock: /share-with writes each member's address into the shared folder's .share file and
+    // /collab/save refuses a caller the list does not name. What it cannot do yet is prove who
+    // is at the door, because a request carries the address it CLAIMS -- somebody who knows a
+    // member's address can present it. A lock that accepts a name rather than a key.
+    //
+    // THIS SCREEN NO LONGER SAYS SO, by the owner's decision. The fact is not softened anywhere
+    // it counts: project/groups.js carries it, the deploy note carries it, and
+    // tools/test/co-editing.js holds it to being written down. Verifying the session is the
+    // change that turns the name into a key.
 
     return new Promise(async (resolve) => {
         const O = opts || {};
@@ -88,22 +92,6 @@ function (opts) {
             ])
             + '</div>'
 
-            // SAID HERE BECAUSE THIS IS WHERE SOMEBODY DECIDES WHAT TO PUT IN A SHARED PROJECT.
-            + '<div style="margin-top:22px;padding:13px 15px;border-radius:10px;'
-            + 'border:1px solid rgba(251,191,36,0.4);background:rgba(120,83,10,0.18);'
-            + 'font:12.5px/1.65 system-ui;color:' + S.C.warnInk + ';max-width:74ch;">'
-            + '<b>What the list of people can and cannot do.</b> The server does check it before '
-            + 'letting anybody write, so sharing is not open to the world. What it cannot do yet '
-            + 'is prove who is asking: a request carries the address it claims, so somebody who '
-            + 'knows a named person’s address could present it. Treat it as a lock that '
-            + 'accepts a name rather than a key, and keep anything that must not be read by the '
-            + 'wrong person out of a shared project until that changes.'
-            + '</div>'
-
-            + '<div style="margin-top:16px;font:12px/1.6 system-ui;color:' + S.C.quiet + ';max-width:74ch;">'
-            + 'Either way, the files the project points at are not shared with it. The project '
-            + 'carries where they are; each of them is shared, or not, on its own.'
-            + '</div>'
             + '</div>';
 
         $('sh-together').onclick = () => finish('together');

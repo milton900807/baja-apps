@@ -20,11 +20,14 @@ function () {
     //
     // What it cannot do is prove who is at the door. The only identity a request carries is the
     // address it claims -- /save-user-data reads req.body.user, and /session/whoami answers
-    // enforcing:false -- so somebody who knows a member's address could present it. A lock that
-    // accepts a name rather than a key. project/share-how.js says that to the person deciding
-    // what to put in a shared project, because they are the one it bears on. Verifying the
-    // session is the change that would make it a key, and these same lists are what it would
-    // then be checked against.
+    // enforcing:false -- so somebody who knows a member's address could present it. It is a
+    // lock that accepts a name rather than a key.
+    //
+    // No screen says this to the user any more; it was on project/share-how.js and the owner
+    // asked for it off, which is his to decide. It stays written here, where the member lists
+    // are actually built, so nobody working on this reads a members array and concludes it is
+    // proof of anything. Verifying the session is the change that turns the name into a key, and
+    // these same lists are what it would then be checked against.
     //
     // THE GROUPS ARE THE OWNER'S OWN FILE, in their own folder, like everything else here. There
     // is no directory of groups and no group that exists independently of somebody's list: a
@@ -87,14 +90,28 @@ function () {
             return out;
         };
 
-        const path = (user) => '/' + encodeURIComponent(('' + (user || '')).trim())
-            + '/' + FOLDER + '/' + FILE;
+        // THE PATH THE SERVER UNDERSTANDS, WHICH IS NOT ONE WITH AN EMAIL IN IT.
+        //
+        // THIS IS THE BUG THAT MADE A GROUP VANISH THE MOMENT IT WAS SAVED. The save worked --
+        // /save-user-data builds the folder itself from `user` and `spath` -- but the load asked
+        // for '/<the email, URI-encoded>/groups/groups.json', and no such folder exists. A user's
+        // folder is named by encodeEmail(), which is AES with a server-side key: a client cannot
+        // compute it and must not try.
+        //
+        // What /load-file does with key:'user' is substitute: a path containing '/myfiles/' has
+        // that replaced with the caller's real folder. So '/myfiles/...' is how a client names
+        // its own file, and the only other path that works is one the server handed back.
+        //
+        // The symptom was silence. A missing file answers with a refusal-shaped body, which
+        // load() reads as "no groups yet" -- correct for a first run and indistinguishable from
+        // asking in the wrong place.
+        const path = () => '/myfiles/' + FOLDER + '/' + FILE;
 
         const load = async (user) => {
             const u = ('' + (user || '')).trim();
             if (!u) return EMPTY();
             try {
-                const rs = await POSTJSON({ path: path(u), key: 'user', user: u }, host + '/load-file');
+                const rs = await POSTJSON({ path: path(), key: 'user', user: u }, host + '/load-file');
                 const d = docOf(rs);
                 // NO GROUPS YET IS NOT AN ERROR. The first time anybody opens this screen the
                 // file does not exist, and the server answers with a refusal-shaped body rather

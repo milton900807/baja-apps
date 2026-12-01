@@ -24,13 +24,29 @@ const list = fs.readFileSync('project/projects-screen.js', 'utf8');
 const share = fs.readFileSync('manchester/design-share.js', 'utf8');
 
 (async () => {
+    // THE STUB IS THE SERVER, AND IT IS STRICT ABOUT PATHS. The first version of this test
+    // accepted any path at all on /load-file, which is precisely how the real bug got through: a
+    // group saved fine and then vanished, because load() asked for
+    // '/<the email, URI-encoded>/groups/groups.json' and no such folder exists.
+    //
+    // A user's folder is named by encodeEmail(), which is AES with a server-side key -- a client
+    // cannot compute it. What /load-file does with key:'user' is SUBSTITUTE: a path containing
+    // '/myfiles/' has that replaced with the caller's real folder. So this stub answers for
+    // '/myfiles/...' and for a path it handed back itself, and refuses anything else exactly as
+    // the server would: with a refusal-shaped body that looks just like "no file yet".
     let saved = null;
+    const asked = [];
+    const REAL = '/a9f3c1e7b2/groups/groups.json';   // what encodeEmail would produce, in effect
     global.host = 'https://example.invalid';
     global.POSTJSON = async (body, url) => {
-        if (/save-user-data/.test(url)) { saved = body; return { status: 'saved', path: '/u/groups/groups.json' }; }
+        if (/save-user-data/.test(url)) { saved = body; return { status: 'saved', path: REAL }; }
         if (/load-file/.test(url)) {
+            const p = '' + (body && body.path);
+            asked.push(p);
+            const resolves = p.indexOf('/myfiles/') === 0 || p === REAL;
+            if (!resolves || !saved) return { msg: 'You do not have access to this resource.' };
             // The shape /load-file really answers with: the parsed document AS the body.
-            return saved ? JSON.parse(saved.value) : { msg: 'You do not have access to this resource.' };
+            return JSON.parse(saved.value);
         }
         return {};
     };
@@ -88,9 +104,15 @@ const share = fs.readFileSync('manchester/design-share.js', 'utf8');
         ok(saved && saved.name === 'groups.json' && saved.spath === 'groups' && saved.user === 'jeff@x.com',
             'the groups are a file in the owner’s own folder, like everything else here');
         const back = await G.load('jeff@x.com');
+        // THE ONE THAT BIT. A group was saved and then gone, because the load asked somewhere
+        // the server could not resolve and a missing file answers the same way a first run does.
         ok(back.groups.length === 1 && back.groups[0].members.length === 4,
-            'and read back as they were saved');
+            'and read back as they were saved, which is the whole point and did not work');
         ok(!!back.updated, 'with when');
+        ok(asked.length && asked.every((p) => p.indexOf('/myfiles/') === 0 || p === REAL),
+            'asked for by a path the server can resolve: ' + asked.join(', '));
+        ok(!asked.some((p) => /%40|@/.test(p)),
+            'and never by one with an email in it, which names no folder that exists');
     }
 
     // ---- what comes back from a file somebody edited by hand ----------------------------------
@@ -134,11 +156,26 @@ const share = fs.readFileSync('manchester/design-share.js', 'utf8');
     ok(/value="' \+ esc\(\('' \+ \(O\.to \|\| ''\)\)\.trim\(\)\)/.test(codeOf(share)),
         'which the dialog takes as a starting point');
     ok(/share-with/.test(share), 'and sends them through the same /share-with as one person');
-    ok(/Backing out of the group list is not backing out of sharing/.test(list),
-        'and backing out of the group list still leaves the dialog open, with nothing filled in');
+    ok(/CANCEL MEANS CANCEL/.test(list),
+        'and backing out of the group list stops, rather than opening the next screen anyway');
     ok(/id="ps-groups"/.test(codeOf(list)) || /'ps-groups'/.test(codeOf(list)),
         'the projects page has a way into the groups');
     ok(/class="ps-share"/.test(codeOf(list)), 'and a Share on each project');
+
+    // ---- cancel means cancel, and an empty step is not shown at all --------------------------
+    {
+        const list = codeOf(fs.readFileSync('project/projects-screen.js', 'utf8'));
+        const screen = fs.readFileSync('project/groups-screen.js', 'utf8');
+
+        ok(/if \(!picked\) return;/.test(list),
+            'backing out of the group list stops sharing, rather than opening the next screen anyway');
+        ok(/haveGroups \? *\n?|if \(haveGroups\)/.test(list),
+            'and the group step is only shown when there are groups to show');
+        ok(/picked\.skip/.test(list) && /gs-skip/.test(screen),
+            'with a way past it for sharing with somebody who is in no group');
+        ok(/id="gs-new"/.test(codeOf(screen)) && !/picking \? '' : \('<div class="cs-stack"/.test(codeOf(screen)),
+            'and the new-group box is there while picking too, so finding none is not a dead end');
+    }
 
     console.log(fails ? '\n' + fails + ' failed' : '\nall good');
     process.exit(fails ? 1 : 0);

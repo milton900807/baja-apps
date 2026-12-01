@@ -92,13 +92,19 @@ ok(/access: \(O\.access === 'view' \? 'view' : 'edit'\)/.test(codeOf(share)),
 // said earlier. What it cannot do is prove who is at the door: a request carries the address it
 // claims. A lock that accepts a name rather than a key, and the person deciding what to put in a
 // shared project is the one who needs to know that.
+// The screen itself no longer says this -- the owner asked for the paragraph off, and he is the
+// one person who certainly knows. Removing it from the screen does not remove the limitation, so
+// what this holds is that the limitation is still written down where somebody working on this
+// will meet it: neither softened nor quietly dropped along with the paragraph.
 const howText = how.replace(/'\s*\n?\s*\+\s*'/g, '');
 ok(/lock that accepts a name rather than a key/.test(howText),
-    'the screen says the list is checked but the caller is not proved');
-ok(/keep anything that must not be read by the wrong person out of a shared project/.test(howText),
-    'and what to do about it, in a sentence somebody can act on');
-ok(/does check it before letting anybody write/.test(howText),
-    'and does not understate it either: the list is a real check, not decoration');
+    'the file records that the list is checked but the caller is not proved');
+ok(/THIS SCREEN NO LONGER SAYS SO/.test(howText),
+    'and records that the screen does not say it, so nobody re-derives it as fixed');
+ok(/lock that accepts a name rather than a key/.test(fs.readFileSync('project/groups.js', 'utf8')),
+    'and the groups module says it too, where a member list is actually built');
+ok(/does check it/.test(howText) || /real\s*lock/.test(howText),
+    'without understating it either: the list is a real check, not decoration');
 ok(!/each person gets their own copy/i.test(groups),
     'and the groups screen no longer says sharing is always a copy, which was not true');
 ok(/work on it together/i.test(groups) && /send a copy/i.test(groups),
