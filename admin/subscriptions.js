@@ -199,7 +199,7 @@ function (opts) {
                 + 'flex-wrap:wrap;margin-top:10px;">'
                 + '<label style="flex:1 1 300px;max-width:430px;">'
                 + '<span style="' + S.lbl + 'margin-top:0;">Apps</span>'
-                + '<input id="as-apps" placeholder="ptx_designer, baja_analytics" style="' + S.inp + '"></label>'
+                + '<input id="as-apps" placeholder="all, or ptx_designer, baja_analytics" style="' + S.inp + '"></label>'
                 + A('as-save', 'Grant it', 'go')
                 + '</div>'
                 // AN EMPTY APP LIST LICENSES NOTHING. determineLicenseStatus answers "granted"
@@ -207,9 +207,10 @@ function (opts) {
                 // not listed -- so a subscription with no apps is active and useless, which is
                 // not what anybody means to create.
                 + '<div style="margin-top:8px;font:11.5px/1.6 system-ui;color:' + S.C.quiet + ';max-width:70ch;">'
-                + 'An id beginning with <b>d</b> counts as ptx_active; anything else is active. '
-                + 'Leaving Apps empty grants a subscription that licenses no app at all. Leaving '
-                + 'Expires empty means it does not expire.'
+                + 'Write <b>all</b> in Apps for every app. An id beginning with <b>d</b> counts '
+                + 'as ptx_active; anything else is active. Leaving Apps <i>empty</i> grants a '
+                + 'subscription that licenses no app at all, which is not the same thing. '
+                + 'Leaving Expires empty means it does not expire.'
                 + '</div>'
                 + '</div>';
             wire();

@@ -190,6 +190,22 @@ if [[ $DO_API -eq 1 ]]; then
   # share a path. The screens bring anything that was in the old per-person file across
   # the first time somebody opens them, and report rather than merge a name somebody else
   # already holds.
+  # A SUBSCRIPTION AN ADMINISTRATOR WROTE COUNTS AS ONE, AND "all" MEANS ALL.
+  #
+  # Two faults, both found by granting a whole domain a subscription and watching
+  # nothing happen. "all" was not a wildcard: the app match was strict, so a licence
+  # written {"app": "all"} matched an app NAMED all and nothing else, and the only sign
+  # was denied_no_license_for_app in a log. And the FREE PLAN badge never read these
+  # files at all -- /free-quota asks subscriptionSource, which asked Stripe and the
+  # comped list, while the files are read by determineLicenseStatus. So a correct grant
+  # licensed the apps and left the badge exactly as it was.
+  step "A subscription on file counts as one, and all means all"
+  if curl -fsSL "$RAW/$REF/tools/hotfix/install-file-entitlement.py" -o "$TMP/fe.py" 2>/dev/null; then
+    python3 "$TMP/fe.py" "$SERVER_DIR" || say "  Not applied (see above). Everything else carries on."
+  else
+    say "  install-file-entitlement.py is not at ${REF:0:12}; skipped."
+  fi
+
   step "Groups that are global, with names that cannot clash"
   if curl -fsSL "$RAW/$REF/tools/hotfix/install-global-groups.py" -o "$TMP/ggr.py" 2>/dev/null; then
     python3 "$TMP/ggr.py" "$SERVER_DIR" || say "  Not applied (see above). Everything else carries on."
@@ -3071,6 +3087,7 @@ fi
     "admin/subscriptions.js:THREE STATES, NOT TWO" \
     "admin/admins.js:WHO MAY ADMINISTER SUBSCRIPTIONS" \
     "admin/admins.js:AND THE GATE IS THIS FILE, NOT A SESSION" \
+    "admin/subscriptions.js:Write <b>all</b> in Apps for every app" \
     "baja/home.js:ADMINISTRATION, FOR THE PEOPLE WHO DO IT" \
     "baja/applications.js:NO ADMINISTRATOR LIST HERE"
 
