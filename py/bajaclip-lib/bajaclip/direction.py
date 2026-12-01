@@ -25,9 +25,27 @@ direction itself.
 
     replicated   called with the same sign in both cell lines
     single       called in one cell line, not contradicted by the other
+    leans        no RBP-specific call, but the raw direction leans and the MEASURED
+                 eCLIP peaks lean the same way (load_table(include_leans=True))
 
 About one test in a hundred passes the threshold by chance, and 31 of 708 did, so the
 single-cell-line rows include some that are not real.
+
+BLOCKING ONE OF THESE SITES IS THE POINT OF ASKING. An oligo sitting on a protein's site
+keeps the protein off it, so the exon loses whatever that protein was doing: block a
+protein that holds exons in and the exon is skipped; block one that pushes them out and
+the exon is kept. The second direction is how nusinersen works -- an oligo over the ISS-N1
+silencer, where hnRNP A1 binds, restores SMN2 exon 7. `block_gives` names which of the two
+a row offers, and `blockable` is false for the general machinery below, whose sites are not
+a selective thing to put an oligo on.
+
+A WARNING ABOUT WHAT THIS TABLE CAN SUPPLY. The two directions are not equally stocked. Of
+the 24 called rows, 23 are proteins that push exons out and one is a protein that holds
+them in, so "block something to skip this exon" has almost nothing called behind it while
+"block something to keep this exon" has plenty. The leans tier exists for that reason and
+is gated hard: a lean counts only where the measured eCLIP peaks lean the same way, which
+is 4 rows out of 150 that lean at all. Without that gate the skip direction would fill up
+with proteins whose own head is no better than any other head at the same window.
 
 THE GENERAL SPLICING MACHINERY READS BACKWARDS. U2AF1 and U2AF2 are called
 "destabilizes" upstream, and they are not repressors. Exons with weak sites are the
@@ -45,8 +63,9 @@ import csv
 
 import numpy as np
 
-__all__ = ["REGIONS", "load_table", "region_spans", "exon_direction",
-           "CORE", "STRIDE", "RAW_FLOOR", "BOUND_RANK", "N_SHUFFLE", "BEATS_SHUFFLES"]
+__all__ = ["REGIONS", "load_table", "region_spans", "exon_direction", "block_gives",
+           "CORE", "STRIDE", "RAW_FLOOR", "BOUND_RANK", "N_SHUFFLE", "BEATS_SHUFFLES",
+           "LEAN_FLOOR", "GOALS"]
 
 # In transcript order. The same five the table was measured on, with the same widths.
 REGIONS = ("up_distal", "up_prox", "exon", "down_prox", "down_distal")
@@ -55,14 +74,23 @@ PROX, DIST = 300, 1000
 # model takes (64 nt for v1, 200 nt for v3) centred on the core. This is how the table
 # was measured, so a region's score here means what it meant there.
 CORE, STRIDE = 64, 32
-# "Predicted to bind": the head has scored at all, and it out-ranks most of the other
-# heads on the same window. The rank is what carries the claim. The heads inflate
+# "Predicted to bind": the head has scored above a floor, and it out-ranks most of the
+# other heads on the same window. The rank is what carries the claim. The heads inflate
 # together on GC-rich sequence, so a raw score read alone says everything binds
 # everywhere; compared with the other heads at the SAME window that inflation cancels.
 # rbp-competition.py makes the same comparison and calls a window won at 0.99, which is
 # beating all but one. This is a looser question -- is it among the proteins with a
 # claim here, not is it THE one -- so the bar is the top tenth.
-RAW_FLOOR = 0.5
+# THE FLOOR IS LOW ON PURPOSE, because the heads are not on one scale. Asked about eight
+# copies of its own motif planted in an intron, the PTBP1 head answers 0.99 and the RBFOX2
+# head answers 0.40; a floor of 0.5 threw away every RBFOX2 and HNRNPC site while keeping
+# PTBP1 and QKI, which is a ranking of the heads' output scales and not of the evidence.
+# Measured over 12 exons of random sequence (336 scored rows) against planted sites for
+# four proteins: at 0.5, 2.4% of random rows were called and the RBFOX2 and HNRNPC plants
+# were missed; at 0.2, 4.5% were called and all four plants were found; below 0.2 nothing
+# more was found and the rate kept rising. So 0.2, with the rank and the shuffles below
+# carrying the weight, and a list that is explicitly candidates.
+RAW_FLOOR = 0.2
 BOUND_RANK = 0.90
 # AND IT HAS TO BE THE ARRANGEMENT, NOT THE COMPOSITION. Rank and floor alone are not
 # enough, and the model said so when it was asked: on random sequence with no site in it
@@ -75,14 +103,27 @@ BOUND_RANK = 0.90
 # level being asked for and what a few seconds of a person's wait will buy.
 N_SHUFFLE = 20
 BEATS_SHUFFLES = 0.95
+# How far from 0.5 a raw direction has to sit to be a lean worth reporting at all.
+LEAN_FLOOR = 0.05
+# goal -> what a protein must do for blocking it to serve that goal
+GOALS = {"skip": "stabilizes", "keep": "destabilizes"}
 
 
-def load_table(name: str = "bajaclip_v3"):
+def block_gives(direction):
+    """What blocking a protein with this direction does to the exon."""
+    for goal, acts in GOALS.items():
+        if direction == acts:
+            return goal
+    return ""
+
+
+def load_table(name: str = "bajaclip_v3", include_leans: bool = False):
     """The called rows of the direction table: [{rbp, region, direction, call, ...}].
 
-    Only called rows are returned. The file also holds every tested protein and region
-    with its scores, which is what a reader checking a call wants and what a caller
-    asking "what acts here" does not.
+    Only called rows are returned, plus -- with include_leans -- the few whose raw
+    direction and measured eCLIP peaks lean the same way without reaching a call. The
+    file also holds every tested protein and region with its scores, which is what a
+    reader checking a call wants and what a caller asking "what acts here" does not.
     """
     from bajaclip.weights import direction_path
     path = direction_path(name)
@@ -91,18 +132,30 @@ def load_table(name: str = "bajaclip_v3"):
     out = []
     with open(path) as fh:
         for r in csv.DictReader(fh, delimiter="\t"):
-            if r.get("call") not in ("replicated", "single"):
+            call = r.get("call") or ""
+            direction = r.get("direction") or ""
+            try:
+                auroc = float(r["auroc"])
+            except (KeyError, TypeError, ValueError):
+                auroc = None
+            if call in ("replicated", "single") and direction in ("stabilizes", "destabilizes"):
+                tier = call
+            elif (include_leans and auroc is not None and r.get("eclip") == "agrees"
+                    and abs(auroc - 0.5) >= LEAN_FLOOR):
+                tier, direction = "leans", ("stabilizes" if auroc > 0.5 else "destabilizes")
+            else:
                 continue
-            if r.get("direction") not in ("stabilizes", "destabilizes"):
-                continue
+            core = str(r.get("core_splicing_factor", "")).strip().lower() == "true"
             out.append({
-                "rbp": r["rbp"], "region": r["region"], "direction": r["direction"],
-                "call": r["call"],
+                "rbp": r["rbp"], "region": r["region"], "direction": direction,
+                "call": call, "tier": tier,
+                "block_gives": block_gives(direction),
+                "blockable": not core,
                 "auroc": float(r["auroc"]) if r.get("auroc") else None,
                 "responders": int(float(r["responders_in_band"]))
                               if r.get("responders_in_band") else 0,
                 "eclip": r.get("eclip") or "",
-                "core": str(r.get("core_splicing_factor", "")).strip().lower() == "true",
+                "core": core,
             })
     return out
 
@@ -156,7 +209,8 @@ def exon_direction(model, seq, exon_start, exon_len, table, up_limit=None, down_
     the caller wants read (1000 nt covers every region). Returns one dict per table row
     whose protein the model has a head for:
 
-        rbp, region, direction, call, core, eclip, auroc, responders   from the table
+        rbp, region, direction, call, tier, block_gives, blockable, core, eclip,
+        auroc, responders                                              from the table
         tested       False when the region had no sequence to score here
         raw          the head's best sigmoid in the region
         specificity  fraction of the other heads it beats at that window

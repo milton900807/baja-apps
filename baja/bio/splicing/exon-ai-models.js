@@ -290,7 +290,11 @@ function (graph, genegraph_panel_layout, selectedTrack, annotation) {
                 // knockdowns say they move exons, with the direction they move them in.
                 // It belongs on this menu, not on the selected-sequence one, because which
                 // side is upstream and where the neighbouring exons are is the question.
-                label: 'BajaCLIP \u00b7 RBPs that hold this exon in or out',
+                // NOW ORGANIZED BY WHAT YOU WOULD DO ABOUT IT: the list that opens is grouped
+                // by goal, because blocking a protein's site with an oligo takes away what
+                // that protein was doing. Block one that holds exons in and this exon is
+                // pushed out; block one that pushes them out and it is held in.
+                label: 'BajaCLIP \u00b7 block a site to push this exon out, or hold it in',
                 click: async () => {
                     if (!selectedTrack) {
                         graph.setMessage(" No track selected ");

@@ -13,6 +13,22 @@ therefore says "predicted to bind upstream, where it destabilizes exons", and ne
 exons move in a knockdown much better than chance, and saying otherwise here would be
 the tool claiming the one thing the work behind it showed it cannot do.
 
+AND WHICH OF THEM IS A SITE AN OLIGO COULD SIT ON. That is the question behind asking at
+all: an oligo over a protein's site keeps the protein off it, so the exon loses what the
+protein was doing. Block one that holds exons in and the exon is skipped; block one that
+pushes them out and the exon is kept, which is how nusinersen's oligo over the ISS-N1
+silencer restores SMN2 exon 7. Each row therefore carries `block_gives` ('skip' or 'keep'), the
+span of the window the protein scores best on, and `blockable`, which is false for the
+general splicing machinery: its sites are not a selective place to put an oligo and its
+direction reads backwards anyway.
+
+THE TWO DIRECTIONS ARE NOT EQUALLY STOCKED, and the answer says so rather than looking
+even-handed. Nearly every called row is a protein that pushes exons out, so "block
+something to keep this exon" is well supplied and "block something to skip it" rests on
+four rows, three of them `leans`: no RBP-specific call, but the measured eCLIP peaks lean
+the same way. `n_block_skip` and `n_block_keep` are counted separately so a caller cannot
+report one as though it were the other.
+
 WHICH MODEL, SAID OUT LOUD. The table was measured with bajaclip_v3, so that is the
 model asked for. Its weights are not in git; on a machine where they have not been
 copied in, this scores with the bundled v1 model instead and says so in `model_note`,
@@ -30,16 +46,20 @@ Params (after the EngineMonitor at param(0)):
     param(7) : length of the intron upstream of the exon in the transcript, or ''
     param(8) : length of the intron downstream, or ''
 
-Resolves { rows, n_bound, n_tested, n_called, model, model_note, regions, exon_len,
-           strand, error }
-where rows is a JSON array, bound rows first, of
-    {rbp, region, direction, call, core, eclip, tested, bound, raw, specificity,
-     vs_shuffle, at}
-    direction : 'stabilizes' | 'destabilizes'
-    call      : 'replicated' (both cell lines) | 'single'
-    core      : true for the general splicing machinery, whose "destabilizes" means
-                the exons that survive its knockdown, not repression
-    at        : track x of the window the protein scores best on
+Resolves { rows, n_bound, n_tested, n_called, n_block_skip, n_block_keep, model,
+           model_note, regions, exon_len, strand, error }
+where rows is a JSON array, blockable bound rows first, of
+    {rbp, region, direction, tier, block_gives, blockable, core, eclip, tested, bound,
+     raw, specificity, vs_shuffle, at, site_lo, site_hi}
+    direction   : 'stabilizes' | 'destabilizes'
+    tier        : 'replicated' (both cell lines) | 'single' | 'leans' (no call; the
+                  raw direction and the measured eCLIP peaks lean the same way)
+    block_gives : 'skip' | 'keep' -- what an oligo over this site would do to the exon
+    blockable   : false for the general splicing machinery, whose "destabilizes" means
+                  the exons that survive its knockdown, not repression
+    at          : track x of the centre of the window the protein scores best on
+    site_lo/hi  : that window's span in track x, inclusive, which is what an oligo
+                  would have to cover
 and regions is a JSON object of how many nt of each region there were to read.
 """
 import os
@@ -118,9 +138,10 @@ elif exon_lo < xi or exon_hi > xi + n - 1:
 else:
     try:
         from bajaclip.scan import load_model
-        from bajaclip.direction import load_table, exon_direction, region_spans, REGIONS
+        from bajaclip.direction import (load_table, exon_direction, region_spans, REGIONS,
+                                        CORE)
 
-        table = load_table("bajaclip_v3")
+        table = load_table("bajaclip_v3", include_leans=True)
         if not table:
             raise RuntimeError("the direction table is not installed beside the model")
 
@@ -159,18 +180,29 @@ else:
         works.msg("Scoring %d proteins around the exon…" % len({r["rbp"] for r in table}))
         found = exon_direction(model, seq, exon_start, exon_len, table, up_limit, down_limit)
         for r in found:
+            # The span an oligo would have to cover is the scoring window itself, not its
+            # centre, and on a minus-strand track its two ends arrive in the other order.
+            site_lo = site_hi = None
+            if r["at"] is not None:
+                a, b = tx2x(r["at"] - CORE // 2), tx2x(r["at"] + CORE // 2 - 1)
+                site_lo, site_hi = min(a, b), max(a, b)
             rows.append({
                 "rbp": r["rbp"], "region": r["region"], "direction": r["direction"],
-                "call": r["call"], "core": bool(r["core"]), "eclip": r["eclip"],
+                "call": r["call"], "tier": r["tier"], "block_gives": r["block_gives"],
+                "blockable": bool(r["blockable"]), "core": bool(r["core"]),
+                "eclip": r["eclip"],
                 "tested": bool(r["tested"]), "bound": bool(r["bound"]),
                 "raw": r["raw"], "specificity": r["specificity"],
                 "vs_shuffle": r["vs_shuffle"],
                 "at": tx2x(r["at"]) if r["at"] is not None else None,
+                "site_lo": site_lo, "site_hi": site_hi,
             })
-        # What a reader wants first: the proteins predicted to be there, the calls that
-        # held in both cell lines ahead of the ones that held in one, then by how
-        # clearly the head stands out.
-        rows.sort(key=lambda d: (not d["bound"], d["call"] != "replicated",
+        # What a reader wants first: a site they could act on. Predicted to be there and
+        # worth blocking, then the directions that held in both cell lines ahead of one
+        # cell line ahead of a bare lean, then how clearly the head stands out.
+        tier_rank = {"replicated": 0, "single": 1, "leans": 2}
+        rows.sort(key=lambda d: (not (d["bound"] and d["blockable"]), not d["bound"],
+                                 tier_rank.get(d["tier"], 3),
                                  -(d["specificity"] or 0), -(d["raw"] or 0), d["rbp"]))
         works.progress(100)
     except Exception as e:
@@ -181,6 +213,10 @@ works.resolve({
     "n_bound": sum(1 for r in rows if r["bound"]),
     "n_tested": sum(1 for r in rows if r["tested"]),
     "n_called": len(rows),
+    "n_block_skip": sum(1 for r in rows if r["bound"] and r["blockable"]
+                        and r["block_gives"] == "skip"),
+    "n_block_keep": sum(1 for r in rows if r["bound"] and r["blockable"]
+                        and r["block_gives"] == "keep"),
     "model": model_name,
     "model_note": model_note,
     "regions": json.dumps(regions),

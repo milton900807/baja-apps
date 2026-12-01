@@ -37,7 +37,7 @@ def ok(cond, msg):
 
 
 MOTIF = "TCTCTCTCTCTC"
-TABLE = direction.load_table()
+TABLE = direction.load_table(include_leans=True)
 PROTEINS = sorted({r["rbp"] for r in TABLE}) + ["FILLER%02d" % i for i in range(20)]
 
 
@@ -102,6 +102,22 @@ XI, N = 5000, 2301
 LO, HI = 6000, 6149                       # a 150 nt exon, 1000 nt either side
 ptbp1 = lambda rows, region: [r for r in rows if r["rbp"] == "PTBP1" and r["region"] == region]
 
+print("what the table can and cannot supply")
+LEANS = [r for r in TABLE if r["tier"] == "leans"]
+ok(all(r["eclip"] == "agrees" for r in LEANS),
+   "a lean is only kept where the measured eCLIP peaks lean the same way: %d of them" % len(LEANS))
+ok(len(LEANS) < 10, "which is what keeps the tier small rather than 150 noisy leans")
+skip = [r for r in TABLE if r["block_gives"] == "skip" and r["blockable"]]
+keep = [r for r in TABLE if r["block_gives"] == "keep" and r["blockable"]]
+ok(len(skip) < len(keep) / 3,
+   "blocking to push an exon OUT has far less behind it (%d rows) than blocking to hold it "
+   "in (%d): the asymmetry the menu has to admit to" % (len(skip), len(keep)))
+ok(all(r["direction"] == "stabilizes" for r in skip)
+   and all(r["direction"] == "destabilizes" for r in keep),
+   "and each list is the opposite of the goal it serves: block a holder to push out")
+ok(all(not r["blockable"] for r in TABLE if r["core"]),
+   "no general splicing factor is offered as a site to block")
+
 print("the table the tool reads")
 ok(len(TABLE) > 0, "it has called rows: %d" % len(TABLE))
 ok(all(r["direction"] in ("stabilizes", "destabilizes") for r in TABLE), "each with a direction")
@@ -109,6 +125,9 @@ ok(any(r["rbp"] == "PTBP1" and r["region"] == "up_prox" and r["direction"] == "d
        for r in TABLE), "PTBP1 destabilizes from the upstream 300 nt, as the knockdowns showed")
 ok(all(r["core"] for r in TABLE if r["rbp"] in ("U2AF1", "U2AF2")),
    "the general splicing factors are marked, so their rows can be read the right way round")
+ok(any(r["rbp"] == "RBFOX2" and r["region"] == "down_prox" and r["direction"] == "stabilizes"
+       for r in TABLE),
+   "RBFOX2 holding an exon in from downstream is present, as the lean eCLIP agrees with")
 
 print("plus strand: upstream is the low side")
 s = background(N, 1)
@@ -118,6 +137,14 @@ ok(not d["error"], "it ran: " + str(d["error"]))
 hit = ptbp1(d["rows"], "up_prox")
 ok(len(hit) == 1 and hit[0]["bound"], "the planted site is found upstream: " + json.dumps(hit))
 ok(hit and abs(hit[0]["at"] - (LO - 150)) <= 64, "and placed at the track x it was planted at")
+ok(hit and hit[0]["site_lo"] < hit[0]["at"] < hit[0]["site_hi"]
+   and hit[0]["site_hi"] - hit[0]["site_lo"] == direction.CORE - 1,
+   "with the span an oligo would have to cover, not just the centre: %s to %s"
+   % (hit and hit[0]["site_lo"], hit and hit[0]["site_hi"]))
+ok(hit and hit[0]["block_gives"] == "keep" and hit[0]["blockable"],
+   "PTBP1 pushes exons out from there, so blocking it HOLDS this exon in")
+ok(d["n_block_keep"] == 1 and d["n_block_skip"] == 0,
+   "and the two goals are counted apart: keep=%s skip=%s" % (d["n_block_keep"], d["n_block_skip"]))
 ok(d["rows"][0]["rbp"] == "PTBP1", "a protein predicted to be there is listed first")
 ok(d["n_bound"] == 1, "and nothing else is called on a background with one site: %d" % d["n_bound"])
 ok(d["model"] == "bajaclip_v3" and not d["model_note"], "scored with the model the table was measured on")
@@ -129,6 +156,9 @@ d = run({1: "".join(s), 2: XI, 3: "-1", 4: "plus", 5: LO, 6: HI})
 hit = ptbp1(d["rows"], "up_prox")
 ok(len(hit) == 1 and hit[0]["bound"], "a site planted on the high side reads as upstream")
 ok(hit and abs(hit[0]["at"] - (HI + 150)) <= 76, "and comes back at its own track x: %s" % (hit and hit[0]["at"]))
+ok(hit and hit[0]["site_lo"] < hit[0]["site_hi"]
+   and hit[0]["site_lo"] <= hit[0]["at"] <= hit[0]["site_hi"],
+   "and its span is still low-to-high in track x, though the transcript runs the other way")
 s = background(N, 3)
 plant(s, (LO - 150) - XI, revcomp(MOTIF))
 d = run({1: "".join(s), 2: XI, 3: "-1", 4: "plus", 5: LO, 6: HI})

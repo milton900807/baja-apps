@@ -17,11 +17,12 @@ global.EngineMonitor = class { constructor(f) { this.f = f; } };
 const core = fs.readFileSync('lib/core.js', 'utf8');
 const AF = Object.getPrototypeOf(async function () { }).constructor;
 
-let sent = null, reply = null, profiled = [];
+let sent = null, reply = null, profiled = [], walked = [];
 const load = async (p, ...a) => {
     if (p === '/py/bio/rbp/rbp-direction.py') { sent = a; if (reply instanceof Error) throw reply; return reply; }
     if (p === 'baja/lib/work-status.js') return null;
     if (p === 'baja/bio/rbp/rbp-profile.js') { profiled.push(a); return null; }
+    if (p === 'baja/bio/splicing/aso-walk.js') { walked.push(a); return null; }
     const src = fs.readFileSync(p, 'utf8');
     let f;
     try { f = await new AF('exec', 'args', core + '\nreturn (' + src + ')')(load, {}); }
@@ -51,8 +52,10 @@ const mkTrack = (strand, exons, len) => {
     };
 };
 const row = (o) => Object.assign({
-    rbp: 'PTBP1', region: 'up_prox', direction: 'destabilizes', call: 'single', core: false,
-    eclip: '', tested: true, bound: true, raw: 0.95, specificity: 0.99, vs_shuffle: 1, at: 2800
+    rbp: 'PTBP1', region: 'up_prox', direction: 'destabilizes', call: 'single', tier: 'single',
+    block_gives: 'keep', blockable: true, core: false, eclip: '',
+    tested: true, bound: true, raw: 0.95, specificity: 0.99, vs_shuffle: 1,
+    at: 2850, site_lo: 2819, site_hi: 2882
 }, o);
 const answer = (rows, extra) => Object.assign({
     rows: JSON.stringify(rows), regions: JSON.stringify({ up_distal: 700, up_prox: 300, exon: 150, down_prox: 300, down_distal: 700 }),
@@ -97,44 +100,70 @@ const rowsOf = (m) => m.filter((x) => !x.header);
     console.log('what is said');
     t = mkTrack('+', EXONS, 5000); g = mkGraph();
     reply = answer([
-        row({ rbp: 'HNRNPC', call: 'replicated' }),
-        row({ rbp: 'U2AF2', call: 'replicated', core: true }),
-        row({ rbp: 'NSUN2', region: 'up_distal', direction: 'stabilizes' }),
+        row({ rbp: 'HNRNPC', tier: 'replicated', call: 'replicated' }),
+        row({ rbp: 'MATR3', region: 'down_prox', tier: 'replicated', call: 'replicated' }),
+        row({ rbp: 'NSUN2', region: 'up_distal', direction: 'stabilizes', block_gives: 'skip' }),
         row({ rbp: 'QKI', bound: false, raw: 0.1, specificity: 0.4 }),
-        row({ rbp: 'ZC3H8', region: 'up_distal', bound: false, tested: false, raw: null, specificity: null })
+        row({ rbp: 'ZC3H8', region: 'up_distal', bound: false, tested: false, raw: null, specificity: null, site_lo: null, site_hi: null })
     ]);
     await run(g, t, t.annotations[1]);
     const caps = captions(g.menu), rws = rowsOf(g.menu);
+    ok(rws.length === 3, 'three candidates, one per bound and blockable row');
     ok(g.title === 'BajaCLIP', 'opened at the pointer under the model\'s name');
     ok(rws.length === 3 && rws.every((r) => typeof r.click === 'function'),
         'only the proteins predicted to bind are rows: ' + rws.length);
     ok(g.menu.every((x) => !x.header || x.click === undefined),
         'a caption has no click, so it is not drawn as a button that does nothing');
-    const iOut = g.menu.findIndex((x) => x.header && /DESTABILIZES/.test(x.label));
-    const iIn = g.menu.findIndex((x) => x.header && /STABILIZES \(holds/.test(x.label));
-    ok(iOut > 0 && iIn > iOut && /HNRNPC/.test(g.menu[iOut + 1].label) && /NSUN2/.test(g.menu[iIn + 1].label),
-        'grouped by direction, each row under the heading it belongs to');
-    ok(/^● HNRNPC/.test(g.menu[iOut + 1].label) && /^○ NSUN2/.test(g.menu[iIn + 1].label),
+    const iSkip = g.menu.findIndex((x) => x.header && /To PUSH IT OUT/.test(x.label));
+    const iKeep = g.menu.findIndex((x) => x.header && /To HOLD IT IN/.test(x.label));
+    ok(iSkip > 0 && iKeep > iSkip, 'one heading per goal, push-it-out first');
+    ok(/NSUN2/.test(g.menu[iSkip + 1].label),
+        'the one protein that HOLDS exons in is the whole push-it-out list: ' + g.menu[iSkip + 1].label);
+    ok(/HNRNPC/.test(g.menu[iKeep + 1].label) && /MATR3/.test(g.menu[iKeep + 2].label),
+        'and the two that push exons out are what you would block to hold it in');
+    ok(/^● HNRNPC/.test(g.menu[iKeep + 1].label) && /^○ NSUN2/.test(g.menu[iSkip + 1].label),
         'both-cell-line calls are marked apart from single ones');
-    ok(caps.some((c) => /General splicing machinery/.test(c)) && /U2AF2 \*/.test(rws[1].label),
-        'a bound general splicing factor carries the note that its direction reads the other way');
-    ok(caps.some((c) => /candidate, not a forecast/.test(c)),
+    ok(caps.some((c) => /candidate for an experiment, not a forecast/.test(c)),
         'and the menu says a row is a candidate, not a forecast that the exon moves');
-    ok(/3 of 4 measured/.test(g.said[g.said.length - 1]),
-        'the headline counts against what was actually scored: ' + g.said[g.said.length - 1]);
+    ok(/1 candidate to push it out, 2 to hold it in, of 4/.test(g.said[g.said.length - 1]),
+        'the headline counts the goals apart, against what was scored: ' + g.said[g.said.length - 1]);
 
-    console.log('a row leads somewhere');
-    profiled = [];
-    await rws[0].click();
-    ok(profiled.length === 1 && profiled[0][4] === 'HNRNPC'
+    console.log('a candidate opens the two things worth doing with it');
+    const cand = rowsOf(g.menu).find((r) => /NSUN2/.test(r.label));
+    cand.click();
+    ok(g.menu[0].header && /site 2,819 to 2,882/.test(g.menu[0].label),
+        'the span an oligo would have to cover is written out: ' + g.menu[0].label);
+    profiled = []; walked = [];
+    await rowsOf(g.menu).find((r) => /Profile/.test(r.label)).click();
+    ok(profiled.length === 1 && profiled[0][4] === 'NSUN2'
         && profiled[0][3].start === 2000 && profiled[0][3].end === 4149,
-        'clicking a protein draws its profile over the stretch that was read');
+        'one action profiles the protein over the stretch that was read');
+    cand.click();
+    const walkRow = rowsOf(g.menu).find((r) => /Walk an 18 nt oligo/.test(r.label));
+    ok(captions(g.menu).some((c) => /WEAKENS it/.test(c)),
+        'with a note on which way to read the walk when the goal is a skip');
+    await walkRow.click();
+    ok(walked.length === 1 && walked[0][4] === 18 && walked[0][2][0] === t,
+        'the other walks an 18 nt oligo on this track');
+    const wr = walked[0][3];
+    ok(wr.start <= 2819 - 40 && wr.end >= 2882 + 40, 'over a range that covers the site: ' + JSON.stringify(wr));
+    ok(wr.start <= 3000 && wr.end >= 3149,
+        'and that still contains the exon, which aso-walk.js refuses to run without');
+    g = mkGraph(); reply = answer([row({ site_lo: null, site_hi: null })]);
+    await run(g, t, t.annotations[1]);
+    rowsOf(g.menu)[0].click();
+    walked = [];
+    await rowsOf(g.menu).find((r) => /Walk an 18 nt/.test(r.label)).click();
+    ok(walked.length === 0 && /nothing to walk/.test(g.said[g.said.length - 1]),
+        'a row with no window position says so instead of walking a guessed range');
 
     console.log('nothing bound is an answer, and is worded as one');
     g = mkGraph(); reply = answer([row({ bound: false, raw: 0.1 })]);
     await run(g, t, t.annotations[1]);
     ok(rowsOf(g.menu).length === 0 && captions(g.menu).some((c) => /^None of the 1 measured/.test(c)),
         'no rows, and the caption says none were predicted to bind');
+    ok(captions(g.menu).filter((c) => /none predicted here/.test(c)).length === 2,
+        'and both goal headings say so, instead of one of them merely looking empty');
 
     console.log('what could not be read, and which model read it');
     g = mkGraph();
@@ -167,7 +196,7 @@ const rowsOf = (m) => m.filter((x) => !x.header);
     const gm = mkGraph(); gm.showSideMenu = (m) => { if (m) gm.menu = m; };
     const tt = mkTrack('+', EXONS, 5000);
     const models = await load('baja/bio/splicing/exon-ai-models.js', gm, {}, tt, tt.annotations[1]);
-    const entry = (models || []).find((m) => /RBPs that hold this exon in or out/.test(m.label || ''));
+    const entry = (models || []).find((m) => /block a site to push this exon out/.test(m.label || ''));
     ok(!!entry && typeof entry.click === 'function', 'Exon, Models lists it');
     sent = null; reply = answer([row({})]);
     await entry.click(); await new Promise((r) => setTimeout(r, 20));

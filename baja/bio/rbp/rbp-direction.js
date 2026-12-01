@@ -16,6 +16,20 @@ function (graph, genegraph_panel_layout, track, annotation) {
     // picks out the exons that move in a knockdown much better than chance. The tool is
     // a list of candidates worth an experiment, and it should look like one.
     //
+    // AND THE LIST IS ORGANIZED BY WHAT YOU WOULD DO, NOT BY WHAT THE PROTEIN DOES. An
+    // oligo sitting on a protein's site keeps the protein off it, so the exon loses
+    // whatever that protein was doing. That makes the useful grouping the goal: to push
+    // this exon out, block something that holds it in; to hold it in, block something that
+    // pushes it out (nusinersen over ISS-N1 is the second kind). Each row opens the two
+    // things worth doing next, profiling the protein across what was read or walking an
+    // oligo footprint over the site, and carries the span that oligo would cover.
+    //
+    // THE TWO LISTS ARE NOT THE SAME LENGTH AND THE MENU SAYS SO. 23 of the table's 24
+    // called directions are proteins that push exons out, so the hold-it-in list is long
+    // and the push-it-out list is three or four rows, mostly a lean rather than a call.
+    // Writing one heading per goal and letting the short list pass for a finding would
+    // misread the table, so a caption says which side is thin and why.
+    //
     // WHICH SIDE IS UPSTREAM is the gene's strand, not the track's, and a minus-strand
     // track stores its string one of two ways. Both come from baja/bio/track-strand.js,
     // which reads them off the annotations and the exon boundaries; this file decides
@@ -123,57 +137,114 @@ function (graph, genegraph_panel_layout, track, annotation) {
             exon: 'in the exon', down_prox: 'the 300 nt downstream',
             down_distal: '300 to 1,000 nt downstream'
         };
+        const TIER = { replicated: 'both cell lines', single: 'one cell line', leans: 'leans only' };
+        const MARK = { replicated: '●', single: '○', leans: '·' };
         const pct = (x) => Math.round(100 * (+x || 0)) + '%';
         const bound = rows.filter((r) => r.bound);
-        const out = bound.filter((r) => r.direction === 'destabilizes');
-        const inn = bound.filter((r) => r.direction === 'stabilizes');
+        const act = (goal) => bound.filter((r) => r.blockable && r.block_gives === goal);
+        const toSkip = act('skip');          // block something that HOLDS the exon in
+        const toKeep = act('keep');          // block something that PUSHES the exon out
+        const notBlockable = bound.filter((r) => !r.blockable);
         const tested = rows.filter((r) => r.tested).length;
 
         const headline = bound.length
-            ? (bound.length + ' of ' + tested + ' measured protein and region pairs are predicted '
-                + 'to bind ' + exonLabel + ': ' + out.length + ' where the protein destabilizes exons, '
-                + inn.length + ' where it stabilizes them.')
+            ? ('Blocking a site around ' + exonLabel + ': ' + toSkip.length + ' candidate'
+                + (toSkip.length === 1 ? '' : 's') + ' to push it out, ' + toKeep.length
+                + ' to hold it in, of ' + tested + ' measured protein and region pairs scored.')
             : ('None of the ' + tested + ' measured protein and region pairs is predicted to bind '
                 + exonLabel + '. That is an answer about these proteins, not about the exon: '
                 + 'only proteins with a knockdown and a clear direction are in the table.');
         say(headline);
         try { (graph.setResultMessage || graph.setMessage).call(graph, ' ' + headline + ' '); } catch (e) { }
 
-        // Each row leads somewhere: it draws that protein's own profile across everything
-        // that was read, with the existing tool, so "predicted to bind upstream" can be
-        // looked at rather than taken on trust.
+        const profile = async (r) => {
+            try { graph.showSideMenu(null); } catch (e) { }
+            try {
+                await exec('baja/bio/rbp/rbp-profile.js', graph, genegraph_panel_layout,
+                    t, { start: start, end: end }, r.rbp);
+            } catch (e) { say('Could not profile ' + r.rbp + ': ' + (e && e.message ? e.message : e)); }
+        };
+        // THE WALK NEEDS THE EXON INSIDE ITS RANGE, not just the site: aso-walk.js refuses a
+        // range with no exon in it, and it scores THIS exon's donor, which is what makes its
+        // answer readable at all. So the range sent is the site and the exon together, and a
+        // caption says which way to read the result for which goal.
+        // Number.isFinite, not isFinite: a row whose window position came back null would
+        // pass isFinite(+null), because +null is 0, and the walk would be sent a range
+        // around the start of the chromosome.
+        const hasSite = (r) => Number.isFinite(r.site_lo) && Number.isFinite(r.site_hi);
+        const walk = async (r) => {
+            if (!hasSite(r)) {
+                say('No window position came back for ' + r.rbp + ', so there is nothing to walk.');
+                return;
+            }
+            try { graph.showSideMenu(null); } catch (e) { }
+            const pad = 40;
+            const rlo = Math.max(start, Math.min(+r.site_lo - pad, lo));
+            const rhi = Math.min(start + seq.length - 1, Math.max(+r.site_hi + pad, hi));
+            try {
+                await exec('baja/bio/splicing/aso-walk.js', graph, genegraph_panel_layout,
+                    [t], { start: rlo, end: rhi }, 18);
+            } catch (e) { say('Could not walk an oligo there: ' + (e && e.message ? e.message : e)); }
+        };
+        // Each row leads somewhere, and two different things are worth doing with a
+        // candidate site: look at the protein's own profile across what was read, or walk
+        // an oligo footprint over the site itself.
         const rowFor = (r) => ({
-            label: (r.call === 'replicated' ? '● ' : '○ ') + r.rbp + (r.core ? ' *' : '')
+            label: (MARK[r.tier] || '·') + ' ' + r.rbp + (r.core ? ' *' : '')
                 + '   ' + (REGION[r.region] || r.region)
-                + ' · beats ' + pct(r.specificity) + ' of proteins · raw ' + r.raw,
+                + ' · ' + (TIER[r.tier] || r.tier)
+                + (r.eclip === 'agrees' ? ' · eCLIP agrees' : '')
+                + ' · beats ' + pct(r.specificity) + ' of proteins',
             move: () => { },
-            click: async () => {
-                try { graph.showSideMenu(null); } catch (e) { }
-                try {
-                    await exec('baja/bio/rbp/rbp-profile.js', graph, genegraph_panel_layout,
-                        t, { start: start, end: end }, r.rbp);
-                } catch (e) { say('Could not profile ' + r.rbp + ': ' + (e && e.message ? e.message : e)); }
+            click: () => {
+                const span = hasSite(r)
+                    ? (r.site_lo.toLocaleString() + ' to ' + r.site_hi.toLocaleString())
+                    : 'not reported';
+                const sub = [
+                    {
+                        label: r.rbp + ' · ' + (REGION[r.region] || r.region) + ' · ' + r.direction
+                            + ' exons · site ' + span, header: true
+                    },
+                    { label: 'Profile ' + r.rbp + ' across what was read', click: () => profile(r), move: () => { } },
+                    { label: 'Walk an 18 nt oligo across this site', click: () => walk(r), move: () => { } },
+                    {
+                        label: 'The walk scores this exon\u2019s own donor, so a position worth blocking '
+                            + 'to push the exon out is one where the walk WEAKENS it.', header: true
+                    }
+                ];
+                if (graph.openMenuAtPointer) graph.openMenuAtPointer(sub, r.rbp);
+                else graph.showSideMenu(sub);
             }
         });
 
         // Captions are {label, header: true} with NO click. An empty click would draw a
         // button that does nothing when pressed.
-        const menu = [{ label: 'What holds ' + exonLabel + ' in, or pushes it out', header: true }];
-        if (out.length) {
-            menu.push({ label: 'Predicted to bind where it DESTABILIZES (pushes exons out)', header: true });
-            out.forEach((r) => menu.push(rowFor(r)));
-        }
-        if (inn.length) {
-            menu.push({ label: 'Predicted to bind where it STABILIZES (holds exons in)', header: true });
-            inn.forEach((r) => menu.push(rowFor(r)));
-        }
+        const menu = [{ label: 'Block a site to move ' + exonLabel, header: true }];
+        menu.push({
+            label: 'To PUSH IT OUT, block one of these (each holds exons in)'
+                + (toSkip.length ? '' : ': none predicted here'), header: true
+        });
+        toSkip.forEach((r) => menu.push(rowFor(r)));
+        menu.push({
+            label: 'To HOLD IT IN, block one of these (each pushes exons out)'
+                + (toKeep.length ? '' : ': none predicted here'), header: true
+        });
+        toKeep.forEach((r) => menu.push(rowFor(r)));
         if (!bound.length) menu.push({ label: headline, header: true });
-        if (bound.some((r) => r.core)) {
+        if (notBlockable.length) {
             menu.push({
-                label: '* General splicing machinery. "Destabilizes" here means exons with strong '
-                    + 'sites for it survive its knockdown, not that it represses.', header: true
+                label: '* Also predicted to bind, but not a site to block: '
+                    + notBlockable.map((r) => r.rbp).join(', ')
+                    + '. General splicing machinery: "destabilizes" there means exons with strong '
+                    + 'sites for it survive its knockdown, and an oligo cannot take those sites '
+                    + 'selectively.', header: true
             });
         }
+        menu.push({
+            label: 'The two lists are not the same length because the table is not: 23 of its 24 '
+                + 'called directions are proteins that push exons out, so the push-it-out list '
+                + 'rests on a handful of rows, mostly leans.', header: true
+        });
         // A region the neighbouring exon squeezed to nothing was not scored, and that is
         // different from being scored and found empty.
         const none = Object.keys(REGION).filter((k) => regions[k] != null && +regions[k] < 20);
@@ -185,9 +256,10 @@ function (graph, genegraph_panel_layout, track, annotation) {
         }
         if (data.model_note) menu.push({ label: '' + data.model_note, header: true });
         menu.push({
-            label: '● direction held in both cell lines   ○ one cell line. Directions are measured '
-                + '(ENCODE knockdowns, K562 and HepG2); binding is predicted. A row is a candidate, '
-                + 'not a forecast that this exon moves.', header: true
+            label: '● held in both cell lines   ○ one cell line   · no call, but the raw direction '
+                + 'and the measured eCLIP peaks lean the same way. Directions are measured (ENCODE '
+                + 'knockdowns, K562 and HepG2); binding is predicted. A row is a candidate for an '
+                + 'experiment, not a forecast that this exon moves.', header: true
         });
         if (graph.openMenuAtPointer) graph.openMenuAtPointer(menu, 'BajaCLIP');
         else graph.showSideMenu(menu);

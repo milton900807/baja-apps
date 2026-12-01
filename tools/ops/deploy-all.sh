@@ -2626,6 +2626,26 @@ if [[ $DO_API -eq 1 ]]; then
     "py/bio/project/table-fill.py:claude-sonnet-5-5" \
     "py/bio/project/text-events.py:claude-sonnet-5-5" \
     "py/ssaso/design-report.py:claude-sonnet-5-5"
+
+  # ---- the same list, organized by what you would do about it -----------------------
+  #
+  # The tool listed proteins by what they do to exons. It now lists them by goal, because
+  # an oligo on a protein's site takes away what that protein was doing: block one that
+  # holds exons in and this exon is pushed out, block one that pushes them out and it is
+  # held in. Each row carries the span an oligo would have to cover and opens a walk over
+  # it, and the loader gained a third tier -- a raw direction that the measured eCLIP peaks
+  # agree with, where no RBP-specific call was reached.
+  #
+  # All-or-none, and the halves fail differently if split. The menu label alone promises a
+  # grouping the module does not draw. The module alone reads block_gives, site_lo and
+  # site_hi off rows the server does not send yet, so every candidate silently lands in
+  # neither list and the menu offers nothing. The server script alone sends fields nothing
+  # reads. direction.py alone changes which rows the server asks for.
+  install_group "blocking a site to push an exon out or hold it in" \
+    "baja/bio/splicing/exon-ai-models.js:NOW ORGANIZED BY WHAT YOU WOULD DO ABOUT IT" \
+    "baja/bio/rbp/rbp-direction.js:AND THE LIST IS ORGANIZED BY WHAT YOU WOULD DO, NOT BY WHAT THE PROTEIN DOES" \
+    "py/bio/rbp/rbp-direction.py:AND WHICH OF THEM IS A SITE AN OLIGO COULD SIT ON" \
+    "py/bajaclip-lib/bajaclip/direction.py:BLOCKING ONE OF THESE SITES IS THE POINT OF ASKING"
 fi
 
 
