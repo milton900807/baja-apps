@@ -3300,11 +3300,38 @@ if [[ $DO_API -eq 1 && ${#SERVED_CHECK[@]} -gt 0 && $DO_RESTART -eq 1 ]]; then
     case "$f" in *.js) ;; *) continue ;; esac
     dir="${f%/*}"; base="${f##*/}"
     enc="${dir//\//%2F}"
-    body="$(curl -fsS "localhost:$PORT/script?spath=$enc&rule_name=$base&v=$(date +%s)" 2>/dev/null || true)"
-    if [[ -z "$body" ]]; then
+    # THE BODY IS JSON, AND THE FILE IS A STRING INSIDE IT. /script answers
+    # {rule_value: "<the whole file>"}, so every quote in the source arrives as \" and every
+    # newline as \n. Grepping the raw body for a marker taken from the source therefore FAILS
+    # for any marker containing a quote -- which reported baja/home.js as served stale, through
+    # two deploys and several restarts, on a marker of data-door="research" while the file was
+    # current the whole time. Twenty minutes went into a server that was doing nothing wrong.
+    #
+    # So rule_value is decoded first and the marker is matched against the file itself. python3
+    # is already required by this script for the dist patches.
+    raw="$(curl -fsS "localhost:$PORT/script?spath=$enc&rule_name=$base&v=$(date +%s)" 2>/dev/null || true)"
+    if [[ -z "$raw" ]]; then
       say "  $f: the server did not answer for it on port $PORT"; SERVED_BAD=$((SERVED_BAD+1)); continue
     fi
-    if printf '%s' "$body" | grep -q -- "$mk"; then
+    body="$(printf '%s' "$raw" | python3 -c 'import json,sys
+try:
+    sys.stdout.write(json.load(sys.stdin).get("rule_value") or "")
+except Exception:
+    pass' 2>/dev/null || true)"
+    # A body that would not decode is still worth checking as it came: better a marker matched
+    # against raw JSON than no check at all.
+    [[ -n "$body" ]] || body="$raw"
+
+    # AND THE DISK IS READ BEFORE THE SERVER IS BLAMED. "on disk but the server is still handing
+    # out the old one" was an assumption, not a finding: a group that did not install leaves an
+    # old file on disk, which is a different fault with a different fix, and saying the wrong one
+    # sends somebody to restart a server that was never the problem.
+    if [[ -f "$APPS_DIR/$f" ]] && ! grep -q -F -- "$mk" "$APPS_DIR/$f"; then
+      say "  $f: NOT INSTALLED -- the marker is not in the file on disk either, so this did not"
+      say "      reach the server because it was never written. Check the install_group above."
+      SERVED_BAD=$((SERVED_BAD+1)); continue
+    fi
+    if printf '%s' "$body" | grep -q -F -- "$mk"; then
       say "  $f: served, current"
     else
       say "  $f: SERVED STALE -- on disk but the server is still handing out the old one"
