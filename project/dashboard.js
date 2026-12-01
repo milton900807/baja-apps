@@ -238,7 +238,7 @@ function (path, config) {
                 // Nothing typed, nothing said: an empty heading over a line explaining what
                 // could go under it is the script this page has been losing all morning.
                 : '')
-            + S.sec('Its files (' + files.length + ')')
+            + S.sec('Files (' + files.length + ')')
             + (files.length
                 ? files.map(fileRow).join('')
                 : ('<div style="margin-top:12px;padding:14px;border-radius:10px;border:1px dashed '

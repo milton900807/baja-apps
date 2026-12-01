@@ -139,6 +139,28 @@ if [[ $DO_API -eq 1 ]]; then
     say "  install-session-identity.py is not at ${REF:0:12}; skipped."
   fi
 
+  # ADMINISTERING SUBSCRIPTIONS, and letting a whole domain have one. Granting a
+  # subscription meant writing a JSON file on the box, one per person, and there was no
+  # way at all to say "everybody at violetresearch.org": the lookup was strictly
+  # <domain>/<username>.json, so a domain meant a file for each person you happened to
+  # know about and a newcomer tomorrow had none.
+  #
+  # The routes are gated on a VERIFIED session and fail closed. Every other endpoint on
+  # that server takes the address a request CLAIMS, which for an endpoint handing out
+  # paid subscriptions is one curl away from anybody granting themselves anything -- so
+  # this runs AFTER the session step above, and refuses outright if that has not been
+  # applied rather than installing something that can only answer 403.
+  #
+  # A patch rather than a copy, because /opt/baja-server has no src/: dist/ is what runs
+  # there. Backed up, parsed with `node --check` before it is kept, and all-or-none --
+  # every reason to refuse is checked before anything is written.
+  step "Administering subscriptions, and a subscription for a whole domain"
+  if curl -fsSL "$RAW/$REF/tools/hotfix/install-subscription-admin.py" -o "$TMP/subadm.py" 2>/dev/null; then
+    python3 "$TMP/subadm.py" "$SERVER_DIR" || say "  Not applied (see above). Everything else carries on."
+  else
+    say "  install-subscription-admin.py is not at ${REF:0:12}; skipped."
+  fi
+
   # The credit gate and the status route used to answer "is this person entitled" with two
   # different implementations, and only one of them knew about the early-access year. One
   # function answers it now, and it reads EVERY Stripe customer record at the address: Stripe
