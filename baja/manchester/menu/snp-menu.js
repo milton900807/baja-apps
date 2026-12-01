@@ -407,6 +407,91 @@ function (graph, track, snp) {
             move: () => { }
         });
 
+        // ---- THE SAME CHANGE, ON THE CANVAS TWICE ------------------------------------------
+        //
+        // Loading ClinVar over a track that already carries it, or two overlapping sets, leaves
+        // two lollipops on one base: two cards saying the same thing and every count inflated.
+        // There was nothing to do about it from the marker itself -- the bulk de-duplicator in
+        // the Data menu was the only way, and it acts on the whole canvas, which is a lot to
+        // reach for when the duplicate is the one under the pointer.
+        //
+        // OFFERED ONLY WHEN THERE IS ONE. A menu item that is always there and usually does
+        // nothing teaches people to ignore it, so this appears only when another variant on the
+        // same track really is the same change.
+        //
+        // THE SAME CHANGE, NOT THE SAME PLACE. Position, kind, reference and alternate all have
+        // to match -- the definition remove-duplicate-variants.js already uses, taken from it
+        // rather than written again here. Two DIFFERENT changes at one base are two variants,
+        // and merging them would throw one away: c.943G>A and c.943G>C both sit on the same
+        // base and are not the same mutation.
+        const dnaOf = (x) => ('' + (x == null ? '' : x)).toUpperCase().replace(/U/g, 'T');
+        const sigOf = (sn) => [
+            ('' + (sn.type || 'snp')).toLowerCase(),
+            Math.floor(+sn.xi), Math.floor(+sn.xf),
+            dnaOf(sn.reference), dnaOf(sn.alternate != null ? sn.alternate : sn.sequence)
+        ].join('|');
+        const twins = (() => {
+            try {
+                const mine = sigOf(snp);
+                return (track.snpindels || []).filter((o) => o && o !== snp && sigOf(o) === mine);
+            } catch (e) { return []; }
+        })();
+
+        if (twins.length) {
+            menuList.push({
+                label: 'Merge with duplicate' + (twins.length > 1 ? 's (' + twins.length + ')' : ''),
+                click: async () => {
+                    const n = twins.length;
+                    const what = n === 1 ? 'the other copy' : ('the other ' + n + ' copies');
+                    const doMerge = async () => {
+                        try {
+                            // The one de-duplicator, scoped to this variant's group: everything
+                            // the other copies know is filled into the blanks on the copy that
+                            // is kept, and nothing already set on it is overwritten.
+                            const r = await exec('baja/bio/variants/remove-duplicate-variants.js',
+                                graph, [track], { by: 'nucleotide', only: snp, quiet: true });
+                            try { graph.showSideMenu(null); } catch (e) { }
+                            try { if (graph.wake) graph.wake(); } catch (e) { }
+                            try { if (graph.rescale) graph.rescale(); } catch (e) { }
+                            // SAID AS IT HAPPENED, like the delete beside it: a merge that
+                            // removed nothing must not report that it did.
+                            const removed = (r && +r.removed) || 0;
+                            const filled = (r && +r.filled) || 0;
+                            if (!r || r.ok === false) {
+                                graph.setMessage(' Not merged: ' + ((r && r.why) || 'it did not run')
+                                    + ' ');
+                            } else if (!removed) {
+                                graph.setMessage(' Nothing was merged: the other copies are no '
+                                    + 'longer there. ');
+                            } else {
+                                graph.setMessage(' Merged ' + removed + ' duplicate'
+                                    + (removed === 1 ? '' : 's') + ' into this one'
+                                    + (filled ? (', carrying across ' + filled + ' field'
+                                        + (filled === 1 ? '' : 's')) : '')
+                                    + '. Undo restores them. ');
+                            }
+                        } catch (e) {
+                            try { graph.setMessage(' Not merged: ' + ((e && e.message) || e) + ' '); }
+                            catch (e2) { }
+                        }
+                    };
+                    try {
+                        const c = await exec('baja/lib/confirm.js',
+                            'Merge ' + what + ' of this change into this one? Anything they know '
+                            + 'and this one does not is carried across, and they are removed.',
+                            () => { doMerge(); }, 'Merge');
+                        showModal(c);
+                    } catch (e) {
+                        // No confirmation available: do NOT merge silently, for the same reason
+                        // the delete beside it does not.
+                        try { graph.setMessage(' Could not open the confirmation: ' + e + ' '); }
+                        catch (e2) { }
+                    }
+                },
+                move: () => { }
+            });
+        }
+
         // Delete this variant from the track. Destructive, so it CONFIRMS first, and pushes
         // onto the history stack before touching anything so an accepted delete is undoable.
         menuList.push(

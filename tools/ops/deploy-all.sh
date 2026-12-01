@@ -2953,6 +2953,26 @@ fi
   # and the success message sits behind that answer. Still matched by identity: two
   # different changes at one base are two variants, and matching more loosely to find
   # something to delete would delete the wrong one.
+  # ---- merge a variant with its duplicate, from the marker ------------------------
+  #
+  # Loading ClinVar over a track that already carries it leaves two lollipops on one
+  # base. The bulk de-duplicator was the only way to deal with it and acts on the whole
+  # canvas, which is a lot to reach for when the duplicate is the one under the pointer.
+  #
+  # Offered only when another variant on that track really is the same change -- position,
+  # kind, reference and alternate, the definition the de-duplicator already uses. Two
+  # DIFFERENT changes at one base are two variants.
+  #
+  # And it MERGES rather than only removing: everything the dropped copies know is filled
+  # into the blanks on the one that is kept. The module said de-duplicating never costs an
+  # annotation, and it did -- a ClinVar record has the clinical call, a described change
+  # has somebody's words in its comment, and keeping the richer copy threw the note away.
+  # Only into blanks, so a field the copies disagree about keeps the keeper's value.
+  install_group "merge a variant with its duplicate from the marker" \
+    "baja/manchester/menu/snp-menu.js:THE SAME CHANGE, ON THE CANVAS TWICE" \
+    "baja/bio/variants/remove-duplicate-variants.js:WHAT THE COPIES BEING DROPPED KNOW IS CARRIED ACROSS FIRST" \
+    "baja/bio/variants/remove-duplicate-variants.js:ONLY THE SET THE CALLER ASKED ABOUT"
+
   install_group "deleting a variant says whether it was deleted" \
     "baja/bio/track.js:RETURNS WHETHER IT ACTUALLY REMOVED ONE" \
     "baja/bio/track-flexi.js:RETURNS WHETHER IT ACTUALLY REMOVED ONE" \
