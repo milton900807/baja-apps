@@ -191,6 +191,10 @@ function (path, config) {
             const nm = f ? nameOf(f) : '';
             const k = f ? K.of(nm) : null;
             const isFirst = slot.key === 'primary';
+            // The date the POSITION was filled, which the project wrote down at the time. Not
+            // the date the FILE last changed: a design saved this morning may have been the
+            // primary design since August, and this page should say August.
+            const when = p ? S.when(SL.dateOf(doc, slot.key)) : '';
             return '<div style="display:flex;gap:12px;align-items:flex-start;padding:13px 15px;'
                 + 'margin-top:8px;border-radius:10px;'
                 + (p
@@ -206,7 +210,8 @@ function (path, config) {
                     ? ('<div style="margin-top:4px;font:600 15px system-ui;overflow:hidden;'
                         + 'text-overflow:ellipsis;white-space:nowrap;">' + esc(nm) + '</div>'
                         + '<div style="margin-top:2px;font:12px system-ui;color:' + S.C.dim + ';">'
-                        + esc(k ? k.kind : '') + '</div>')
+                        + [esc(k ? k.kind : ''), (when ? esc('added ' + when) : '')]
+                            .filter(Boolean).join(' \u00b7 ') + '</div>')
                     : ('<div style="margin-top:4px;font:12.5px/1.6 system-ui;color:' + S.C.dim
                         + ';max-width:62ch;">Not yet. ' + esc(slot.note) + '</div>'))
                 + '</div>'
@@ -263,9 +268,9 @@ function (path, config) {
             // AN EMPTY POSITION IS SHOWN, not skipped. "No dose-response yet" is an answer; a
             // row that simply is not there reads as a page that forgot to mention it.
             + S.sec('Status', {
-                sub: SL.filled(doc) + ' of ' + SL.SLOTS.length + ' filled in.'
+                sub: SL.filled(doc) + ' of ' + SL.count(doc) + ' filled in.'
             })
-            + SL.SLOTS.map(slotRow).join('')
+            + SL.all(doc).map(slotRow).join('')
 
             + S.sec('Its files (' + files.length + ')')
             + (files.length

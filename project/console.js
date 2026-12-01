@@ -65,6 +65,11 @@ function (path, config) {
             // The schedule, in the same shape a fundraising campaign carries (project/gantt.js
             // builds it, fundraise/plan-view.js draws it). Null until there is one.
             plan: null,
+            // Positions of this project's own, past the five every programme has, and the date
+            // each position was filled. A file system records when a FILE changed, which is a
+            // different fact: a design saved this morning may have been the primary design since
+            // August, and the page should say August.
+            extraSlots: [], slotDates: {},
             // WHO, AS WELL AS WHEN. A file system records only when a file changed, so "last
             // saved by" can only be true for the documents this application writes itself --
             // and a project is one of them. Recorded at the moment of saving, by the account
@@ -257,7 +262,14 @@ function (path, config) {
                         + 'this order. An empty position is an answer too: it says the thing has '
                         + 'not been done yet, which a missing row cannot.'
                 })
-                + SL.SLOTS.map(slotRow).join('')
+                + SL.all(doc).map(slotRow).join('')
+                + '<div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-top:14px;">'
+                + '<label style="flex:1 1 240px;max-width:360px;">'
+                + '<span style="' + S.lbl + 'margin-top:0;">Another position</span>'
+                + '<input id="pc-slot-new" placeholder="what else this project has to get to" '
+                + 'maxlength="60" style="' + S.inp + '"></label>'
+                + A('pc-slot-addnew', 'Add it')
+                + '</div>'
 
                 + S.sec('Schedule and cost', {
                     sub: 'What this project does, in what order, for how long and at what cost, drawn '
@@ -283,6 +295,8 @@ function (path, config) {
 
         const slotRow = (slot) => {
             const p = SL.pathOf(doc, slot.key);
+            // The date the POSITION was filled, which the project wrote down at the time.
+            const when = p ? S.when(SL.dateOf(doc, slot.key)) : '';
             const f = p ? ((doc.files || []).filter((x) => x.path === p)[0] || { path: p }) : null;
             const nm = f ? ('' + (f.name || (('' + f.path).split('/').pop()) || 'file')) : '';
             const k = f ? K.of(nm) : null;
@@ -296,7 +310,8 @@ function (path, config) {
                     ? ('<div style="margin-top:4px;font:600 13.5px system-ui;overflow:hidden;'
                         + 'text-overflow:ellipsis;white-space:nowrap;">' + esc(nm) + '</div>'
                         + '<div style="margin-top:2px;font:11.5px system-ui;color:' + S.C.dim + ';">'
-                        + esc(k ? k.kind : '') + '</div>')
+                        + [esc(k ? k.kind : ''), (when ? esc('added ' + when) : '')]
+                            .filter(Boolean).join(' \u00b7 ') + '</div>')
                     : ('<div style="margin-top:4px;font:12.5px/1.55 system-ui;color:' + S.C.dim
                         + ';max-width:60ch;">' + esc(slot.note) + '</div>'))
                 + '</div>'
@@ -314,6 +329,16 @@ function (path, config) {
                         + '" style="cursor:pointer;border-radius:7px;padding:7px 14px;font:700 12px '
                         + 'system-ui;border:1px solid ' + S.C.go + ';background:' + S.C.go + ';color:'
                         + S.C.goInk + ';">' + esc(slot.verb) + '</button>'))
+                // A position the project added is the project's to drop again. The five every
+                // programme has are not: an empty one is an answer, so there is nothing to
+                // tidy away.
+                + (slot.custom
+                    ? ('<button type="button" class="pc-slot-drop" data-k="' + esc(slot.key)
+                        + '" title="Remove this position" style="cursor:pointer;border-radius:7px;'
+                        + 'padding:6px 10px;font:700 11.5px system-ui;border:1px solid '
+                        + 'rgba(255,255,255,0.18);background:transparent;color:' + S.C.quiet + ';">'
+                        + '\u2715</button>')
+                    : '')
                 + '</div></div>';
         };
 
@@ -368,14 +393,21 @@ function (path, config) {
                         // A schedule with no name of its own is this project's schedule, and
                         // saying so beats an empty box.
                         title: ('' + (doc.name || '')).trim(),
-                        hide: wrap
+                        hide: wrap,
+                        // SAVE WITHOUT COMING BACK HERE. The schedule editor owns no document,
+                        // so saving from it means writing this one -- otherwise its only way out
+                        // was to hand the plan back and leave it unsaved on a screen behind it,
+                        // with nothing saying that closing the tab would lose the lot.
+                        save: async (p) => {
+                            doc.plan = p;
+                            dirty = true;
+                            await writeDoc();
+                        }
                     });
-                    if (plan) {
-                        doc.plan = plan;
-                        touch();
-                        draw();
-                        alarm('Schedule updated. It is kept when the project is saved.');
-                    }
+                    // Whether or not it saved along the way, the plan it was last holding is
+                    // the one this project has.
+                    if (plan) { doc.plan = plan; touch(); }
+                    draw();
                 } catch (e) {
                     alarm('The schedule editor could not be opened: ' + (e && e.message ? e.message : e));
                 }
@@ -416,14 +448,41 @@ function (path, config) {
                 empty: 'No files were found in your folders.'
             });
 
+            const newSlot = $('pc-slot-new');
+            const addNew = $('pc-slot-addnew');
+            if (addNew) addNew.onclick = () => {
+                const label = ('' + ((newSlot && newSlot.value) || '')).trim();
+                if (!label) { alarm('Give the position a name first: what is it this project has to get to?'); return; }
+                const row = SL.addSlot(doc, label);
+                if (!row) { alarm('That is as many positions as a project can hold.'); return; }
+                touch(); draw();
+                alarm('Added ' + label + ', dated today. Add a file to it when there is one.');
+            };
+            // Enter in the box is the same press as the button: typing a name and then having to
+            // find the button is two actions for one intention.
+            if (newSlot) newSlot.onkeydown = (e) => {
+                if (e && e.key === 'Enter') { try { e.preventDefault(); } catch (e2) { } if (addNew) addNew.onclick(); }
+            };
+            for (const el of wrap.querySelectorAll('.pc-slot-drop')) {
+                el.onclick = () => {
+                    const slot = SL.find(doc, el.getAttribute('data-k'));
+                    SL.removeSlot(doc, el.getAttribute('data-k'));
+                    touch(); draw();
+                    alarm('Removed the ' + ((slot && slot.label) || 'position')
+                        + ' position. Any file that was in it is still in this project.');
+                };
+            }
             for (const el of wrap.querySelectorAll('.pc-slot-add')) {
                 el.onclick = async () => {
-                    const slot = SL.byKey[el.getAttribute('data-k')];
+                    const slot = SL.find(doc, el.getAttribute('data-k'));
                     if (!slot) return;
                     const picked = await askFor(slot);
                     if (picked && picked.path) {
                         SL.set(doc, slot.key, picked.path, picked.name);
                         touch(); draw();
+                        alarm((picked.uploaded ? 'Uploaded ' + picked.name + ' and set it as '
+                            : 'Set ' + picked.name + ' as ') + slot.label.toLowerCase()
+                            + ', dated today. Save the project to keep it.');
                     }
                 };
             }
@@ -548,6 +607,9 @@ function (path, config) {
                     match: slot.match,
                     empty: slot.empty,
                     verb: 'Choose',
+                    // An uploaded file lands beside the project rather than at the root of My
+                    // Files: the project is what it belongs to.
+                    uploadTo: (config && config.folder) || 'projects',
                     // What is already in the project IS offerable here: a file can be in the
                     // list and not yet be the answer to this question.
                     exclude: []
@@ -584,37 +646,53 @@ function (path, config) {
         };
 
         // ---- saving -------------------------------------------------------------------------------
-        const save = async () => {
+        // WRITING THE PROJECT, with no screen of its own attached. It throws rather than
+        // reporting, so a caller that is not this screen -- the schedule editor, which owns no
+        // document and has its own Save -- can say what went wrong in its own words instead of
+        // being told nothing while this screen talks to itself underneath it.
+        const writeDoc = async () => {
             const name = ('' + (doc.name || '')).trim();
-            if (!name) { alarm('Give the project a name first.'); try { $('pc-name').focus(); } catch (e) { } return; }
+            if (!name) throw new Error('the project needs a name first');
             doc.updated = new Date().toISOString();
             doc.updatedBy = user;
             if (!doc.createdBy) doc.createdBy = user;
             if (!doc.created) doc.created = doc.updated;
-            const fileName = slug(name) + '.project';
+            const rs = await POSTJSON({
+                name: slug(name) + '.project', key: 'user', user: user,
+                spath: (config && config.folder) || 'projects',
+                value: JSON.stringify(doc)
+            }, host + '/save-user-data');
+            if (!rs || !(rs.status === 'saved' || rs.path)) {
+                throw new Error((rs && (rs.error || rs.msg || rs.status)) || 'the project was not saved');
+            }
+            docPath = ('' + (rs.path || docPath)).replace(/\/{2,}/g, '/');
+            dirty = false;
+            // The URL now names a real file, so a reload comes back to this project rather than
+            // to an empty console.
+            try { window.history.replaceState({}, '', '/app/project/console?path=' + encodeURIComponent(docPath)); } catch (e) { }
+            return docPath;
+        };
+
+        const save = async () => {
+            if (!('' + (doc.name || '')).trim()) {
+                alarm('Give the project a name first.');
+                try { $('pc-name').focus(); } catch (e) { }
+                return false;
+            }
             const b = $('pc-save');
             if (b) { b.disabled = true; b.textContent = 'Saving...'; }
             try {
-                const rs = await POSTJSON({
-                    name: fileName, key: 'user', user: user,
-                    spath: (config && config.folder) || 'projects',
-                    value: JSON.stringify(doc)
-                }, host + '/save-user-data');
-                if (!rs || !(rs.status === 'saved' || rs.path)) {
-                    throw new Error((rs && (rs.error || rs.status)) || 'the project was not saved');
-                }
-                docPath = ('' + (rs.path || docPath)).replace(/\/{2,}/g, '/');
-                dirty = false;
+                await writeDoc();
                 alarm('');
-                // The URL now names a real file, so a reload comes back to this project rather
-                // than to an empty console.
-                try { window.history.replaceState({}, '', '/app/project/console?path=' + encodeURIComponent(docPath)); } catch (e) { }
                 if (b) { b.textContent = 'Saved'; setTimeout(() => { try { b.textContent = 'Save'; } catch (e) { } }, 1400); }
+                return true;
             } catch (e) {
                 alarm('Not saved: ' + (e && e.message ? e.message : e));
                 if (b) b.textContent = 'Save';
+                return false;
+            } finally {
+                if (b) b.disabled = false;
             }
-            if (b) b.disabled = false;
         };
 
         // ---- the other head buttons -------------------------------------------------------------------

@@ -2628,6 +2628,38 @@ fi
     "project/console.js:A SCHEDULE IS WORTH DRAWING" \
     "project/dashboard.js:Schedule and cost"
 
+  # ---- positions of a project's own, dated, and uploads ---------------------------
+  #
+  # Status began as five fixed positions, which are the questions asked of every
+  # programme. But a project has steps nobody else's has -- a tox run, an ethics
+  # approval, a collaborator's assay -- and a list that cannot hold them sends them to
+  # the free-text note on a file row, where nothing reads them.
+  #
+  # Each position now records WHEN it was filled, at the moment of filling. That is not
+  # the date the file last changed: a design saved this morning may have been the
+  # primary design since August, and the page should say August.
+  #
+  # And a file can be uploaded straight into a position. /save-user-data writes
+  # req.body.value with fs.writeFileSync(path, value) -- a UTF-8 string -- so a binary
+  # would come back with the right name and the wrong bytes. A binary is refused by its
+  # BYTES rather than its extension, and the refusal says to export as CSV instead.
+  install_group "a project can add its own dated positions, and upload a file into one" \
+    "project/slots.js:POSITIONS OF THE PROJECT" \
+    "project/slots.js:WHEN A POSITION WAS FILLED, written at the moment of filling" \
+    "project/pick-from-files.js:UPLOADING IS THE SAME ANSWER AS PICKING" \
+    "project/console.js:Another position" \
+    "project/dashboard.js:which the project wrote down at the time"
+
+  # ---- Save is on the schedule screen ---------------------------------------------
+  #
+  # It offered only "Use this schedule", which handed the plan back to the project
+  # console and left it unsaved there: the work was done, the chart was right, and
+  # nothing on the screen said that closing the tab would lose all of it. The second
+  # press was on another screen and invisible from this one.
+  install_group "the schedule screen saves the project itself" \
+    "project/gantt.js:SAVE IS ON THIS SCREEN, not two screens away" \
+    "project/console.js:WRITING THE PROJECT, with no screen of its own attached"
+
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
 #
 # A patch rather than a copy (manchester/karyotype.js is 20,000 lines and not otherwise part

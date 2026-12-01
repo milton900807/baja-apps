@@ -70,6 +70,76 @@ function () {
         const byKey = {};
         for (const s of SLOTS) byKey[s.key] = s;
 
+        // POSITIONS OF THE PROJECT'S OWN, past the five every programme has.
+        //
+        // The five above are the questions asked of every programme, which is why they are built
+        // in and why an empty one still appears. But a project has steps nobody else's has -- a
+        // tox run, an ethics approval, a collaborator's assay -- and a list that cannot hold them
+        // sends them to the free-text note on a file row, where nothing reads them.
+        //
+        // A custom position is the same thing as a built-in one in every respect except that the
+        // project carries its label and can delete it. It takes ANY file, because the project
+        // knows what kind of file answers its own question and this module does not.
+        const CUSTOM_MAX = 12;
+        const slug = (s) => ('' + (s || '')).toLowerCase().replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '').slice(0, 32);
+
+        const custom = (doc) => (doc && Array.isArray(doc.extraSlots) ? doc.extraSlots : [])
+            .filter((x) => x && x.key && x.label)
+            .slice(0, CUSTOM_MAX)
+            .map((x) => ({
+                key: '' + x.key, label: '' + x.label, custom: true,
+                added: '' + (x.added || ''),
+                note: ('' + (x.note || '')).trim() || 'Added to this project.',
+                match: ANY, verb: 'Add a file',
+                empty: 'No files were found in your folders.'
+            }));
+
+        // THE WHOLE LIST, built-in first and in their order. Every screen asks for this rather
+        // than for SLOTS, so a position added in the console appears on the dashboard without
+        // either of them knowing how the other builds its rows.
+        const all = (doc) => SLOTS.concat(custom(doc));
+        const find = (doc, key) => all(doc).filter((s) => s.key === key)[0] || null;
+
+        const addSlot = (doc, label, note) => {
+            if (!doc) return null;
+            const lab = ('' + (label || '')).trim().slice(0, 60);
+            if (!lab) return null;
+            if (!Array.isArray(doc.extraSlots)) doc.extraSlots = [];
+            if (doc.extraSlots.length >= CUSTOM_MAX) return null;
+            // A key is the label slugged, with a number after it when that is taken and a
+            // timestamp when the label has no letters in it at all. Two positions sharing a key
+            // would share a filled file, so each one gets its own whatever it is called.
+            const taken = {};
+            for (const s of all(doc)) taken[s.key] = true;
+            let base = 'x-' + (slug(lab) || ('' + Date.now()).slice(-6));
+            let key = base, n = 2;
+            while (taken[key]) key = base + '-' + (n++);
+            const row = {
+                key: key, label: lab, note: ('' + (note || '')).trim().slice(0, 300),
+                // WHEN IT WAS ADDED. A project file records nothing about its own history, so a
+                // position that does not write this down cannot say later when it appeared.
+                added: new Date().toISOString()
+            };
+            doc.extraSlots.push(row);
+            return row;
+        };
+
+        // Removing a position leaves whatever file was in it in doc.files: the position is gone,
+        // the file is still part of the project.
+        const removeSlot = (doc, key) => {
+            if (!doc || !Array.isArray(doc.extraSlots)) return;
+            if (byKey[key]) return;              // a built-in position is not the project's to delete
+            put(doc, key, '');
+            if (doc.slotDates) delete doc.slotDates[key];
+            doc.extraSlots = doc.extraSlots.filter((x) => x && x.key !== key);
+        };
+
+        // WHEN A POSITION WAS FILLED, written at the moment of filling. A file system records
+        // when a FILE last changed, which is a different fact: a design saved this morning may
+        // have been the primary design since August, and the project page should say August.
+        const dateOf = (doc, key) => '' + (((doc && doc.slotDates) || {})[key] || '');
+
         // THE PRIMARY DESIGN KEEPS ITS OWN FIELD. doc.primary was written before slots existed
         // and is read by the projects list, the dashboard and the console; moving it under
         // doc.slots would have made every project saved so far look as though it had none.
@@ -90,7 +160,7 @@ function () {
         const set = (doc, key, p, name) => {
             if (!doc || !p) return;
             if (!doc.files) doc.files = [];
-            const slot = byKey[key];
+            const slot = find(doc, key);
             // ONE LIST OF WHAT THE PROJECT IS MADE OF. A file put in a slot is part of the
             // project whether or not it was added to the list first, so it joins the list here
             // rather than existing only as a slot that the file section knows nothing about.
@@ -107,25 +177,38 @@ function () {
             if (slot) row.role = slot.label;
             // A file answers one of these questions, not several: the same design as both the
             // primary design and the primary screen is a statement nobody means to make.
-            for (const s of SLOTS) if (s.key !== key && pathOf(doc, s.key) === p) put(doc, s.key, '');
+            for (const s of all(doc)) {
+                if (s.key !== key && pathOf(doc, s.key) === p) {
+                    put(doc, s.key, '');
+                    if (doc.slotDates) delete doc.slotDates[s.key];
+                }
+            }
             put(doc, key, p);
+            if (!doc.slotDates) doc.slotDates = {};
+            doc.slotDates[key] = new Date().toISOString();
         };
 
         const clear = (doc, key) => {
             const p = pathOf(doc, key);
             put(doc, key, '');
+            if (doc && doc.slotDates) delete doc.slotDates[key];
             // The file stays in doc.files on purpose, with its role blanked: emptying a position
             // says the file is no longer the answer to that question, not that it has nothing to
             // do with the project.
             if (p && doc && doc.files) {
                 const row = doc.files.filter((f) => f.path === p)[0];
-                const slot = byKey[key];
+                const slot = find(doc, key);
                 if (row && slot && row.role === slot.label) row.role = '';
             }
         };
 
-        const filled = (doc) => SLOTS.filter((s) => !!pathOf(doc, s.key)).length;
+        const filled = (doc) => all(doc).filter((s) => !!pathOf(doc, s.key)).length;
+        const count = (doc) => all(doc).length;
 
-        return { SLOTS, byKey, pathOf, set, clear, filled };
+        return {
+            SLOTS, byKey, ANY, CUSTOM_MAX,
+            all, find, custom, addSlot, removeSlot, dateOf,
+            pathOf, set, clear, filled, count
+        };
     })();
 }

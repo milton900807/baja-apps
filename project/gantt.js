@@ -221,7 +221,19 @@ function (opts) {
             blurb: 'What this project does, in what order, for how long and at what cost.',
             user: user,
             menu: [{ key: 'back', label: 'Back' }],
-            actions: A('g-cancel', 'Cancel') + A('g-save', 'Use this schedule', 'go')
+            // SAVE IS ON THIS SCREEN, not two screens away.
+            //
+            // It used to offer only "Use this schedule", which handed the plan back to the
+            // project console and left it unsaved there -- so the work was done, the chart was
+            // right, and nothing on this screen said that closing the tab would lose all of it.
+            // The second press was in another place and invisible from here.
+            //
+            // When the caller can save (it owns the document; this screen does not), Save writes
+            // the project and stays put, because a schedule is edited in several passes. Done is
+            // the way back once it is written.
+            actions: A('g-cancel', 'Cancel')
+                + (O.save ? A('g-done', 'Done') : '')
+                + A('g-save', O.save ? 'Save' : 'Use this schedule', 'go')
         });
         document.body.appendChild(wrap);
         for (const ev of ['keydown', 'keyup', 'paste', 'cut', 'copy', 'input']) {
@@ -229,8 +241,16 @@ function (opts) {
         }
         const body = wrap.querySelector('.cs-body');
         const $ = (id) => wrap.querySelector('#' + id);
-        S.wireMenu(wrap, ID, (k) => { if (k === 'back') finish(null); });
-        wrap.addEventListener('keydown', (e) => { if (e && e.key === 'Escape') finish(null); });
+        const alarm = (msg, bad) => {
+            const a = $(ID + '-alarm');
+            if (!a) return;
+            if (!msg) { a.style.display = 'none'; a.textContent = ''; return; }
+            a.style.display = 'block';
+            a.style.color = bad ? S.C.bad : '';
+            a.textContent = '' + msg;
+        };
+        S.wireMenu(wrap, ID, (k) => { if (k === 'back') leave(); });
+        wrap.addEventListener('keydown', (e) => { if (e && e.key === 'Escape') leave(); });
 
         const cell = (extra) => S.inp.replace('width:100%;', 'width:100%;') + (extra || '');
         const SMALL = 'box-sizing:border-box;background:' + S.C.field + ';color:' + S.C.fieldInk
@@ -434,13 +454,74 @@ function (opts) {
             };
         };
 
-        $('g-cancel').onclick = () => finish(null);
-        $('g-save').onclick = () => {
+        // Has anything been typed since the last save? Compared as the plan rather than as the
+        // rows, because that is what gets written: moving a row and moving it back is not a
+        // change, and a schedule that nags about one it does not have teaches people to ignore
+        // the warning.
+        const planText = () => { try { return JSON.stringify(toPlan(model).model); } catch (e) { return ''; } };
+        let savedText = planText();
+        const unsaved = () => !!O.save && planText() !== savedText;
+
+        let leaveArmed = false;
+        const leave = () => {
+            if (unsaved() && !leaveArmed) {
+                leaveArmed = true;
+                alarm('There are unsaved changes to the schedule. Press again to leave without '
+                    + 'saving, or press Save first.', true);
+                try { $('g-cancel').textContent = 'Leave without saving'; } catch (e) { }
+                return;
+            }
+            finish(null);
+        };
+        $('g-cancel').onclick = leave;
+
+        const emptyPlan = (plan) => !plan.phases.length && !plan.milestones.length;
+
+        const doSave = async () => {
             const plan = toPlan(model);
-            // An empty schedule saved over a real one would look like the chart had been lost,
-            // so nothing is handed back unless there is something on it.
-            if (!plan.phases.length && !plan.milestones.length) { finish(null); return; }
+            // An empty schedule written over a real one would read as the chart having been
+            // lost, so it is refused rather than written. Remove the schedule from the project
+            // page to get rid of one deliberately.
+            if (emptyPlan(plan)) {
+                alarm('Nothing to save yet: a stage needs a name and a number of weeks.', true);
+                return false;
+            }
+            const b = $('g-save');
+            if (b) { b.disabled = true; b.textContent = 'Saving...'; }
+            try {
+                await O.save(plan);
+                savedText = planText();
+                leaveArmed = false;
+                try { $('g-cancel').textContent = 'Cancel'; } catch (e) { }
+                alarm('');
+                if (b) {
+                    b.textContent = 'Saved';
+                    setTimeout(() => { try { b.textContent = 'Save'; } catch (e) { } }, 1400);
+                }
+                return true;
+            } catch (e) {
+                alarm('Not saved: ' + (e && e.message ? e.message : e), true);
+                if (b) b.textContent = 'Save';
+                return false;
+            } finally {
+                if (b) b.disabled = false;
+            }
+        };
+
+        $('g-save').onclick = async () => {
+            if (O.save) { await doSave(); return; }
+            // No saver: this screen can only hand the plan back, which is what it always did.
+            const plan = toPlan(model);
+            if (emptyPlan(plan)) { finish(null); return; }
             finish(plan);
+        };
+
+        const gd = $('g-done');
+        if (gd) gd.onclick = async () => {
+            // Done means finished, so it saves what is unsaved rather than asking somebody who
+            // has already pressed a button called Done to press another one.
+            if (unsaved()) { if (!(await doSave())) return; }
+            finish(null);
         };
 
         draw();

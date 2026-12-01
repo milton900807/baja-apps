@@ -53,6 +53,12 @@ function (opts) {
             menu: [{ key: 'back', label: 'Back' }],
             actions: A('pf-back', 'Back')
         });
+        // UPLOADING IS THE SAME ANSWER AS PICKING, so it lives here rather than as a second
+        // button beside every position. An order placed through this application exports as a
+        // CSV and is in the account already; an order placed by somebody else arrives as an
+        // attachment, and until now there was no way to get it in at all except to save it
+        // somewhere else first and come back.
+        const upload = O.upload !== false;
         document.body.appendChild(wrap);
         for (const ev of ['keydown', 'keyup', 'paste', 'cut', 'copy', 'input']) {
             wrap.addEventListener(ev, (e) => { try { e.stopPropagation(); } catch (e2) { } });
@@ -63,7 +69,110 @@ function (opts) {
         $('pf-back').onclick = () => finish(null);
         wrap.addEventListener('keydown', (e) => { if (e && e.key === 'Escape') finish(null); });
 
-        const show = (inner) => { body.innerHTML = '<div style="flex:1 1 560px;max-width:900px;">' + inner + '</div>'; };
+        // The upload control is drawn above whatever the list is doing, and stays put: it must
+        // be there when the account has no matching files at all, which is exactly the case that
+        // made somebody want to upload one.
+        const UP = upload
+            ? ('<div style="margin-top:14px;padding:13px 15px;border-radius:10px;'
+                + 'border:1px solid rgba(79,208,230,0.22);background:rgba(79,208,230,0.06);">'
+                + '<div style="font:600 12.5px system-ui;color:#cfeef6;">Or upload one from this computer</div>'
+                + '<div style="margin-top:3px;font:11.5px/1.6 system-ui;color:#9fc4d4;max-width:66ch;">'
+                + 'It is saved into your own files and then added here. Text files only: CSV, TSV, '
+                + 'plain text, JSON, FASTA. A spreadsheet or a PDF cannot be stored as it stands, '
+                + 'so export it as CSV first.</div>'
+                + '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px;">'
+                + '<input id="pf-file" type="file" style="font:12.5px system-ui;color:' + S.C.dim + ';max-width:100%;">'
+                + '</div>'
+                + '<div id="pf-upout" style="margin-top:8px;font:12px/1.6 system-ui;color:' + S.C.dim + ';"></div>'
+                + '</div>')
+            : '';
+
+        const show = (inner) => {
+            body.innerHTML = '<div style="flex:1 1 560px;max-width:900px;">' + UP + inner + '</div>';
+            wireUpload();
+        };
+
+        // ---- taking a file off the computer ----------------------------------------------
+        //
+        // /save-user-data writes req.body.value with fs.writeFileSync(path, '' + value): a UTF-8
+        // string. A .xlsx or a .pdf put through that comes back as a file of the right name and
+        // the wrong bytes -- it opens as corrupt, or worse, half-opens. So a binary is REFUSED
+        // here, by looking at the bytes rather than trusting the extension, and the refusal says
+        // what to do instead. Storing it anyway and letting the person discover it later is the
+        // failure that costs the most to find.
+        const MAX_BYTES = 8 * 1024 * 1024;
+        const looksBinary = (buf) => {
+            const b = new Uint8Array(buf);
+            // The signatures worth naming, so the message can say what the file actually is.
+            const starts = (sig) => sig.every((c, i) => b[i] === c);
+            if (starts([0x50, 0x4b, 0x03, 0x04])) return 'a zip-based file (xlsx, docx, pptx)';
+            if (starts([0x25, 0x50, 0x44, 0x46])) return 'a PDF';
+            if (starts([0xd0, 0xcf, 0x11, 0xe0])) return 'an older Office file (xls, doc)';
+            if (starts([0x89, 0x50, 0x4e, 0x47])) return 'a PNG image';
+            if (starts([0xff, 0xd8, 0xff])) return 'a JPEG image';
+            // Anything else: a NUL byte in the first stretch means it is not text.
+            const n = Math.min(b.length, 8000);
+            for (let i = 0; i < n; i++) if (b[i] === 0) return 'binary';
+            return '';
+        };
+        const readAs = (file, how) => new Promise((res, rej) => {
+            const fr = new FileReader();
+            fr.onerror = () => rej(new Error('the file could not be read'));
+            fr.onload = () => res(fr.result);
+            if (how === 'buf') fr.readAsArrayBuffer(file); else fr.readAsText(file);
+        });
+
+        let uploading = false;
+        const wireUpload = () => {
+            const inp = $('pf-file');
+            if (!inp) return;
+            const out = $('pf-upout');
+            const say = (t, bad) => {
+                if (!out) return;
+                out.style.color = bad ? S.C.bad : S.C.dim;
+                out.textContent = t || '';
+            };
+            inp.onchange = async () => {
+                const file = inp.files && inp.files[0];
+                if (!file || uploading) return;
+                uploading = true;
+                try {
+                    if (file.size > MAX_BYTES) {
+                        say('That file is ' + S.size(file.size) + '. The limit here is '
+                            + S.size(MAX_BYTES) + '.', true);
+                        return;
+                    }
+                    say('Reading ' + file.name + '\u2026');
+                    const kind = looksBinary(await readAs(file, 'buf'));
+                    if (kind) {
+                        say(file.name + ' is ' + (kind === 'binary' ? 'not a text file' : kind)
+                            + ', and files here are stored as text, so its contents would not '
+                            + 'survive. Export it as CSV and upload that.', true);
+                        return;
+                    }
+                    const text = await readAs(file, 'text');
+                    // A name that cannot be a path. The server joins this straight onto a
+                    // directory, so a slash or a dot-dot in it would write somewhere else.
+                    const safe = ('' + file.name).replace(/[\\/]/g, '-').replace(/\.\./g, '.')
+                        .replace(/^\.+/, '').trim().slice(0, 120) || 'upload.txt';
+                    say('Saving ' + safe + '\u2026');
+                    const rs = await POSTJSON({
+                        name: safe, key: 'user', user: user,
+                        spath: ('' + (O.uploadTo || 'projects')).replace(/^\/+|\/+$/g, ''),
+                        value: text
+                    }, host + '/save-user-data');
+                    if (!rs || !(rs.status === 'saved' || rs.path)) {
+                        throw new Error((rs && (rs.error || rs.msg || rs.status)) || 'it was not saved');
+                    }
+                    finish({ path: ('' + rs.path).replace(/\/{2,}/g, '/'), name: safe, uploaded: true });
+                } catch (e) {
+                    say('Not uploaded: ' + (e && e.message ? e.message : e), true);
+                } finally {
+                    uploading = false;
+                    try { inp.value = ''; } catch (e) { }
+                }
+            };
+        };
 
         show(S.sec('Looking', { first: true })
             + '<div style="margin-top:12px;font:13px system-ui;color:' + S.C.dim + ';">'

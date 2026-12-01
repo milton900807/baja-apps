@@ -211,6 +211,25 @@ for (const [nm, src] of [['console', con], ['dashboard', dash], ['gantt', gantt]
         'opening a file no longer has to refuse because the project would be lost');
 }
 
+// ---- the schedule screen can save, so the work does not sit unsaved behind it -------------
+//
+// It used to offer only "Use this schedule", which handed the plan back to the project console
+// and left it unsaved there: the work was done, the chart was right, and nothing on the screen
+// said that closing the tab would lose all of it. The second press was somewhere else entirely.
+{
+    const g = codeOf(gantt);
+    ok(/O\.save/.test(g), 'the schedule screen saves through the caller, which owns the document');
+    ok(/g-done/.test(g), 'and offers a way out once it is written');
+    ok(/Nothing to save yet/.test(gantt),
+        'an empty schedule is refused rather than written over a real one');
+    ok(/unsaved\(\)/.test(g) && /Press again to leave without/.test(gantt),
+        'and leaving with unsaved changes says so, on the button, where it can be seen');
+    const c = codeOf(con);
+    ok(/const writeDoc = /.test(c) && /throw new Error/.test(c),
+        'writing the project throws rather than reporting, so another screen can say what went wrong');
+    ok(/save: async \(p\) =>/.test(c), 'and the console hands that down to the schedule screen');
+}
+
 // ---- the schedule is on both screens -----------------------------------------------------
 ok(/project\/gantt\.js/.test(codeOf(con)), 'the console opens the schedule editor');
 ok(/fundraise\/plan-view\.js/.test(codeOf(con)), 'and draws it with the shared renderer');
