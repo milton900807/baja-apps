@@ -3259,6 +3259,13 @@ fi
     "project/slots.js:WHAT THE SYSTEM FILE PICKER SHOULD OFFER" \
     "project/console.js:WHAT THE SYSTEM PICKER OFFERS, AND WHAT TO SAY WHEN THE WRONG KIND IS"
 
+  install_group "one bookmark panel, in the corner or docked in the bottom panel" \
+    "baja/manchester/menu/bookmark-panel.js:THE ONE BOOKMARK PANEL" \
+    "baja/manchester/menu/bookmark-panel.js:Both hosts are the same DOM and the" \
+    "baja/manchester/menu/bookmark-nav.js:one face of baja/manchester/menu/bookmark-panel.js" \
+    "baja/manchester/modal/show-bookmarks.js:THE OLD BOOKMARK WINDOW, RETIRED INTO THE PANEL" \
+    "baja/manchester/menu/editor-capabilities.js:CAMERA POSITIONS kept with the design"
+
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
 #
 # A patch rather than a copy (manchester/karyotype.js is 20,000 lines and not otherwise part

@@ -2644,6 +2644,37 @@ function (graph, genegraph_panel_layout) {
             },
 
             {
+                // TYPING "BOOKMARKS" SHOWS THE PANEL. Asking the box for them used to come
+                // back as not-something-we-do while three different bookmark surfaces were
+                // sitting in the editor, because none of them was promptable. toggle: false
+                // on purpose: a request to SHOW the panel must never be answered by hiding
+                // the one that happens to be up.
+                name: 'bookmarks',
+                summary: 'SHOW THE BOOKMARK PANEL: the saved camera views of this design, a '
+                    + 'click to fly to one, and the means to save the view you are looking '
+                    + 'at, rename a view, or delete one. The answer to "bookmarks", "show '
+                    + 'the bookmarks", "show my saved views", "save this view", "where are '
+                    + 'my bookmarks", "dock the bookmarks", "bookmark panel". Bookmarks are '
+                    + 'CAMERA POSITIONS kept with the design, so they travel with the file '
+                    + 'and with a share of it. This is not the browser bookmarks, and not a '
+                    + 'saved set of tracks, layers or variants: it is where the camera was '
+                    + 'looking and how far in.',
+                params: {
+                    where: {
+                        type: 'enum', values: ['bottom', 'corner'], default: 'bottom',
+                        about: 'bottom docks it in the bottom panel as a control panel, which '
+                            + 'is what a plain request for the panel means; corner floats it '
+                            + 'in the lower-left over the canvas'
+                    }
+                },
+                run: async (a) => exec('baja/manchester/menu/bookmark-panel.js', graph,
+                    genegraph_panel_layout,
+                    { where: (a && a.where === 'corner') ? 'float' : 'bottom', toggle: false }),
+                preview: (a) => 'Show the bookmarks'
+                    + ((a && a.where === 'corner') ? ' in the corner' : ' in the bottom panel')
+            },
+
+            {
                 // THE PLAIN THINGS YOU DO TO A LAYER. Greying one was promptable and
                 // hiding one was not, which left "hide the RBP layers" answered with
                 // "nothing in the editor does that" while the layer menu has had a Hide
