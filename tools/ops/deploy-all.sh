@@ -2870,6 +2870,21 @@ fi
     "project/groups-screen.js:THE BOX IS HERE WHEN PICKING TOO" \
     "project/groups-screen.js:AND A WAY PAST IT"
 
+  # ---- the share dialog must not contradict the button that opened it -------------
+  #
+  # Reported as "these two buttons are reversed", and they were not: the chooser
+  # resolved 'together' for Work on it together and 'copy' for Send a copy, every time.
+  # The NEXT screen said "Each person gets their own copy and an email with the link" to
+  # everybody -- true of a design strategy, and a flat contradiction of the button just
+  # pressed on a project shared to work on together. A screen that contradicts the one
+  # before it is a wiring bug as far as anybody using it is concerned.
+  #
+  # The heading and that line are the caller's to say now, with the old wording as the
+  # default so a design strategy and a genome still read correctly.
+  install_group "the share dialog says which kind of sharing it is" \
+    "manchester/design-share.js:WHAT THIS SECTION DOES IS THE CALLER" \
+    "project/projects-screen.js:THE DIALOG MUST NOT CONTRADICT THE BUTTON THAT OPENED IT"
+
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
 #
 # A patch rather than a copy (manchester/karyotype.js is 20,000 lines and not otherwise part

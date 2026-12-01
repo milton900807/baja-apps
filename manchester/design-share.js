@@ -18,6 +18,13 @@ function () {
     //            is saved shares what is saved, and nothing on screen is touched.
     //   note     one line under the heading, for anything the sharer should know first --
     //            that a project is shared as it was last saved, for instance.
+    //   heading  the heading over the address box ('With people' by default). A caller that
+    //            knows which kind of sharing this is says so here, because the words in this
+    //            dialog are read as the answer to whatever was pressed to reach it.
+    //   withPeople  the line under that heading. The default says each person gets their own
+    //            copy, which is true of a design strategy and NOT true of a project shared to
+    //            work on together -- the one case where leaving it alone contradicts the button
+    //            that opened this.
     //   access   'edit' (the default) or 'view'. A copy and a shared file both go out as
     //            'edit' -- the server keeps one file and hands out a pointer either way, and
     //            which of the two it is depends on where the recipient's client SAVES, which
@@ -65,8 +72,21 @@ function () {
             + btn('ds-public', 'Create a public link', false)
             + '<div id="ds-public-out" style="margin-top:8px;font:12px Arial;"></div>'
             + '<div style="height:1px;background:rgba(255,255,255,0.12);margin:16px 0;"></div>'
-            + '<div style="font:700 13px Arial;margin-bottom:6px;">With people</div>'
-            + '<div style="font:12px Arial;color:#9fb3c8;margin-bottom:8px;">Each person gets their own copy and an email with the link. Separate addresses with commas.</div>'
+            // WHAT THIS SECTION DOES IS THE CALLER'S TO SAY.
+            //
+            // It said "Each person gets their own copy and an email with the link" to everybody,
+            // which was true of a design and became a lie the moment a project could be shared
+            // to work on together: somebody pressed "Work on it together", read this, and
+            // reasonably concluded the two buttons on the screen before were wired backwards.
+            // They were not -- this line simply contradicted the one they had just pressed.
+            //
+            // A caller that knows which kind of sharing this is says so; one that does not gets
+            // the old line, which is still right for a design strategy and a genome.
+            + '<div style="font:700 13px Arial;margin-bottom:6px;">'
+            + esc(O.heading || 'With people') + '</div>'
+            + '<div style="font:12px Arial;color:#9fb3c8;margin-bottom:8px;">'
+            + esc(O.withPeople || 'Each person gets their own copy and an email with the link.')
+            + ' Separate addresses with commas.</div>'
             + '<input id="ds-to" value="' + esc(('' + (O.to || '')).trim())
             + '" placeholder="name@example.com" style="' + field + '"/>'
             + '<textarea id="ds-msg" rows="3" placeholder="A message (optional)" style="' + field + 'margin-top:8px;resize:vertical;"></textarea>'

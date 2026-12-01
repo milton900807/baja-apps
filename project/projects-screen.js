@@ -403,13 +403,19 @@ function (opts) {
                     to: picked ? picked.members.join(', ') : '',
                     access: how === 'together' ? 'edit' : 'copy',
                     heading: how === 'together' ? 'Work on it together' : 'Send a copy',
+                    // THE DIALOG MUST NOT CONTRADICT THE BUTTON THAT OPENED IT. Its own line
+                    // said "each person gets their own copy" whatever had been chosen, so
+                    // pressing "Work on it together" led to a screen saying the opposite -- and
+                    // read, reasonably, as the two buttons being wired backwards.
+                    withPeople: how === 'together'
+                        ? 'Everyone you name opens the same project, and their edits go into it '
+                            + 'as yours do.'
+                        : 'Each person gets their own copy and an email with the link.',
                     note: (how === 'together'
-                        ? 'One project. Everyone you name here opens the same file and their edits '
-                            + 'go into it, as do yours. Whoever saves second is told if the other '
-                            + 'got there first, rather than writing over them.'
+                        ? 'One project. Whoever saves second is told if the other got there '
+                            + 'first, rather than writing over them.'
                         : 'A snapshot each, as the project was last saved. Theirs is theirs: '
                             + 'nothing comes back and nothing reaches them afterwards.')
-                        + ' The files the project points at are not shared with it.'
                         + (picked ? ' Addresses from ' + picked.name + '.' : ''),
                     textOf: async () => {
                         if (!doc || doc.kind !== 'project') throw new Error('the project could not be read');

@@ -115,5 +115,33 @@ ok(/You are editing the shared project/.test(con), 'the console says so at the t
 ok(/your changes are theirs too/.test(con), 'and what saving means');
 ok(/const shareBar = sharedPath/.test(cc), 'only when it really is one');
 
+// ---- THE DIALOG MUST NOT CONTRADICT THE BUTTON THAT OPENED IT -------------------------------
+//
+// It was reported as "these two buttons are reversed", and they were not: the chooser resolved
+// 'together' for Work on it together and 'copy' for Send a copy, every time. What was wrong was
+// the NEXT screen, which said "Each person gets their own copy and an email with the link" to
+// everybody. Press the together button, read that, and the only sane conclusion is that the
+// buttons are wired backwards. A screen that contradicts the one before it is a wiring bug as
+// far as anybody using it is concerned.
+{
+    const sc = codeOf(share);
+    ok(/esc\(O\.withPeople \|\| 'Each person gets their own copy/.test(sc),
+        'the line under the address box is the caller\u2019s to say, with the old one as the default');
+    ok(/esc\(O\.heading \|\| 'With people'\)/.test(sc), 'and so is the heading over it');
+    ok(!/>Each person gets their own copy and an email with the link\. Separate/.test(sc),
+        'and nothing says it unconditionally any more');
+
+    const lc = codeOf(list);
+    ok(/withPeople: how === 'together'/.test(lc),
+        'the projects page tells the dialog which kind of sharing it is');
+    ok(/Everyone you name opens the same project, and their edits go into it/.test(list),
+        'so a shared project says edits go into it');
+    ok(/Each person gets their own copy and an email with the link\.'/.test(list),
+        'and a copy still says a copy');
+    // The thing that made it look reversed: the two must not be the same string.
+    const m = /withPeople: how === 'together'\s*\n?\s*\?([\s\S]*?):([\s\S]*?),\n/.exec(list);
+    ok(!!m && m[1].trim() !== m[2].trim(), 'and the two are different sentences, which is the whole point');
+}
+
 console.log(fails ? '\n' + fails + ' failed' : '\nall good');
 process.exit(fails ? 1 : 0);
