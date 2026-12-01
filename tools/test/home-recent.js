@@ -113,6 +113,38 @@ const PV = new Function('exec', 'window',
     ok(/project\/dashboard/.test(hc.split('openProject')[1] || ''),
         'at the dashboard, which is where the full chart is');
 
+    // ---- A PROJECT IN A GROUP IS ONE OF THESE TOO -------------------------------------
+    //
+    // The walk only ever sees this person's own folders, so a project somebody else owns and put
+    // in a group they are in was not a candidate at all -- and that is exactly the project two
+    // people working together come back to. Being in the group is what makes it theirs to open.
+    ok(/exec\('project\/groups\.js'\)/.test(hc), 'the groups are read as well as the folders');
+    ok(/if \(!g\.mine\) continue;/.test(hc),
+        'only groups this person is IN -- the list is global and shows other people\u2019s, whose '
+        + 'projects are not theirs to pick up');
+    ok(/if \(!pr\.path \|\| seen\[pr\.path\]\) continue;/.test(hc),
+        'a project of their own that is also in a group is one project, not two');
+    ok(/files\.sort\(\(a, b\) => \('' \+ b\.when\)\.localeCompare/.test(hc),
+        'and the whole list is sorted again after the merge, or the order is all of mine then all '
+        + 'of theirs, which is not what most recently edited means');
+    // The dates are not the same KIND of date, and that is said rather than glossed: nothing here
+    // can read another account's file times.
+    ok(/when it was put in the group, which is not when it was last/i.test(home),
+        'with the difference between the two dates written down');
+    ok(/f\.group && f\.owner && f\.owner !== who/.test(hc),
+        'a card for somebody else\u2019s project says whose it is and which group it came from');
+    // Reading it may be refused -- a group's list is not the folder's .share list -- and the card
+    // is still drawn, from what the group recorded.
+    ok(/may not be readable, and that is not a fault/i.test(home),
+        'and a project that cannot be read is still listed, without a chart');
+
+    // The saved order is applied AFTER the merge, so it still wins and a project the order has
+    // never seen arrives in recency order rather than at random.
+    const mergeAt = hc.indexOf('files.sort((a, b)');
+    const orderAt = hc.indexOf('OR.apply(ord, files)');
+    ok(mergeAt > 0 && orderAt > mergeAt,
+        'the order they chose is applied after the merge, so it still decides');
+
     // BOUNDED, AND AFTER THE PAGE. A home page that reads three hundred folders to draw three
     // cards has spent somebody's first second on the wrong thing.
     ok(/maxFolders: 120/.test(hc) && /maxDepth: 4/.test(hc),

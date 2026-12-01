@@ -545,8 +545,50 @@ function () {
                 const found = await exec('project/find-files.js', {
                     match: /\.project$/i, user: who, maxFolders: 120, maxDepth: 4
                 });
-                let files = (found && found.files) || [];
+                let files = ((found && found.files) || []).map((f) => ({
+                    path: f.path, file: f.file, when: f.lastEdited || '', owner: who, group: ''
+                }));
+
+                // A PROJECT IN A GROUP IS ONE OF THIS PERSON'S PROJECTS TOO. The walk only ever
+                // sees their own folders, so a project somebody else owns and put in a group they
+                // are in was not a candidate at all -- and that is exactly the project two people
+                // working together come back to. Being in the group is what makes it theirs to
+                // open, so it belongs in the same list, ordered by the same question.
+                //
+                // Only groups they are IN. The groups are global and the list shows other
+                // people's, which is how a name being taken is discovered; their projects are not
+                // this person's to pick up.
+                try {
+                    const G = await exec('project/groups.js');
+                    const gdoc = await G.load(who);
+                    const seen = {};
+                    for (const f of files) seen[f.path] = true;
+                    for (const g of ((gdoc && gdoc.groups) || [])) {
+                        if (!g.mine) continue;
+                        for (const pr of (g.projects || [])) {
+                            // A project of their own that is also in a group is one project: the
+                            // walk already has it, with a real modification time, which is better
+                            // than when somebody added it to the group.
+                            if (!pr.path || seen[pr.path]) continue;
+                            seen[pr.path] = true;
+                            files.push({
+                                path: pr.path, file: (pr.name || pr.path.split('/').pop() || ''),
+                                // WHEN IT WAS PUT IN THE GROUP, which is not when it was last
+                                // saved -- nothing here can read another account's file dates.
+                                // It is the only date available for these, and it sorts them
+                                // among the rest rather than pinning them to one end.
+                                when: pr.at || '', owner: pr.owner || '', group: g.name || ''
+                            });
+                        }
+                    }
+                } catch (e) { /* the groups are an addition to this list, not a condition of it */ }
+
                 if (!files.length) return;
+
+                // MOST RECENTLY TOUCHED FIRST, across both sources. find-files sorted its own;
+                // once a group's projects are mixed in, the whole list has to be sorted again or
+                // the order is "all of mine, then all of theirs", which is not what was asked.
+                files.sort((a, b) => ('' + b.when).localeCompare('' + a.when));
 
                 // The order they put them in, if they have one. project/order.js is the same
                 // list the projects page reads, so the top three here are its top three.
@@ -561,6 +603,11 @@ function () {
                 const SN = await exec('project/status-note.js');
                 const host2 = (window['env'] && window['env']['apiUrl']) || window.location.origin;
 
+                // SOMEBODY ELSE'S PROJECT MAY NOT BE READABLE, and that is not a fault: the
+                // server lets a caller read a shared file only when the folder's .share list
+                // names them, and a group's list is not that list. So the card is drawn from what
+                // the group itself recorded -- the name -- and carries no chart, rather than
+                // being left out of a list it belongs in.
                 const read = async (f) => {
                     try {
                         const rs = await POSTJSON({ path: f.path, key: 'user', user: who },
@@ -577,7 +624,7 @@ function () {
 
                 const card = (f, doc) => {
                     const name = (doc && ('' + (doc.name || '')).trim())
-                        || f.file.replace(/\.project$/i, '');
+                        || ('' + (f.file || '')).replace(/\.project$/i, '');
                     let chart = '';
                     try { chart = doc ? PV.thumb(doc.plan, { light: true, height: 42 }) : ''; }
                     catch (e) { chart = ''; }
@@ -600,6 +647,15 @@ function () {
                         + '<span style="display:block;font:700 15px Arial;color:#12242c;'
                         + 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'
                         + esc(name) + '</span>'
+                        // WHOSE IT IS, when it came from a group. A project in somebody else's
+                        // folder opens from the group rather than from their own files, and a
+                        // card that does not say so is a card they will wonder about.
+                        + ((f.group && f.owner && f.owner !== who)
+                            ? ('<span style="display:block;font:11.5px Arial;color:#2f7f9e;'
+                                + 'margin-top:2px;overflow:hidden;text-overflow:ellipsis;'
+                                + 'white-space:nowrap;">' + esc(f.group) + ' \u00b7 '
+                                + esc(f.owner) + '</span>')
+                            : '')
                         + (line ? ('<span style="display:block;font:12px/1.45 Arial;color:#6b8793;'
                             + 'margin-top:3px;overflow:hidden;text-overflow:ellipsis;'
                             + 'white-space:nowrap;">' + esc(line) + '</span>') : '')

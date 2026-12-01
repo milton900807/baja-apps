@@ -2933,7 +2933,8 @@ fi
     "fundraise/plan-view.js:THE SAME PLAN, SMALL ENOUGH TO SIT ON A TILE" \
     "fundraise/plan-view.js:A ROW IS THE SAME THICKNESS WHATEVER THE PLAN" \
     "baja/home.js:THE THREE PROJECTS MOST LIKELY TO BE WANTED, WITH THEIR SCHEDULES" \
-    "baja/home.js:ONE PROJECT, BY PATH"
+    "baja/home.js:ONE PROJECT, BY PATH" \
+    "baja/home.js:A PROJECT IN A GROUP IS ONE OF THIS PERSON"
 
   install_group "groups are global and their names cannot clash" \
     "project/groups.js:THE GROUPS ARE GLOBAL, AND THE NAME IS THE IDENTITY" \
