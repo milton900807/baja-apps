@@ -275,7 +275,9 @@ function (path, config) {
             // AN EMPTY POSITION IS SHOWN, not skipped. "No dose-response yet" is an answer; a
             // row that simply is not there reads as a page that forgot to mention it.
             + S.sec('Status', {
-                sub: SL.filled(doc) + ' of ' + SL.count(doc) + ' filled in.'
+                // The count only while there is something to count. "0 of 5 filled in" under a
+                // list of five rows that each say "Not yet" is the same nothing said twice.
+                sub: SL.filled(doc) ? (SL.filled(doc) + ' of ' + SL.count(doc) + ' filled in.') : ''
             })
             + SL.all(doc).map(slotRow).join('')
 

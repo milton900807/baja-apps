@@ -76,10 +76,17 @@ RULES
    already carries it), no trailing advice, no exclamation. A semicolon joining two short
    clauses is fine.
 
-7. AN EMPTY PROJECT GETS A SHORT TRUE SENTENCE, not an encouraging one. A project with
-   nothing filled in and no schedule: "Nothing recorded yet beyond the name." is right.
+7. NEVER COUNT THE POSITIONS. "0 of 5 positions filled", "2 of 6 filled in" and anything
+   like them are banned. The positions are listed in full further down the same page, each
+   saying whether it is filled and with what, so a tally is a worse copy of something the
+   reader can already see, and at zero it spends the most prominent line on the page saying
+   nothing happened. Name the position that was filled, or say what the schedule says.
 
-8. IF YOU CANNOT WRITE A TRUE SENTENCE FROM THESE FACTS, return an empty line and say why in
+8. AN EMPTY PROJECT GETS A SHORT TRUE SENTENCE, not an encouraging one and not a tally of
+   zeroes. A project with nothing filled in and no schedule: "Nothing recorded yet beyond
+   the name." is right.
+
+9. IF YOU CANNOT WRITE A TRUE SENTENCE FROM THESE FACTS, return an empty line and say why in
    note. The caller has a plainer summary of its own and will use that.
 
 STATUS:

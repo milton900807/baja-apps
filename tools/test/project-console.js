@@ -44,11 +44,16 @@ ok(!/graph-to-json|stringifyGraph|JSON\.stringify\(design/.test(con),
     'and nothing serialises a design into it');
 ok(/a path that no longer opens/.test(con),
     'with the cost of that said: a file moved elsewhere leaves a path that does not open');
-ok(/primary: ''/.test(con) && /doc\.primary = f\.path/.test(con),
+ok(/primary: ''/.test(con) && /SL\.set\(doc, 'primary', f\.path, f\.name\)/.test(con),
     'one design can be marked as the one the project IS');
-// Two ways to say the same thing that could disagree is worse than one.
-ok(/Choosing "Primary design" as a role and marking a primary are the same/.test(con),
-    'and the role and the badge are kept as one statement, not two that can disagree');
+// THREE ways to say the same thing now, and all three go through the same door: the Primary
+// badge on a file row, the role dropdown on that row, and the Primary design position in
+// Status. They were separate fields set by hand, so the badge could say one thing and the
+// position another, and only the position was ever dated.
+ok(/const roleList = \(\) => SL\.all\(doc\)/.test(con),
+    'the role dropdown offers the positions themselves rather than a vocabulary of its own');
+ok(!/doc\.primary = f\.path/.test(codeOf(con)),
+    'and nothing sets the primary design by hand beside them');
 // A project usually has one design, so the first one added is the obvious primary.
 ok(/const firstDesign = /.test(con), 'the first design added becomes the primary by itself');
 ok(/A second one changes nothing/.test(con),

@@ -122,6 +122,32 @@ const SL = new Function('return (' + slotsSrc + ')();')();
         'and both show when a position was filled');
     ok(!/extraSlots/.test(codeOf(dash)), 'neither screen reaches past the module into the raw field');
 
+    // ---- the file row's role dropdown IS the positions ---------------------------------------
+    //
+    // It offered Primary design, Design, Workbook, Analytics, Report, Data, Other -- a vocabulary
+    // invented before Status existed. Two inches below it the same page asked the same question
+    // in different words, so a file could be marked Analytics in one place and be nothing at all
+    // in the other, with nothing reconciling the two. Workbook and Analytics named no question
+    // anybody asks of a programme, which is why nothing ever read them.
+    {
+        const con = fs.readFileSync('project/console.js', 'utf8');
+        const code = codeOf(con);
+        ok(/const roleList = \(\) => SL\.all\(doc\)/.test(code),
+            'the roles come from the positions, so the two cannot drift apart');
+        ok(!/'Workbook'/.test(code) && !/'Analytics'/.test(code),
+            'Workbook and Analytics are gone, having never been read by anything');
+        ok(/PLAIN_ROLES = \['Design', 'Report', 'Data', 'Other'\]/.test(code),
+            'with a short tail for files that answer none of the positions');
+        ok(/const slot = slotForRole\(el\.value\);/.test(code) && /SL\.set\(doc, slot\.key/.test(code),
+            'choosing a position in the dropdown fills that position');
+        ok(/SL\.clear\(doc, x\.key\)/.test(code),
+            'and choosing a plain label takes the file out of the position it held');
+        ok(/SL\.set\(doc, 'primary', f\.path, f\.name\)/.test(code),
+            'the Primary button goes the same way, so the primary design is dated like the rest');
+        ok(!/doc\.primary = f\.path/.test(code),
+            'and nothing sets the primary design by hand any more');
+    }
+
     console.log(fails ? '\n' + fails + ' failed' : '\nall good');
     process.exit(fails ? 1 : 0);
 })();

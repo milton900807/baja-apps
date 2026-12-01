@@ -2722,6 +2722,34 @@ fi
     "project/dashboard.js:WHERE IT STANDS, FIRST" \
     "project/projects-screen.js:WHERE IT HAS GOT TO, in the project"
 
+  # ---- the summary does not count the positions -----------------------------------
+  #
+  # It ended with "0 of 5 positions filled", which says nothing: the positions are listed
+  # in full a few lines down the same page, each saying whether it is filled and with
+  # what, so a tally is a worse copy of what is already on screen -- and at zero it
+  # spends the most prominent line on the page reporting that nothing has happened. It
+  # now names the position that was filled last, which is a fact about the project
+  # rather than about the layout, and an empty project gets one short true sentence.
+  install_group "the summary names what happened instead of counting positions" \
+    "project/status-note.js:NOT A COUNT OF POSITIONS" \
+    "py/bio/project/status-line.py:NEVER COUNT THE POSITIONS" \
+    "project/dashboard.js:The count only while there is something to count"
+
+  # ---- the file row's role dropdown IS the positions ------------------------------
+  #
+  # It offered Primary design, Design, Workbook, Analytics, Report, Data, Other -- a
+  # vocabulary invented before Status existed. Two inches below it the same page asked
+  # the same question in different words: which file is the primary screen, the
+  # dose-response, the order that went out. A file could be marked Analytics here and
+  # be nothing at all down there, with nothing reconciling the two.
+  #
+  # So the positions are the roles. Choosing one fills that position, dated, and the
+  # Primary button goes the same way rather than setting a field and a word by hand.
+  # Workbook and Analytics are gone: neither named a question anybody asks of a
+  # programme, which is why nothing ever read them.
+  install_group "a file row names one of the project positions, not its own vocabulary" \
+    "project/console.js:WHAT A FILE IS FOR, FROM ONE LIST"
+
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
 #
 # A patch rather than a copy (manchester/karyotype.js is 20,000 lines and not otherwise part

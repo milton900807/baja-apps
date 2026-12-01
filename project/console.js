@@ -185,7 +185,27 @@ function (path, config) {
         });
 
         // ---- drawing ---------------------------------------------------------------------------
-        const ROLES = ['Primary design', 'Design', 'Workbook', 'Analytics', 'Report', 'Data', 'Other'];
+        //
+        // WHAT A FILE IS FOR, FROM ONE LIST.
+        //
+        // This dropdown offered Primary design, Design, Workbook, Analytics, Report, Data,
+        // Other -- a vocabulary invented before Status existed. Two inches below it the same
+        // page asks the same question in different words: which file is the primary screen, the
+        // dose-response, the order that went out. A file could be marked Analytics here and be
+        // nothing at all down there, and nothing reconciled the two.
+        //
+        // So the positions ARE the roles. Choosing one here fills that position, and filling a
+        // position down there sets the role here, because they were always the same statement.
+        // Workbook and Analytics are gone: neither names a question anybody asks of a programme,
+        // which is why nothing ever read them.
+        //
+        // The tail is for files a project carries that answer none of those -- a protocol, a
+        // contract, a figure. They are a label and nothing more, and a file given one of them
+        // leaves whatever position it held.
+        const PLAIN_ROLES = ['Design', 'Report', 'Data', 'Other'];
+        const roleList = () => SL.all(doc).map((x) => x.label).concat(PLAIN_ROLES);
+        // Which position a role names, or null for one of the plain labels.
+        const slotForRole = (label) => SL.all(doc).filter((x) => x.label === label)[0] || null;
 
         const fileRow = (f, i) => {
             const k = kindOf(f.name || f.path);
@@ -208,7 +228,7 @@ function (path, config) {
                 + '</div>'
                 + '<div style="flex:0 0 auto;display:flex;flex-direction:column;gap:6px;align-items:stretch;">'
                 + '<select class="pc-role" data-i="' + i + '" style="' + S.inp + 'padding:6px 8px;font:12px system-ui;">'
-                + ROLES.map((r) => '<option' + (r === (f.role || 'Other') ? ' selected' : '') + '>' + esc(r) + '</option>').join('')
+                + roleList().map((r) => '<option' + (r === (f.role || 'Other') ? ' selected' : '') + '>' + esc(r) + '</option>').join('')
                 + '</select>'
                 + '<div style="display:flex;gap:6px;">'
                 + (k.app ? ('<button type="button" class="pc-open" data-i="' + i + '" style="cursor:pointer;'
@@ -527,12 +547,20 @@ function (path, config) {
             for (const el of wrap.querySelectorAll('.pc-role')) {
                 el.onchange = () => {
                     const i = +el.getAttribute('data-i');
-                    if (!doc.files[i]) return;
-                    doc.files[i].role = el.value;
-                    // Choosing "Primary design" as a role and marking a primary are the same
-                    // statement; two ways to say it that disagreed would be worse than one.
-                    if (el.value === 'Primary design') doc.primary = doc.files[i].path;
-                    else if (doc.primary === doc.files[i].path) doc.primary = '';
+                    const f = doc.files[i];
+                    if (!f) return;
+                    const slot = slotForRole(el.value);
+                    if (slot) {
+                        // Naming a position here and filling it in Status are the same
+                        // statement. SL.set does the rest: it empties whichever other position
+                        // held this file, since a file answers one question, and dates this one.
+                        SL.set(doc, slot.key, f.path, f.name);
+                    } else {
+                        // A plain label is not an answer to any of the positions, so the file
+                        // leaves the one it was in rather than sitting in two states at once.
+                        for (const x of SL.all(doc)) if (SL.pathOf(doc, x.key) === f.path) SL.clear(doc, x.key);
+                        f.role = el.value;
+                    }
                     touch(); draw();
                 };
             }
@@ -544,12 +572,11 @@ function (path, config) {
                     const i = +el.getAttribute('data-i');
                     const f = doc.files[i];
                     if (!f) return;
-                    if (doc.primary === f.path) { doc.primary = ''; if (f.role === 'Primary design') f.role = 'Design'; }
-                    else {
-                        doc.primary = f.path;
-                        f.role = 'Primary design';
-                        for (const g of doc.files) if (g !== f && g.role === 'Primary design') g.role = 'Design';
-                    }
+                    // Through the positions, like every other way of saying this. Done by hand
+                    // it set doc.primary and a role string and nothing else, so the primary
+                    // design carried no date while every other position recorded one.
+                    if (SL.pathOf(doc, 'primary') === f.path) SL.clear(doc, 'primary');
+                    else SL.set(doc, 'primary', f.path, f.name);
                     touch(); draw();
                 };
             }

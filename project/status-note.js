@@ -39,6 +39,21 @@ function () {
         };
         const ms = (v) => { const t = Date.parse('' + (v || '')); return isFinite(t) ? t : NaN; };
 
+        // A DATE IN A SENTENCE READS AS A DATE. The status object carries ISO, which is right
+        // for a stored fact and wrong in the middle of a line somebody reads: "added 2026-11-01"
+        // is a field, "added Nov 1" is English. Built from the parts rather than through a
+        // locale, because the parts are already a day in UTC and handing them to a date
+        // formatter is how a day ends up reading as the one before.
+        const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        const niceDay = (ymd) => {
+            const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec('' + (ymd || ''));
+            if (!m) return '' + (ymd || '');
+            const mon = MON[+m[2] - 1];
+            if (!mon) return '' + ymd;
+            const thisYear = new Date().getUTCFullYear();
+            return mon + ' ' + (+m[3]) + (+m[1] === thisYear ? '' : ', ' + m[1]);
+        };
+
         // ---- the facts -------------------------------------------------------------------
         const build = (doc, user) => {
             const d = doc || {};
@@ -155,6 +170,15 @@ function () {
         //
         // What the screens show when the model cannot be reached, and the thing the model's own
         // sentence has to beat. It is assembled from the status object, so it is never wrong.
+        // NOT A COUNT OF POSITIONS. This used to end with "0 of 5 positions filled", which says
+        // nothing: the positions are listed in full a few lines further down the same page, each
+        // one saying whether it is filled and with what, so a tally of them is a worse copy of
+        // something already on screen. "0 of 5" is the emptiest form of it -- it takes a line at
+        // the top of the page to report that nothing has happened.
+        //
+        // What does mean something is the most recent thing that actually happened, named: which
+        // position was filled last, and with which file. That is a fact about the project rather
+        // than a fact about the layout.
         const plain = (st) => {
             if (!st) return '';
             const bits = [];
@@ -166,12 +190,26 @@ function () {
             } else if (s && s.now_running.length) {
                 const r = s.now_running[0];
                 bits.push(r.name + ' is running' + (s.tracking_progress ? ' at ' + r.done + '% done' : '')
-                    + ', to ' + r.end);
+                    + ', to ' + niceDay(r.end));
             } else if (s && s.next_up) {
-                bits.push(s.next_up.name + ' starts ' + s.next_up.start);
+                bits.push(s.next_up.name + ' starts ' + niceDay(s.next_up.start));
             }
-            bits.push(st.positions_filled + ' of ' + st.positions_total + ' positions filled');
-            return bits.join('; ') + '.';
+            // The latest filled position, by the date it was filled. A position filled before
+            // dates were recorded has none, so it sorts last rather than first: an unknown date
+            // is not an old one.
+            const done = (st.positions || []).filter((x) => x.filled);
+            const latest = done.slice().sort((a, b) =>
+                (Date.parse(b.filled_on) || 0) - (Date.parse(a.filled_on) || 0))[0];
+            if (latest) {
+                bits.push(latest.label.toLowerCase() + ': ' + (latest.file || 'a file')
+                    + (latest.filled_on ? ', added ' + niceDay(latest.filled_on) : ''));
+            }
+            // AN EMPTY PROJECT GETS A SHORT TRUE SENTENCE rather than a tally of zeroes.
+            if (!bits.length) return 'Nothing recorded yet beyond the name.';
+            const line = bits.join('; ') + '.';
+            // It is a sentence, so it starts like one. The first clause is sometimes a stage
+            // name and sometimes a position, and only the second was lower case.
+            return line.charAt(0).toUpperCase() + line.slice(1);
         };
 
         // ---- the sentence a model writes ---------------------------------------------------

@@ -155,8 +155,22 @@ const iso = (t) => new Date(t).toISOString();
         failModel = false;
         ok(got.line === '', 'an unreachable model returns no sentence rather than a made-up one');
         const p = SN.plain(st);
-        ok(/Synthesis is running at 70% done/.test(p) && /1 of 5 positions filled/.test(p),
-            'and the facts still make a plainer line: ' + p);
+        ok(/Synthesis is running at 70% done/.test(p), 'and the facts still make a plainer line: ' + p);
+        // NOT A COUNT OF POSITIONS. It used to end "0 of 5 positions filled", which says nothing:
+        // the positions are listed in full further down the same page, each one saying whether it
+        // is filled and with what, so a tally is a worse copy of what is already on screen -- and
+        // at zero it spends the most prominent line on the page saying nothing happened.
+        ok(!/\d+ of \d+/.test(p), 'and does not count the positions at it: ' + p);
+        ok(/primary design: sptlc2\.baja/.test(p),
+            'it names what was filled last instead, which is a fact about the project');
+        ok(/^[A-Z]/.test(p), 'and it is a sentence, so it starts like one: ' + p);
+        ok(!/\d{4}-\d{2}-\d{2}/.test(p),
+            'with its dates read as dates rather than as fields: ' + p);
+
+        // An empty project says so, in a sentence, rather than reporting zeroes.
+        const empty = SN.plain(SN.build({ kind: 'project', name: 'New one', files: [] }, ''));
+        ok(empty === 'Nothing recorded yet beyond the name.', 'an empty project gets one true short line: ' + empty);
+        ok(!/0 of/.test(empty), 'and never "0 of 5"');
         ok(SN.text({ name: 'x', note: null, files: [], primary: '' }).byModel === false,
             'a project with no sentence is not presented as having one');
     }
@@ -177,7 +191,7 @@ const iso = (t) => new Date(t).toISOString();
         const html2 = SN.banner(plainDoc, S);
         ok(!/Summary/.test(html2),
             'a line the project assembled from its own figures carries no such mark, having nothing to attribute');
-        ok(/positions filled/.test(html2), 'but is still shown');
+        ok(/primary design/.test(html2), 'but is still shown');
 
         // It must escape: the sentence arrives from a model and goes into a page.
         const nasty = Object.assign({}, doc, {
@@ -208,6 +222,8 @@ const iso = (t) => new Date(t).toISOString();
     ok(/ONLY WHAT YOU ARE GIVEN/.test(py), 'the prompt says the facts are the only source');
     ok(/DO NOT ROUND, SOFTEN OR CHARACTERISE A NUMBER/.test(py), 'and that a figure is not to be softened');
     ok(/NO JUDGEMENT AND NO ADVICE/.test(py), 'and that it is not to judge or advise');
+    ok(/NEVER COUNT THE POSITIONS/.test(py),
+        'and that it may not fall back on a tally of positions, which it has the figures to do');
     ok(/temperature=0/.test(py), 'asked at temperature zero, since this is reporting and not writing');
     ok(/resolve_model/.test(py), 'and through the one place a retired model id is mapped');
     ok(/works\.resolve\(\{"status": "ERROR", "line": ""/.test(py),
