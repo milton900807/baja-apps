@@ -158,8 +158,21 @@ const share = fs.readFileSync('manchester/design-share.js', 'utf8');
     ok(/share-with/.test(share), 'and sends them through the same /share-with as one person');
     ok(/CANCEL MEANS CANCEL/.test(list),
         'and backing out of the group list stops, rather than opening the next screen anyway');
-    ok(/id="ps-groups"/.test(codeOf(list)) || /'ps-groups'/.test(codeOf(list)),
-        'the projects page has a way into the groups');
+    // THE HEAD BAR IS WIRED ONCE, with Back and Start a project, not in paint(). paint() runs at
+    // the end of render(), and render() returned early when there were no projects -- so on
+    // exactly the account with none, which is the one most likely to be setting up a group, the
+    // button did nothing. The head bar is not redrawn by show() either, so binding it per render
+    // was wrong even where it happened to work.
+    {
+        const lc = codeOf(list);
+        const head = lc.slice(lc.indexOf("$('ps-back').onclick"), lc.indexOf('const paint = ()'));
+        ok(/\$\('ps-groups'\)\.onclick/.test(head),
+            'the Groups button is wired with the other head-bar buttons, outside the row painting');
+        const paintBody = lc.slice(lc.indexOf('const paint = ()'));
+        ok(!/ps-groups/.test(paintBody), 'and not inside it');
+        ok(/paint\(\);\s*\n\s*return;/.test(lc),
+            'and the empty-list branch paints too, so the next thing added to paint() does not hit the same trap');
+    }
     ok(/class="ps-share"/.test(codeOf(list)), 'and a Share on each project');
 
     // ---- cancel means cancel, and an empty step is not shown at all --------------------------

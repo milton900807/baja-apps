@@ -185,6 +185,19 @@ function (opts) {
         S.wireMenu(wrap, ID, (k) => { if (k === 'back') finish(null); });
         $('ps-back').onclick = () => finish(null);
         $('ps-new').onclick = () => finish({ create: true });
+        // THE HEAD BAR IS WIRED ONCE, HERE, WITH THE OTHER TWO.
+        //
+        // Groups was wired inside paint(), which is called at the end of render() -- and
+        // render() returns early when there are no projects, before reaching it. So on exactly
+        // the account that has no projects yet, which is the account most likely to be setting
+        // up a group, the button did nothing at all.
+        //
+        // The head bar is not redrawn by show() either, so binding it per render was wrong even
+        // where it worked: paint() is for the rows show() has just written.
+        $('ps-groups').onclick = async () => {
+            try { await exec('project/groups-screen.js', { hide: wrap }); }
+            catch (e) { note = 'Could not open groups: ' + (e && e.message ? e.message : e); render(); }
+        };
         wrap.addEventListener('keydown', (e) => { if (e && e.key === 'Escape') finish(null); });
 
         const show = (inner) => {
@@ -312,6 +325,10 @@ function (opts) {
                 // No paragraph explaining what a project is. Start a project is in the head bar
                 // and says what to press; the rest was read once by everybody who ever saw it.
                 show(S.sec('No projects yet', { first: true }) + (note ? problem(note) : ''));
+                // Still paints: there are no rows to bind, but an early return here is what hid
+                // the Groups button, and the next thing added to paint() would find the same
+                // trap waiting.
+                paint();
                 return;
             }
             show(S.sec(rows.length + (rows.length === 1 ? ' project' : ' projects'), { first: true })
@@ -470,11 +487,6 @@ function (opts) {
         };
 
         const paint = () => {
-            const gb = $('ps-groups');
-            if (gb) gb.onclick = async () => {
-                try { await exec('project/groups-screen.js', { hide: wrap }); }
-                catch (e) { note = 'Could not open groups: ' + (e && e.message ? e.message : e); render(); }
-            };
             for (const el of wrap.querySelectorAll('.ps-share')) {
                 el.onclick = () => shareRow(rows[+el.getAttribute('data-i')]);
             }

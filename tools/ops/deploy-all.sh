@@ -2913,6 +2913,19 @@ fi
     "project/groups-screen.js:CATCHING A NEW MEMBER UP ON THE GROUP" \
     "project/groups-screen.js:SAID PLAINLY, BECAUSE"
 
+  # ---- the Groups button did nothing on an account with no projects ---------------
+  #
+  # It was wired inside paint(), which runs at the END of render() -- and render()
+  # returned early when there were no projects, before reaching it. So on exactly the
+  # account that has no projects yet, which is the one most likely to be setting up a
+  # group, the button did nothing at all. The head bar is not redrawn by show() either,
+  # so binding it per render was wrong even where it worked: paint() is for the rows
+  # show() has just written. It is wired once now, beside Back and Start a project, and
+  # the empty branch paints anyway so the next thing added to paint() does not find the
+  # same trap waiting.
+  install_group "the Groups button works with no projects" \
+    "project/projects-screen.js:THE HEAD BAR IS WIRED ONCE, HERE, WITH THE OTHER TWO"
+
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
 #
 # A patch rather than a copy (manchester/karyotype.js is 20,000 lines and not otherwise part
