@@ -3018,6 +3018,7 @@ fi
     "admin/subscriptions.js:SUBSCRIPTIONS: WHO HAS ONE, AND FOR WHAT" \
     "admin/subscriptions.js:THREE STATES, NOT TWO" \
     "admin/admins.js:WHO MAY ADMINISTER SUBSCRIPTIONS" \
+    "admin/admins.js:AND THE GATE IS THIS FILE, NOT A SESSION" \
     "baja/home.js:ADMINISTRATION, FOR THE PEOPLE WHO DO IT" \
     "baja/applications.js:NO ADMINISTRATOR LIST HERE"
 

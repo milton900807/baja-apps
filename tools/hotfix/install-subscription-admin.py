@@ -37,10 +37,18 @@ anything. So adminEmail() reads sessionEmail() -- the HMAC this server minted an
 and NOTHING else, and fails closed: no session, an expired one, or a signature that does not
 check out all answer 403.
 
-THEREFORE THIS NEEDS install-session-identity.py, AND REFUSES WITHOUT IT. Before sessions are
-minted sessionEmail() is always empty, every admin call is refused, and the screens say so.
-That is the correct failure; installing this against a server that cannot mint a session would
-just be a quieter way of having nothing work, so the script stops and says which to run first.
+THEREFORE THIS NEEDS install-session-identity.py, AND REFUSES WITHOUT IT -- it calls
+sessionEmail() and claimedEmail(), and a reference to a function that is not there is a server
+that does not start. It no longer needs a session to WORK, only to exist: the list in
+config/admins.json is what decides, a verified session is preferred where there is one, and the
+claimed address is accepted where there is not.
+
+WHICH MEANS THIS IS NO LONGER A LOCK. Every other endpoint here reads the address out of the
+request and believes it, so the claim is a header anybody can set, and knowing an address that is
+in admins.json is now the whole of it. That was asked for deliberately after the session system
+turned out to be broken in a way nothing on screen could show; it is written down here rather
+than left to be rediscovered, and adminEmail logs whenever it was a claim and not a session that
+let somebody in.
 
 WHERE IT WRITES. dist/index.js and dist/license-status.js are what run and are always patched.
 src/ is patched too when it is there, so a later rebuild does not drop this. Everything is
@@ -233,20 +241,46 @@ function adminRows() {
     }
 }
 function adminEmail(req) {
+    // THE LIST IN config/admins.json DECIDES, AND A SESSION IS USED WHERE THERE IS ONE.
+    //
+    // This read sessionEmail() alone and nothing else, and failed closed: no verified session
+    // meant 403 whatever admins.json said. That is the stronger gate and it is the reason the
+    // screens could not be reached at all while the session system was broken.
+    //
+    // It now prefers the proved address and falls back to the claimed one, which is what every
+    // other endpoint here has always used. SO THIS IS NOT A LOCK ANY MORE: the claim is a header
+    // or a query parameter, anybody who can reach the server can send any address, and the only
+    // thing between a stranger and granting themselves a subscription is knowing an address
+    // that is in the file. Asked for deliberately, recorded here so it is not rediscovered as a
+    // surprise, and logged below whenever it is a claim rather than a session that let somebody
+    // in -- so the log says which of the two it was.
     const proved = sessionEmail(req);
-    if (!proved)
+    const who = proved || claimedEmail(req);
+    if (!who)
         return '';
-    return loadAdmins().indexOf(proved) >= 0 ? proved : '';
+    if (loadAdmins().indexOf(who) < 0)
+        return '';
+    if (!proved)
+        console.warn('[admin] ' + who + ' acted as an administrator on a CLAIMED address, with no'
+            + ' verified session: anybody can send this address. ' + (req && req.method || '?')
+            + ' ' + (req && req.originalUrl || req && req.url || '?'));
+    return who;
 }
 // Is the caller an administrator? Answered for any signed-in caller, because the home page asks
 // it to decide whether to draw the door -- and a "no" is not a secret.
 app.get('/admin/whoami', (req, res) => {
+    // The same question adminEmail answers, so the home page draws the door exactly when the
+    // screens behind it will open. `verified` still says whether a session was involved, which
+    // is the one thing worth reporting separately now that it is not required.
     const proved = sessionEmail(req);
+    const who = proved || claimedEmail(req);
     res.json({
-        admin: !!(proved && loadAdmins().indexOf(proved) >= 0),
+        admin: !!(who && loadAdmins().indexOf(who) >= 0),
         proved: proved || null,
-        // So a screen can tell "you are not an administrator" from "this deployment is not
-        // minting sessions yet", which call for completely different answers.
+        claimed: claimedEmail(req) || null,
+        // Still reported, because a screen saying "you are not an administrator" and a
+        // deployment that is not minting sessions are different things to be told -- it is
+        // simply no longer the thing that decides.
         verified: !!proved
     });
 });
@@ -531,6 +565,66 @@ def patch_src(root):
          'has them. Pull and rebuild instead of patching twice.')
 
 
+# THE GATE AS IT WAS FIRST WRITTEN. A server already patched carries this, and already() would
+# otherwise report the patch present and leave it refusing every call without a session -- the
+# marker says the patch is there, not which version of it.
+OLD_GATE = """function adminEmail(req) {
+    const proved = sessionEmail(req);
+    if (!proved)
+        return '';
+    return loadAdmins().indexOf(proved) >= 0 ? proved : '';
+}"""
+
+
+def new_gate():
+    """The current adminEmail, taken from the block this script injects, so the repair and a
+    fresh install cannot drift apart."""
+    a = IDX_BLOCK.index('function adminEmail(req) {')
+    b = IDX_BLOCK.index('\n}', a) + 2
+    return IDX_BLOCK[a:b]
+
+
+def regate(path_):
+    """Replace a session-only gate with the one that reads admins.json."""
+    raw = open(path_, encoding='utf-8', newline='').read()
+    crlf = '\r\n' in raw
+    s = raw.replace('\r\n', '\n')
+    changed = False
+    if OLD_GATE in s:
+        s = s.replace(OLD_GATE, new_gate(), 1)
+        changed = True
+    # whoami decided on `proved` too, so the home page would draw no door without a session.
+    old_who = "        admin: !!(proved && loadAdmins().indexOf(proved) >= 0),"
+    if old_who in s:
+        s = s.replace(old_who,
+                      "        admin: !!((sessionEmail(req) || claimedEmail(req))"
+                      " && loadAdmins().indexOf(sessionEmail(req) || claimedEmail(req)) >= 0),", 1)
+        changed = True
+    if not changed:
+        return False
+    out = s.replace('\n', '\r\n') if crlf else s
+    tmp = path_ + '.regate-check.js'
+    open(tmp, 'w', encoding='utf-8', newline='').write(out)
+    try:
+        r = subprocess.run(['node', '--check', tmp], capture_output=True, text=True)
+        if r.returncode != 0:
+            os.remove(tmp)
+            die('The re-gated ' + path_ + ' does not parse, so it was NOT written:\n'
+                + (r.stderr or r.stdout))
+    except FileNotFoundError:
+        say('node is not on PATH, so the result could not be checked before writing.')
+    try:
+        os.remove(tmp)
+    except OSError:
+        pass
+    shutil.copy2(path_, path_ + '.before-regate-' + time.strftime('%Y%m%d%H%M%S'))
+    open(path_, 'w', encoding='utf-8', newline='').write(out)
+    say('the admin gate in ' + os.path.basename(path_) + ' now reads config/admins.json rather'
+        ' than requiring a verified session. A claimed address in that file is accepted, which'
+        ' anybody can send: the file is the whole of the gate now.')
+    return True
+
+
 def check_first(dist):
     """EVERY REASON TO REFUSE, BEFORE ANYTHING IS WRITTEN.
 
@@ -580,6 +674,20 @@ def main():
         die('there is no dist/ in ' + root + '. Give the path to the server directory.')
     say('Administering subscriptions, in ' + root)
     if check_first(dist) == 'done':
+        # ALREADY INSTALLED IS NOT ALREADY CORRECT. The first version of this gate required a
+        # verified session and failed closed, so a server carrying it refuses every admin call
+        # whatever admins.json says. already() reports the patch present, not which version of
+        # it, so the gate itself is looked at.
+        did = regate(os.path.join(dist, 'index.js'))
+        src = os.path.join(root, 'src', 'index.ts')
+        if os.path.isfile(src):
+            did = regate(src) or did
+        if did:
+            say('')
+            say('Restart the server, then: curl -s localhost:8080/admin/whoami')
+            say('An address in config/admins.json now gets {"admin":true}, with or without a')
+            say('session. Anybody can send that address, so the file is the whole of the gate.')
+            return
         say('  Already installed.')
         say('')
         say('Nothing to do: it was already installed.')

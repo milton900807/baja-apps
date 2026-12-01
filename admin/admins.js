@@ -21,10 +21,17 @@ function (opts) {
     // THE LAST ONE CANNOT BE REMOVED, because an empty list is a system nobody can administer,
     // recoverable only by somebody with a shell on the box. The server refuses it and says why.
     //
-    // AND THE GATE IS A VERIFIED SESSION, as everywhere in here: the server reads the HMAC it
-    // minted itself and answers 403 to a caller who merely says they are an administrator. The
-    // rest of this application identifies people by the address a request CLAIMS, which is why
-    // none of this could sit on that.
+    // AND THE GATE IS THIS FILE, NOT A SESSION. It was a verified session -- the server read the
+    // HMAC it minted itself and answered 403 to anybody who merely SAID they were an
+    // administrator -- and that is the stronger gate. It is not what is here now: the server
+    // prefers a verified session where there is one and accepts the claimed address where there
+    // is not, so membership in admins.json is the whole of it.
+    //
+    // The claim is a header. Anybody who can reach the server can send any address, so an
+    // address in that file is a password that is written down in plain text and shown on this
+    // screen. That is the trade, asked for deliberately after the session system turned out to
+    // be broken in a way nothing here could show; the server logs every admin action taken on a
+    // claim rather than a session, so the log at least says which it was.
 
     return new Promise(async (resolve) => {
         const O = opts || {};
