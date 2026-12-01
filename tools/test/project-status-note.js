@@ -135,8 +135,16 @@ const iso = (t) => new Date(t).toISOString();
         const ch = SN.changed(before, st2);
         // BY NAME. "Added 1 file" was true and useless; which file, and what it is for, is what
         // somebody wants from a line saying what happened last time.
-        ok(ch.some((x) => /added screen\.csv as primary screen/.test(x)),
-            'a file arriving since the last save is said by name and by what it is for');
+        //
+        // AND SAID TO BE A FILE. A bare filename in a status line reads as the name of a thing
+        // that was done -- "added SPTLC2-ko-rerun.xlsx" looks like a rerun somebody performed --
+        // and nothing in the sentence tells the reader otherwise. The role is the qualifier where
+        // there is one.
+        ok(ch.some((x) => /added the primary screen file screen\.csv/.test(x)),
+            'a file arriving since the last save is said by name, by what it is for, and as a file: '
+            + ch.join(' | '));
+        ok(!ch.some((x) => /(^|[\s(])screen\.csv/.test(x) && !/file screen\.csv/.test(x)),
+            'and never as a bare name');
         ok(ch.some((x) => /the note now says: Oligos arrived/.test(x)),
             'and the owner\u2019s note is carried, not merely reported as changed');
         ok(SN.changed(before, before).length === 0,

@@ -45,17 +45,13 @@ function (opts) {
             } catch (e) { return []; }
         };
 
-        // THE FOLDER AS SOMEBODY WOULD SAY IT. A path begins with the account's folder id,
-        // which is the signed-in address encoded: forty characters of hex, the same on every
-        // row, telling the reader nothing. What is worth showing is where inside the account it
-        // is, so the root segment goes.
-        const shortFolder = (full) => {
-            const s = '' + (full || '');
-            const dir = s.slice(0, s.lastIndexOf('/'));
-            const parts = dir.split('/').filter(Boolean);
-            if (parts.length) parts.shift();
-            return parts.join('/');
-        };
+        // THE FOLDER AS SOMEBODY WOULD SAY IT, from the one place that knows: a path begins
+        // with the account's folder id -- the address encoded, sixty-four characters of hex, the same
+        // on every row -- and what is worth showing is where inside the account it sits. This
+        // was written here and again in project/projects-screen.js, which is how a third copy
+        // gets written the next time a screen needs it.
+        const K = await exec('project/file-kinds.js');
+        const shortFolder = K.folderOf;
 
         const out = [];
         const seenFile = {};

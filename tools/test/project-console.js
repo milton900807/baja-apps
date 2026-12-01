@@ -242,7 +242,13 @@ ok(/broken: !ok/.test(list) && /could not be read/.test(list),
     'a project whose file will not parse is still listed, and says so');
 ok(/Promise\.all/.test(list),
     'the details are read in parallel: twenty projects is not twenty waits');
-ok(/rows\.sort/.test(list), 'most recently saved first, which is the one being come back to');
+// MOST RECENTLY SAVED IS STILL THE DEFAULT, but no longer the only order: a list of twenty is
+// read for different reasons -- what is running, what is finished, where is the one called SPTLC2
+// -- and the save date answers none of them. project/order.js and tools/test/project-order.js
+// cover the rest; what this pins is that coming back to the page still puts the project somebody
+// left at the top.
+ok(/const sorted = \(\) =>/.test(list) && /return base\.sort\(\(a, b\) => \('' \+ b\.updated\)/.test(list),
+    'most recently saved first, which is the one being come back to, and still the default');
 ok(/No projects yet/.test(list), 'and an empty account is told what a project is for');
 // Back from the list means back to where it was opened from, not a blank page.
 ok(/await exec\('baja\/home\.js'\)/.test(home), 'going back from the list returns to the home screen');

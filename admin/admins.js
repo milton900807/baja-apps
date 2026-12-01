@@ -79,11 +79,9 @@ function (opts) {
         let rows = [];
         let refusedWhy = '';
 
-        const call = async (path_, bodyObj) => {
-            const r = bodyObj ? await POSTJSON(bodyObj, host + path_) : await GETJSON(host + path_);
-            if (r && r.error) throw new Error('' + r.error);
-            return r;
-        };
+        // Every call goes through the one reader, which knows that GETJSON resolves on a
+        // non-2xx and digs the server's own words out of the HttpErrorResponse it hands back.
+        const call = (p, b) => exec('admin/call.js', p, b);
 
         const load = async () => {
             try {
@@ -92,18 +90,24 @@ function (opts) {
                 refusedWhy = '';
                 return true;
             } catch (e) {
-                const m = '' + (e && e.message ? e.message : e);
-                // Two refusals that call for different answers: not an administrator, or this
-                // deployment is not minting sessions yet so there is nothing to verify.
-                try {
-                    const w = await call('/admin/whoami');
-                    refusedWhy = (w && w.verified)
-                        ? 'This account is not an administrator.'
-                        : 'This deployment is not minting sessions yet, so the server has nothing '
-                          + 'to verify and refuses every administrative call. That is the correct '
-                          + 'failure, not a fault in this screen.';
-                } catch (e2) {
-                    refusedWhy = 'The server refused: ' + m;
+                const m = '' + ((e && e.message) || e);
+
+                // ASK whoami ONLY WHEN THE SERVER ACTUALLY REFUSED. It was being asked after any
+                // failure at all, including a deployment that has none of these routes -- so the
+                // probe failed the same way, and the screen reported a refusal for a server that
+                // had not been installed. The message from admin/call.js already names that case;
+                // whoami adds something only to a genuine 403, where it separates an account that
+                // is not an administrator from a server with no session to verify.
+                refusedWhy = m;
+                if (/administrator|not an admin|forbidden/i.test(m)) {
+                    try {
+                        const w = await call('/admin/whoami');
+                        refusedWhy = (w && w.verified)
+                            ? 'This account is not an administrator.'
+                            : 'This deployment is not minting sessions yet, so the server has '
+                              + 'nothing to verify and refuses every administrative call. That is '
+                              + 'the correct failure, not a fault in this screen.';
+                    } catch (e2) { refusedWhy = m; }
                 }
                 return false;
             }

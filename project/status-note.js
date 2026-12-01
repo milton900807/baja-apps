@@ -184,6 +184,23 @@ function () {
             return out;
         };
 
+        // A FILENAME NEVER STANDS ON ITS OWN IN A SENTENCE. A bare name reads as the name of a
+        // thing that was done rather than a file that was attached: "SPTLC2-ko-rerun.xlsx" in
+        // the middle of a status line looks like a rerun somebody performed, and nothing in the
+        // sentence says otherwise. The role is the better qualifier where there is one -- "the
+        // compounds file x.csv" says both what it is and what it is for -- and "the file" where
+        // there is not.
+        //
+        // Here as well as in the prompt, because these clauses are what a reader sees whenever
+        // the model cannot be reached, and a fallback that reads worse than the thing it stands
+        // in for is not a fallback.
+        const asFile = (name, role) => {
+            const n = ('' + (name || '')).trim();
+            if (!n) return '';
+            const r = ('' + (role || '')).trim().toLowerCase();
+            return r ? ('the ' + r + ' file ' + n) : ('the file ' + n);
+        };
+
         // ---- what moved ------------------------------------------------------------------
         //
         // Plain sentences, not a structural diff: they go to a model, and they are also what a
@@ -200,14 +217,16 @@ function () {
             for (const f of (p.files || [])) was[f.name] = f;
             for (const f of (n.files || [])) {
                 const b = was[f.name];
-                if (!b) out.push('added ' + f.name + (f.role ? ' as ' + f.role.toLowerCase() : ''));
+                if (!b) out.push('added ' + asFile(f.name, f.role));
                 else if (b.role !== f.role) {
-                    out.push(f.name + (b.role ? ' changed from ' + b.role.toLowerCase() + ' to ' : ' is now ')
+                    out.push(asFile(f.name) + (b.role ? ' changed from ' + b.role.toLowerCase() + ' to ' : ' is now ')
                         + (f.role ? f.role.toLowerCase() : 'unlabeled'));
                 }
             }
             const here = (n.files || []).map((f) => f.name);
-            for (const f of (p.files || [])) if (here.indexOf(f.name) < 0) out.push('removed ' + f.name);
+            for (const f of (p.files || [])) {
+                if (here.indexOf(f.name) < 0) out.push('removed ' + asFile(f.name, f.role));
+            }
 
             if (n.state !== p.state) out.push('status changed from ' + (p.state || 'none') + ' to ' + (n.state || 'none'));
             if (n.due !== p.due) out.push(p.due ? ('due date moved from ' + p.due + ' to ' + (n.due || 'none')) : ('due date set to ' + n.due));
@@ -288,8 +307,8 @@ function () {
             const latest = (st.files || []).slice().sort((a, b) =>
                 (Date.parse(b.added) || 0) - (Date.parse(a.added) || 0))[0];
             if (latest) {
-                bits.push((latest.role ? latest.role.toLowerCase() + ': ' : '') + latest.name
-                    + (latest.added ? ', added ' + niceDay(latest.added) : ''));
+                bits.push(asFile(latest.name, latest.role)
+                    + (latest.added ? ' added ' + niceDay(latest.added) : ''));
             }
             // THE OWNER'S OWN NOTE LAST, and only its first sentence: it can run to a paragraph,
             // and this is one line. Last because the clauses before it are the ones nobody has

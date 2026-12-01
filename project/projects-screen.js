@@ -27,6 +27,9 @@ function (opts) {
         const O = opts || {};
         const S = await exec('baja/ui/console-shell.js');
         const SN = await exec('project/status-note.js');
+        const K = await exec('project/file-kinds.js');
+        const ST = await exec('project/states.js');
+        const OR = await exec('project/order.js');
         const esc = S.esc;
         const host = (window['env'] && window['env']['apiUrl']) || window.location.origin;
         const user = ('' + ((typeof getUser === 'function' ? getUser() : '') || '')).trim();
@@ -92,17 +95,13 @@ function (opts) {
         };
 
         // THE FOLDER AS SOMEBODY WOULD SAY IT. A path here begins with the account's folder id,
-        // which is the signed-in address encoded -- a forty-character hex string that is the
+        // which is the signed-in address encoded -- a sixty-four character hex string that is the
         // same on every row and tells the reader nothing. What is worth showing is where inside
         // the account it is: "projects", or "SPTLC2/designs". The root segment goes.
-        const shortFolder = (full) => {
-            const dir = ('' + (full || '')).slice(0, ('' + (full || '')).lastIndexOf('/'));
-            const parts = dir.split('/').filter(Boolean);
-            // The first segment is the account root whatever it is called: the encoded address
-            // on the server, or the address itself in a local setup.
-            if (parts.length) parts.shift();
-            return parts.join('/');
-        };
+        // From project/file-kinds.js, which is where this lives now: it was written here and
+        // again in project/find-files.js, and the project console needed it too, which is three
+        // copies of one rule about one path.
+        const shortFolder = (full) => K.folderOf(full);
 
         // EVERY PLACE A PROJECT CAN BE, in one function, because that is the thing groups
         // widen: a group's folder becomes another root here and nothing else changes.
@@ -257,9 +256,67 @@ function (opts) {
             };
         }));
 
-        // Most recently saved first: the one somebody is coming back to is almost always the
-        // one they left. Anything with no date sorts under them rather than on top.
-        rows.sort((a, b) => ('' + b.updated).localeCompare('' + a.updated));
+        // HOW THE LIST IS ORDERED, AND IT IS NOT ONE ANSWER.
+        //
+        // Most recently saved first was the only order, and it is the right default: the project
+        // somebody is coming back to is almost always the one they left. But a list of twenty
+        // projects is read for different reasons -- what is running, what is finished, where is
+        // the one called SPTLC2 -- and the save date answers none of those.
+        //
+        // MINE is a hand-made order, which is the one the others cannot approximate: the order
+        // somebody's work is actually in is in their head, and no field on the document holds it.
+        // It is kept as a list of paths in the account (project/order.js), so it survives a
+        // refresh and follows the person to another machine.
+        //
+        // The choice is kept with it, because a sort somebody picked and found reset next time is
+        // the same as not having the control.
+        let order = await OR.load(user);
+        const SORTS = [
+            { key: 'saved', label: 'Recently saved' },
+            { key: 'status', label: 'Status' },
+            { key: 'name', label: 'Name' },
+            { key: 'mine', label: 'My order' }
+        ];
+        let sortBy = SORTS.some((x) => x.key === order.sort) ? order.sort : 'saved';
+
+        // Sorting leaves `rows` alone and hands back a view of it, because the row controls
+        // address rows by index and a sort that rewrote the array underneath them would wire
+        // Delete on one project to the row of another.
+        const sorted = () => {
+            const base = rows.slice();
+            if (sortBy === 'mine') return OR.apply(order, base);
+            if (sortBy === 'name') {
+                return base.sort((a, b) => ('' + a.name).localeCompare('' + b.name, undefined,
+                    { sensitivity: 'base', numeric: true }));
+            }
+            if (sortBy === 'status') {
+                // Within a state, the most recently saved first -- otherwise the five Active
+                // projects come back in whatever order the folder walk found them, which changes
+                // between refreshes for no reason the reader can see.
+                return base.sort((a, b) => (ST.rank(a.status) - ST.rank(b.status))
+                    || ('' + b.updated).localeCompare('' + a.updated));
+            }
+            return base.sort((a, b) => ('' + b.updated).localeCompare('' + a.updated));
+        };
+
+        // MOVING A ROW PUTS THE LIST INTO THE HAND-MADE ORDER, because a row moved up in a list
+        // sorted by date would spring back on the next render and look like a fault. Pressing an
+        // arrow means "I want them in this order", so that is what it switches to.
+        const moveRow = async (view, i, by) => {
+            const j = i + by;
+            if (j < 0 || j >= view.length) return;
+            order = OR.moved(order, view, i, by);
+            order.sort = sortBy = 'mine';
+            render();
+            try { await OR.save(user, order); }
+            catch (e) {
+                // Said, not swallowed: the rows have already moved on screen, so silence here
+                // means finding them back where they were after a refresh with nothing to look
+                // at.
+                note = 'Moved here, but the order was not saved: ' + ((e && e.message) || e);
+                render();
+            }
+        };
 
         // How long ago, said the way a person would say it: baja/ui/console-shell.js, which the
         // chooser and the dashboard use as well.
@@ -269,7 +326,7 @@ function (opts) {
         // With Delete on the row as well, a row that is itself a button would mean a press
         // meant for Delete landing on Open if it missed by a pixel -- and the two are not
         // equally recoverable. The row is a div, and each action is its own control.
-        const row = (r, i) => '<div class="ps-row cs-stack" data-i="' + i + '" '
+        const row = (r, i, v, n) => '<div class="ps-row cs-stack" data-i="' + i + '" '
             + 'style="display:flex;gap:12px;align-items:flex-start;margin-top:8px;'
             + 'padding:13px 15px;border-radius:10px;background:rgba(255,255,255,0.03);'
             + 'border:1px solid rgba(255,255,255,0.10);">'
@@ -277,8 +334,19 @@ function (opts) {
             + '<div class="cs-stack" style="display:flex;gap:12px;align-items:baseline;'
             + 'flex-wrap:wrap;">'
             + '<span style="font:600 15px system-ui;">' + esc(r.name) + '</span>'
-            + (r.status ? ('<span style="font:600 10.5px system-ui;letter-spacing:.06em;'
-                + 'text-transform:uppercase;color:' + S.C.accent + ';">' + esc(r.status) + '</span>') : '')
+            // THE STATE, IN THE WORD THE DROPDOWN NOW USES AND THE COLOUR THAT GOES WITH IT.
+            // It was printed as whatever string the document happened to hold, in the one accent
+            // colour, so Active and Deprecated looked identical on a list being scanned for the
+            // live work -- and a project saved as "Planning" kept saying Planning after the word
+            // became Potential.
+            + ((() => {
+                const st = ST.read(r.status);
+                if (!st) return '';
+                const t = ST.tone(st);
+                return '<span style="font:600 10.5px system-ui;letter-spacing:.06em;'
+                    + 'text-transform:uppercase;padding:2px 8px;border-radius:999px;'
+                    + 'border:1px solid ' + t.edge + ';color:' + t.ink + ';">' + esc(st) + '</span>';
+            })())
             + (r.broken ? ('<span style="font:600 10.5px system-ui;color:' + S.C.bad
                 + ';">could not be read</span>') : '')
             + '<span style="margin-left:auto;font:12px system-ui;color:' + S.C.dim + ';">'
@@ -320,6 +388,23 @@ function (opts) {
             + '</div>'
             + '<div class="cs-rowacts" style="flex:0 0 auto;display:flex;gap:7px;'
             + 'align-items:center;flex-wrap:wrap;">'
+            // UP AND DOWN, NOT DRAG. Dragging is the obvious gesture and it is the wrong one
+            // here: this screen is used on a phone, where a long-press drag fights the page
+            // scroll, and a drop that lands between two rows has to be guessed at. Two buttons
+            // move a row one place, which is unambiguous, reversible and reachable with a thumb.
+            //
+            // The end rows have the arrow they cannot use disabled rather than missing, so the
+            // controls on every row line up and the row does not change width as it moves.
+            + '<button type="button" class="ps-up" data-v="' + v + '" title="Move up"'
+            + ' aria-label="Move up"' + (v === 0 ? ' disabled' : '') + ' style="'
+            + 'cursor:' + (v === 0 ? 'default' : 'pointer') + ';border-radius:7px;'
+            + 'padding:7px 10px;font:700 12px system-ui;border:1px solid rgba(255,255,255,0.22);'
+            + 'background:transparent;color:#fff;opacity:' + (v === 0 ? '0.3' : '1') + ';">\u2191</button>'
+            + '<button type="button" class="ps-down" data-v="' + v + '" title="Move down"'
+            + ' aria-label="Move down"' + (v >= n - 1 ? ' disabled' : '') + ' style="'
+            + 'cursor:' + (v >= n - 1 ? 'default' : 'pointer') + ';border-radius:7px;'
+            + 'padding:7px 10px;font:700 12px system-ui;border:1px solid rgba(255,255,255,0.22);'
+            + 'background:transparent;color:#fff;opacity:' + (v >= n - 1 ? '0.3' : '1') + ';">\u2193</button>'
             + '<button type="button" class="ps-open" data-i="' + i + '" style="cursor:pointer;'
             + 'border-radius:7px;padding:7px 14px;font:700 12px system-ui;'
             + 'border:1px solid rgba(255,255,255,0.22);background:transparent;color:#fff;">Open</button>'
@@ -357,7 +442,9 @@ function (opts) {
             + 'border:1px solid rgba(255,255,255,0.22);background:transparent;color:#fff;">Open</button>'
             + '</div></div>';
 
+        let view = [];
         const render = () => {
+            view = sorted();
             if (!rows.length) {
                 // No paragraph explaining what a project is. Start a project is in the head bar
                 // and says what to press; the rest was read once by everybody who ever saw it.
@@ -369,6 +456,7 @@ function (opts) {
                 return;
             }
             show(S.sec(rows.length + (rows.length === 1 ? ' project' : ' projects'), { first: true })
+                + sortBar()
                 + (note ? problem(note) : '')
                 + (walkedAll ? ''
                     : ('<div style="margin-top:10px;padding:10px 13px;border-radius:9px;'
@@ -383,13 +471,37 @@ function (opts) {
                 // object of the old shape, drawing its summary threw, and the whole page sat on
                 // "Reading your folders..." for ever with the real error only in the console --
                 // the one project at fault invisible and the ones that were fine gone too.
-                + rows.map((r, i) => {
-                    try { return (i === confirming ? confirmRow(r) : row(r, i)); }
+                + view.map((r, v) => {
+                    // TWO INDEXES, AND THEY ARE NOT THE SAME NUMBER. data-i is the row's place in
+                    // `rows`, which is its identity: Open, Delete and the rest address it by that
+                    // and a sort must not move what Delete is pointing at. data-v is where it
+                    // currently sits on screen, which is the only thing the arrows can mean.
+                    const i = rows.indexOf(r);
+                    try { return (i === confirming ? confirmRow(r) : row(r, i, v, view.length)); }
                     catch (e) { return brokenRow(r, i, e); }
                 }).join('')
                 + '</div>');
             paint();
         };
+
+        // ONE CONTROL, NOT FOUR BUTTONS. A select says which order the list is in even when
+        // nobody has touched it, which a row of buttons does not: the state has to be readable at
+        // a glance or somebody looking at an order they did not expect has no way to tell whether
+        // it is a setting or a fault.
+        const sortBar = () => '<div class="cs-stack" style="display:flex;gap:10px;'
+            + 'align-items:center;flex-wrap:wrap;margin-top:12px;">'
+            + '<label for="ps-sort" style="font:600 11px system-ui;letter-spacing:.06em;'
+            + 'text-transform:uppercase;color:' + S.C.dim + ';">Order by</label>'
+            + '<select id="ps-sort" style="' + S.inp + 'width:auto;min-width:160px;margin:0;">'
+            + SORTS.map((x) => '<option value="' + x.key + '"' + (x.key === sortBy ? ' selected' : '')
+                + '>' + esc(x.label) + '</option>').join('')
+            + '</select>'
+            + (sortBy === 'mine'
+                ? ('<span style="font:11.5px system-ui;color:' + S.C.dim + ';">'
+                    + 'Use the arrows on a row to move it.</span>')
+                : ('<span style="font:11.5px system-ui;color:' + S.C.dim + ';">'
+                    + 'The arrows on a row switch to your own order.</span>'))
+            + '</div>';
 
         const problem = (m) => '<div style="margin-top:10px;padding:10px 13px;border-radius:9px;'
             + 'border:1px solid rgba(252,165,165,0.5);background:rgba(127,29,29,0.3);'
@@ -531,6 +643,27 @@ function (opts) {
         };
 
         const paint = () => {
+            // THE SORT CONTROL AND THE ARROWS ARE WIRED HERE WITH EVERYTHING ELSE. paint() runs
+            // after every render, including the one with no rows at all -- which is why the
+            // Groups button was dead until that early return was taken out, and the same trap
+            // was waiting for anything added after it.
+            const so = $('ps-sort');
+            if (so) {
+                so.onchange = async () => {
+                    sortBy = so.value;
+                    order.sort = sortBy;
+                    render();
+                    // The choice is part of the order document, so it is saved the same way --
+                    // quietly, because picking a different order is not work that can be lost.
+                    try { await OR.save(user, order); } catch (e) { }
+                };
+            }
+            for (const el of wrap.querySelectorAll('.ps-up')) {
+                el.onclick = () => moveRow(view, +el.getAttribute('data-v'), -1);
+            }
+            for (const el of wrap.querySelectorAll('.ps-down')) {
+                el.onclick = () => moveRow(view, +el.getAttribute('data-v'), 1);
+            }
             for (const el of wrap.querySelectorAll('.ps-share')) {
                 el.onclick = () => shareRow(rows[+el.getAttribute('data-i')]);
             }

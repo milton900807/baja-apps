@@ -2985,6 +2985,73 @@ fi
     "baja/home.js:ADMINISTRATION, FOR THE PEOPLE WHO DO IT" \
     "baja/applications.js:NO ADMINISTRATOR LIST HERE"
 
+  # ---- the admin screens say what went wrong -------------------------------------
+  #
+  # The Subscriptions screen reported "Could not read them: [object Object]". GETJSON and
+  # POSTJSON resolve on a non-2xx rather than rejecting and hand back Angular's
+  # HttpErrorResponse, whose body is nested under .error; both screens were stringifying
+  # that object. The three ordinary failures here -- a server installed without these
+  # routes, no verified session because the Angular build was not installed, and an
+  # account that is not an administrator -- all looked identical.
+  #
+  # One reader now digs out the server's own words and names which of those it is.
+  install_group "the admin screens say what went wrong instead of [object Object]" \
+    "admin/call.js:ONE ADMIN REQUEST, AND A READABLE SENTENCE WHEN IT FAILS" \
+    "admin/subscriptions.js:THE MESSAGE COMES FROM admin/call.js AND IS ALREADY A WHOLE SENTENCE" \
+    "admin/admins.js:ASK whoami ONLY WHEN THE SERVER ACTUALLY REFUSED"
+
+  # ---- the account folder id is not shown in a file path -------------------------
+  #
+  # Every path begins with the account's folder id: the address AES-encoded, sixty-four
+  # characters of hex, identical on every row. It was taking the width that the part
+  # somebody reads needs. One definition of what to show, replacing a copy in each of two
+  # screens, which is how a third gets written.
+  #
+  # The same render turned up a second fault it had been hiding: a role the dropdown no
+  # longer offers -- the Workbook and Analytics taken out of it, or the primary design,
+  # which the badge marks instead -- made the select fall back to its FIRST option, so the
+  # row read as something the file was not and the next change to it made that true.
+  install_group "a file path without the account folder id, and a role the list dropped" \
+    "project/file-kinds.js:WHERE A FILE IS, AS SOMEBODY WOULD SAY IT" \
+    "project/console.js:It is sixty-four characters of hex, identical on" \
+    "project/console.js:A ROLE THE LIST DOES NOT OFFER IS STILL SHOWN" \
+    "project/find-files.js:the address encoded, sixty-four characters of hex" \
+    "project/projects-screen.js:From project/file-kinds.js, which is where this lives now"
+
+  # ---- the projects page: what order, and moving a row ---------------------------
+  #
+  # Most recently saved first was the only order. A list of twenty projects is read for
+  # different reasons -- what is running, what is finished, where is the one called SPTLC2
+  # -- and the save date answers none of them. Order by Status, Name, Recently saved, or a
+  # hand-made order kept as a list of paths in the account, which is the one the others
+  # cannot approximate.
+  #
+  # Up and down rather than drag: this screen is used on a phone, where a long-press drag
+  # fights the page scroll and a drop between two rows has to be guessed at.
+  #
+  # The states themselves were written out in the console dropdown and read as a bare
+  # string on the projects page, so sorting by state first meant deciding what the states
+  # are. Two words changed with that move -- Planning became Potential and Stopped became
+  # Deprecated -- and old documents are mapped on the way in rather than migrated.
+  install_group "order the projects page by status or by hand" \
+    "project/states.js:WHAT STATE A PROJECT IS IN, AND IN WHAT ORDER STATES COME" \
+    "project/order.js:THE ORDER SOMEBODY PUT THEIR PROJECTS IN" \
+    "project/projects-screen.js:HOW THE LIST IS ORDERED, AND IT IS NOT ONE ANSWER" \
+    "project/projects-screen.js:UP AND DOWN, NOT DRAG" \
+    "project/console.js:FROM project/states.js, WHICH IS WHERE THE STATES LIVE" \
+    "project/dashboard.js:THROUGH project/states.js, LIKE THE OTHER TWO SCREENS"
+
+  # ---- a filename in the status line is said to be a file ------------------------
+  #
+  # A bare filename dropped into a sentence reads as the name of a thing that was done:
+  # "SPTLC2-ko-rerun.xlsx" looks like a rerun somebody performed rather than a spreadsheet
+  # somebody attached, and nothing in the sentence tells the reader which. The role is the
+  # better qualifier where there is one. In the prompt and in the plain fallback both,
+  # because the fallback is what a reader sees whenever the model cannot be reached.
+  install_group "a filename in the status line is said to be a file" \
+    "project/status-note.js:A FILENAME NEVER STANDS ON ITS OWN IN A SENTENCE" \
+    "py/bio/project/status-line.py:A FILENAME IS NEVER LEFT TO STAND ON ITS OWN"
+
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
 #
 # A patch rather than a copy (manchester/karyotype.js is 20,000 lines and not otherwise part

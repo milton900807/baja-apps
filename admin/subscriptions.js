@@ -77,21 +77,14 @@ function (opts) {
         let entries = [];
         let busy = false;
 
-        // A 403 here means one of two things and they call for different answers, so it says
-        // which: either the session is not being minted yet (the server has nothing to verify),
-        // or this account is not on the administrator list.
-        const refused = (msg) => 'The server refused: ' + msg
-            + ' If sessions are not being minted on this deployment yet, every call here is '
-            + 'refused, which is the correct failure.';
+        // THE MESSAGE COMES FROM admin/call.js AND IS ALREADY A WHOLE SENTENCE. It distinguishes
+        // the three things that go wrong here -- the server not installed with these routes, no
+        // verified session (the frontend mints them), and an account that is not an administrator
+        // -- so a prefix added on top of it only buries the part that says what to do.
 
-        const call = async (path_, bodyObj) => {
-            const url = host + path_;
-            const r = bodyObj
-                ? await POSTJSON(bodyObj, url)
-                : await GETJSON(url);
-            if (r && r.error) throw new Error('' + r.error);
-            return r;
-        };
+        // Every call goes through the one reader, which knows that GETJSON resolves on a
+        // non-2xx and digs the server's own words out of the HttpErrorResponse it hands back.
+        const call = (p, b) => exec('admin/call.js', p, b);
 
         const load = async () => {
             busy = true;
@@ -103,8 +96,7 @@ function (opts) {
                 alarm('');
                 return true;
             } catch (e) {
-                const m = '' + (e && e.message ? e.message : e);
-                alarm(/administrator|403/i.test(m) ? refused(m) : ('Could not read them: ' + m), true);
+                alarm('' + ((e && e.message) || e), true);
                 return false;
             } finally { busy = false; }
         };
@@ -255,8 +247,7 @@ function (opts) {
                         + (apps.length ? ' for ' + apps.map((a) => a.app).join(', ') : ', licensing no app')
                         + (exp ? ', until ' + exp : '') + '.');
                 } catch (e) {
-                    const m = '' + (e && e.message ? e.message : e);
-                    alarm(/administrator|403/i.test(m) ? refused(m) : ('Not granted: ' + m), true);
+                    alarm('Not granted. ' + ((e && e.message) || e), true);
                     save.disabled = false; save.textContent = 'Grant it';
                 }
             };
@@ -302,8 +293,7 @@ function (opts) {
                         draw();
                         alarm((r && r.who ? r.who : who) + ': ' + ((r && r.status) || 'removed') + '.');
                     } catch (e) {
-                        const m = '' + (e && e.message ? e.message : e);
-                        alarm(/administrator|403/i.test(m) ? refused(m) : ('Not removed: ' + m), true);
+                        alarm('Not removed. ' + ((e && e.message) || e), true);
                     }
                 };
             }

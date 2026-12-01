@@ -68,6 +68,33 @@ function () {
             return true;
         };
 
-        return { of, open, KINDS };
+        // WHERE A FILE IS, AS SOMEBODY WOULD SAY IT.
+        //
+        // A path begins with the account's folder id -- the signed-in address encoded, sixty-four
+        // characters of hex -- which is the same on every row and tells the reader nothing. It
+        // was being printed in full beside every file in a project:
+        //
+        //   Editor design · /7587630b9782505f81f2bc7ca3604312ae5da46c99817e851bfd428bf31e64e7/...
+        //
+        // Three screens needed this and two of them had written it, which is how a third copy
+        // gets written. It lives here, with the rest of what a file is, and the others call it.
+        //
+        // folderOf gives the directory without that root; shortPath gives the whole thing
+        // without it, for where the file name matters as well as the folder.
+        const folderOf = (full) => {
+            const t = '' + (full || '');
+            const dir = t.slice(0, t.lastIndexOf('/'));
+            const parts = dir.split('/').filter(Boolean);
+            if (parts.length) parts.shift();
+            return parts.join('/');
+        };
+        const shortPath = (full) => {
+            const t = '' + (full || '');
+            const parts = t.split('/').filter(Boolean);
+            if (parts.length > 1) parts.shift();
+            return parts.join('/');
+        };
+
+        return { of, open, KINDS, folderOf, shortPath };
     })();
 }

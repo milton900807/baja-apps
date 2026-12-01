@@ -101,11 +101,19 @@ RULES
    the chart says screening is running, say both, because the person who typed the note knows
    something the chart does not.
 
-9. AN EMPTY PROJECT GETS A SHORT TRUE SENTENCE, not an encouraging one and not a tally of
+9. A FILENAME IS NEVER LEFT TO STAND ON ITS OWN. Say "the file sptlc2.csv", or better the
+   role with it -- "the compounds file sptlc2.csv", "the primary screen file run3.xlsx" -- but
+   never the bare name. A filename dropped into a sentence reads as the name of a thing that
+   was done: "SPTLC2-ko-rerun.xlsx" looks like a rerun somebody performed rather than a
+   spreadsheet somebody attached, and the reader cannot tell which from the sentence. The role
+   in STATUS.files is what each one is for; use it as the qualifier where there is one, and
+   "file" where there is not. This applies to names from CHANGED as well.
+
+10. AN EMPTY PROJECT GETS A SHORT TRUE SENTENCE, not an encouraging one and not a tally of
    zeroes. A project with no files, no schedule and no note: "Nothing recorded yet beyond
    the name." is right.
 
-10. IF YOU CANNOT WRITE A TRUE SENTENCE FROM THESE FACTS, return an empty line and say why in
+11. IF YOU CANNOT WRITE A TRUE SENTENCE FROM THESE FACTS, return an empty line and say why in
    note. The caller has a plainer summary of its own and will use that.
 
 STATUS:

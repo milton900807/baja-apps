@@ -62,7 +62,16 @@ const sandbox = () => {
             // walk -- which files are found and how they are listed -- so the real module is
             // loaded rather than stubbed: a banner that threw would take the whole list down,
             // and that is worth finding here.
+            // The saved order is stubbed, not loaded: it reads window and POSTJSON at module
+            // level, and this test is about which files the walk finds, not what order they end
+            // up in. tools/test/project-order.js exercises the real one.
+            if (p === 'project/order.js') {
+                return { load: async () => ({ kind: 'project-order', paths: [], sort: '' }),
+                    save: async () => { }, apply: (o, rows) => rows.slice(),
+                    moved: (o) => o, EMPTY: () => ({ paths: [] }), path: () => '/myfiles/projects/order.json' };
+            }
             if (p === 'project/status-note.js' || p === 'project/slots.js'
+                || p === 'project/file-kinds.js' || p === 'project/states.js'
                 || p === 'fundraise/plan-view.js') {
                 if (!MODS[p]) MODS[p] = new Function('exec',
                     'return (' + fs.readFileSync(p, 'utf8') + ')')(sandbox().exec);
@@ -171,15 +180,25 @@ let SHELL = null;
     ok(docOf(null) === null && docOf({}) === null, 'and nothing is not one either');
 
     // ---- THE FOLDER AS SOMEBODY WOULD SAY IT --------------------------------------------------
-    // A path begins with the account's folder id: the signed-in address encoded, forty
+    // A path begins with the account's folder id: the signed-in address encoded, sixty-four
     // characters of hex, the same on every row and telling the reader nothing.
-    const shortFolder = pick(srcText, 'const shortFolder =', '// EVERY PLACE A PROJECT CAN BE');
+    //
+    // THE RULE LIVES IN project/file-kinds.js NOW. It had been written here and again in
+    // project/find-files.js, and the project console needed it too; this test used to pull the
+    // copy out of this screen's source by text, which is a test that passes while two other
+    // screens drop the root differently. It now exercises the one definition, and checks below
+    // that this screen has not grown another.
+    const KINDS = new Function('exec',
+        'return (' + fs.readFileSync('project/file-kinds.js', 'utf8') + ')')(async () => ({}));
+    const shortFolder = (await KINDS({})).folderOf;
     ok(shortFolder('/36422442b36c5271f5806c0e2c959eb7dd477dc64602571dad903799b66737ae/projects/test.project') === 'projects',
         'the account root is dropped: ' + shortFolder('/36422442b/projects/t.project'));
     ok(shortFolder('/36422442b/SPTLC2/designs/x.project') === 'SPTLC2/designs',
         'and what is left is where inside the account it is');
     ok(shortFolder('/jeff@x.com/loose.project') === '',
         'a project at the root of the account shows no folder at all');
+    ok(/K\.folderOf/.test(srcText) && !/const dir = /.test(srcText),
+        'and this screen calls that one definition rather than carrying its own');
 
     // ---- OPEN AND DELETE, EACH ITS OWN CONTROL ---------------------------------------------------
     ok(/class="ps-open"/.test(srcText) && /class="ps-del"/.test(srcText),
@@ -226,8 +245,12 @@ let SHELL = null;
             return { values: drive[q] || [] };
         };
         const findSrc = fs.readFileSync('project/find-files.js', 'utf8');
-        const find = new Function('window', 'GETJSON', 'getUser', 'return (' + findSrc + ')')(
-            win, get2, () => 'jeff@x.com');
+        // find-files.js reads the folder rule from project/file-kinds.js rather than carrying a
+        // second copy of it, so it needs exec.
+        const find = new Function('window', 'GETJSON', 'getUser', 'exec',
+            'return (' + findSrc + ')')(
+            win, get2, () => 'jeff@x.com',
+            async (pth) => { if (pth === 'project/file-kinds.js') return KINDS({}); throw new Error('unexpected exec ' + pth); });
 
         const designs = await find({ match: /\.(baja|design)$/i });
         const names = designs.files.map((f) => f.name).sort().join(',');

@@ -104,6 +104,7 @@ function (path, config) {
         // gets half-added.
         const K = await exec('project/file-kinds.js');
         const SL = await exec('project/slots.js');
+        const ST = await exec('project/states.js');
         // The same renderer the fundraising console and the public campaign page draw a plan
         // with. A schedule built here is the same object they carry, so there is one picture of
         // what a plan looks like rather than a second one that drifts from it.
@@ -277,21 +278,37 @@ function (path, config) {
                     + 'text-transform:uppercase;vertical-align:1px;">Primary</span>' : '')
                 + '</div>'
                 + '<div style="margin-top:3px;font:11.5px system-ui;color:' + S.C.dim + ';overflow:hidden;'
-                + 'text-overflow:ellipsis;white-space:nowrap;">' + esc(k.kind) + ' · ' + esc(f.path) + '</div>'
+                // WITHOUT THE ACCOUNT'S FOLDER ID. It is sixty-four characters of hex, identical on
+                // every row, and it was taking the width that the part somebody reads needs.
+                + 'text-overflow:ellipsis;white-space:nowrap;">' + esc(k.kind)
+                + (K.folderOf(f.path) ? ' \u00b7 ' + esc(K.folderOf(f.path)) : '') + '</div>'
                 + '<input class="pc-note" data-i="' + i + '" value="' + esc(f.note || '')
                 + '" placeholder="What this one is for (optional)" style="' + S.inp
                 + 'margin-top:7px;padding:6px 9px;font:12px system-ui;"/>'
                 + '</div>'
                 + '<div style="flex:0 0 auto;display:flex;flex-direction:column;gap:6px;align-items:stretch;">'
                 + '<select class="pc-role" data-i="' + i + '" style="' + S.inp + 'padding:6px 8px;font:12px system-ui;">'
-                // A file that IS the primary design shows that, and cannot be made something
-                // else from here: the select would otherwise fall back to its first option and
-                // quietly reassign the file on the next change. Use the badge to unmark it.
-                + (isPrimary
-                    ? '<option selected disabled>' + esc(SL.byKey.primary.label) + '</option>'
-                    : '')
-                + roleList().map((r) => '<option' + (!isPrimary && r === (f.role || 'Other') ? ' selected' : '')
-                    + '>' + esc(r) + '</option>').join('')
+                // A ROLE THE LIST DOES NOT OFFER IS STILL SHOWN, as a value that cannot be
+                // chosen again.
+                //
+                // A select whose current value is not among its options displays the FIRST one
+                // instead -- so the row reads as something the file is not, and the next change
+                // to it silently makes that true. Two ways in: a file that IS the primary design
+                // (that position is marked by the badge on this row and is deliberately not in
+                // the list), and a project saved when the list had other words in it, such as
+                // the Workbook and Analytics that were removed this morning.
+                //
+                // Guarding only the primary case covered one of those and left the other to be
+                // found by somebody whose file quietly changed role.
+                + (() => {
+                    const have = roleList();
+                    const cur = isPrimary ? SL.byKey.primary.label : ('' + (f.role || ''));
+                    const orphan = cur && have.indexOf(cur) < 0;
+                    return (orphan ? '<option selected disabled>' + esc(cur) + '</option>' : '')
+                        + have.map((r) => '<option'
+                            + (!orphan && r === (f.role || 'Other') ? ' selected' : '')
+                            + '>' + esc(r) + '</option>').join('');
+                })()
                 + '</select>'
                 + '<div style="display:flex;gap:6px;">'
                 + (k.app ? ('<button type="button" class="pc-open" data-i="' + i + '" style="cursor:pointer;'
@@ -340,8 +357,15 @@ function (path, config) {
                 + '<div class="cs-stack" style="display:flex;gap:12px;flex-wrap:wrap;">'
                 + '<div style="flex:1 1 150px;"><label for="pc-status" style="' + S.lbl + '">Status</label>'
                 + '<select id="pc-status" style="' + S.inp + '">'
-                + ['Active', 'Planning', 'On hold', 'Complete', 'Stopped']
-                    .map((x) => '<option' + (x === doc.status ? ' selected' : '') + '>' + esc(x) + '</option>').join('')
+                // FROM project/states.js, WHICH IS WHERE THE STATES LIVE. This list was written
+                // out here; the projects page read whatever string it found and showed it, and
+                // sorting a list by state first meant deciding what the states are. Two of the
+                // words changed with that move -- Planning became Potential and Stopped became
+                // Deprecated -- and ST.read maps the old ones on the way in, so a project saved
+                // under them still shows the right thing in this dropdown without a migration.
+                + ST.LIST
+                    .map((x) => '<option' + (x === ST.read(doc.status) ? ' selected' : '')
+                        + '>' + esc(x) + '</option>').join('')
                 + '</select></div>'
                 + '<div style="flex:1 1 130px;"><label for="pc-started" style="' + S.lbl + '">Started' + S.tag('optional') + '</label>'
                 + '<input id="pc-started" type="date" value="' + esc(doc.started) + '" style="' + S.inp + '"/></div>'

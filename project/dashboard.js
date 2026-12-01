@@ -25,6 +25,7 @@ function (path, config) {
         // One renderer for a plan, shared with the project console and the public campaign page.
         const PV = await exec('fundraise/plan-view.js');
         const SN = await exec('project/status-note.js');
+        const ST = await exec('project/states.js');
         const esc = S.esc;
         const host = (window['env'] && window['env']['apiUrl']) || window.location.origin;
         const user = ('' + ((typeof getUser === 'function' ? getUser() : '') || '')).trim();
@@ -205,7 +206,12 @@ function (path, config) {
                 : ('<div style="margin-top:12px;font:13px system-ui;color:' + S.C.dim + ';">'
                     + 'No description. <b>Edit</b> adds one.</div>'))
             + '<div style="margin-top:16px;display:flex;gap:26px;flex-wrap:wrap;">'
-            + fact('Status', esc(doc.status || ''))
+            // THROUGH project/states.js, LIKE THE OTHER TWO SCREENS. Printed raw, this said
+            // Planning for ever on a project saved before that word became Potential, while the
+            // console dropdown beside it said Potential -- two screens disagreeing about one
+            // field of one document. Anything the list does not recognise is still shown as
+            // itself rather than blanked: a word nobody can read is better than no word.
+            + fact('Status', esc(ST.read(doc.status) || doc.status || ''))
             + fact('Started', esc(when(doc.started)) || (doc.started ? esc(doc.started) : ''))
             + fact('Due', esc(when(doc.due)) || (doc.due ? esc(doc.due) : ''))
             + fact('Files', '' + files.length)

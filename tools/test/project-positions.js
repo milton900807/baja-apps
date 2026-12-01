@@ -145,8 +145,20 @@ const SL = new Function('return (' + slotsSrc + ')();')();
         // was consolidated to stop.
         ok(/filter\(\(x\) => x\.key !== 'primary'\)/.test(code),
             'the primary design is not offered in the dropdown, having its own badge on the same row');
-        ok(/isPrimary\s*\?\s*'<option selected disabled>'/.test(code),
-            'and a file that IS the primary design says so there rather than reading as something else');
+        // AND SO DOES ANY ROLE THE LIST NO LONGER OFFERS. Guarding only the primary design left
+        // the other way in: a project saved when the dropdown had other words in it -- the
+        // Workbook and Analytics taken out of it above -- has a stored role that is not among the
+        // options, and a select whose value is not an option displays the FIRST one. So the row
+        // read "Compounds ordered" for a file that was the primary design, and the next change to
+        // that row would have made it true. Found by rendering the screen, not by this test,
+        // which had pinned the one expression instead of the rule.
+        ok(/have\.indexOf\(cur\) < 0/.test(code) && /orphan \? '<option selected disabled>'/.test(code),
+            'and a role the dropdown does not offer is shown as itself rather than read as the '
+            + 'first option');
+        ok(/const cur = isPrimary \? SL\.byKey\.primary\.label/.test(code),
+            'the primary design being one such role, named by the badge beside it');
+        ok(/!orphan && r === \(f\.role \|\| 'Other'\)/.test(code),
+            'and nothing else in the list is selected while that one is');
         ok(!/'Workbook'/.test(code) && !/'Analytics'/.test(code),
             'Workbook and Analytics are gone, having never been read by anything');
         // The plain labels live in project/slots.js with the positions, each naming its own file
