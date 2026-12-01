@@ -2709,7 +2709,7 @@ fi
     "project/gantt.js:SIX COLUMNS ON A DESKTOP, A STACK OF NAMED FIELDS ON A PHONE" \
     "project/pick-from-files.js:The native file input draws a light grey system button" \
     "project/console.js:class=\"cs-stack\" style=\"display:flex;gap:12px;flex-wrap:wrap;" \
-    "project/projects-screen.js:class=\"cs-rowacts\" style=\"flex:0 0 auto;display:flex;gap:7px;"
+    "project/projects-screen.js:NOT cs-stack ANY MORE"
 
   # ---- a project says where it has got to, in one line ----------------------------
   #
@@ -3074,8 +3074,9 @@ fi
     "project/states.js:WHAT STATE A PROJECT IS IN, AND IN WHAT ORDER STATES COME" \
     "project/order.js:THE ORDER SOMEBODY PUT THEIR PROJECTS IN" \
     "project/projects-screen.js:HOW THE LIST IS ORDERED, AND IT IS NOT ONE ANSWER" \
-    "project/projects-screen.js:UP AND DOWN, NOT DRAG" \
+    "project/projects-screen.js:ONE MENU, NOT SIX BUTTONS" \
     "project/projects-screen.js:NO VISIBLE LABEL EITHER" \
+    "baja/ui/console-shell.js:ONE MENU ON A ROW, INSTEAD OF A RANK OF BUTTONS" \
     "project/console.js:FROM project/states.js, WHICH IS WHERE THE STATES LIVE" \
     "project/dashboard.js:THROUGH project/states.js, LIKE THE OTHER TWO SCREENS"
 

@@ -173,7 +173,9 @@ const share = fs.readFileSync('manchester/design-share.js', 'utf8');
         ok(/paint\(\);\s*\n\s*return;/.test(lc),
             'and the empty-list branch paints too, so the next thing added to paint() does not hit the same trap');
     }
-    ok(/class="ps-share"/.test(codeOf(list)), 'and a Share on each project');
+    // In the row's menu now, with Open, the arrows, Groups and Delete: six buttons on a row is
+    // six things to read on a row nobody is reading for its buttons.
+    ok(/key: 'share'/.test(codeOf(list)), 'and a Share on each project');
 
     // ---- cancel means cancel, and an empty step is not shown at all --------------------------
     {
@@ -283,7 +285,7 @@ const share = fs.readFileSync('manchester/design-share.js', 'utf8');
         const lc = codeOf(list);
         ok(/const groupsOf = \(p\) =>/.test(lc), 'the page can say which groups a project is in');
         ok(/Shared with ' \+ esc\(gs\.map/.test(lc), 'and the row says so, by name');
-        ok(/class="ps-group"/.test(lc), 'with a Groups button on the row');
+        ok(/key: 'group'/.test(lc), 'with Groups in the row menu');
         ok(/const toGroup = async \(r, g\)/.test(lc),
             'and one function that puts a project in a group, used by the row and by Share alike');
         ok(/await loadGroups\(\);/.test(lc), 'the groups are read with the projects');

@@ -326,7 +326,14 @@ function (opts) {
         // With Delete on the row as well, a row that is itself a button would mean a press
         // meant for Delete landing on Open if it missed by a pixel -- and the two are not
         // equally recoverable. The row is a div, and each action is its own control.
-        const row = (r, i, v, n) => '<div class="ps-row cs-stack" data-i="' + i + '" '
+        // NOT cs-stack ANY MORE. That class turns a row into a column under 760px and
+        // .cs-rowacts into a full-width band below the content, which is what six buttons needed
+        // -- and with one menu button it put the button on a line of its own with a gap above it,
+        // and pulled the menu to the left edge where right:0 anchored it off the screen.
+        //
+        // One button is 44px. The row stays a row at every width, the content cell has min-width:0
+        // so it is the thing that shrinks, and the menu stays at the top right where the stamp is.
+        const row = (r, i, v, n) => '<div class="ps-row" data-i="' + i + '" '
             + 'style="display:flex;gap:12px;align-items:flex-start;margin-top:8px;'
             + 'padding:13px 15px;border-radius:10px;background:rgba(255,255,255,0.03);'
             + 'border:1px solid rgba(255,255,255,0.10);">'
@@ -386,38 +393,32 @@ function (opts) {
                 + 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(r.folder)
                 + '</div>') : '')
             + '</div>'
-            + '<div class="cs-rowacts" style="flex:0 0 auto;display:flex;gap:7px;'
-            + 'align-items:center;flex-wrap:wrap;">'
-            // UP AND DOWN, NOT DRAG. Dragging is the obvious gesture and it is the wrong one
-            // here: this screen is used on a phone, where a long-press drag fights the page
-            // scroll, and a drop that lands between two rows has to be guessed at. Two buttons
-            // move a row one place, which is unambiguous, reversible and reachable with a thumb.
+            + '<div style="flex:0 0 auto;display:flex;gap:7px;align-items:center;">'
+            // ONE MENU, NOT SIX BUTTONS. Open, Groups, Share, Delete and two arrows made six
+            // controls on every row -- six things to read on each of them, when what somebody is
+            // reading is the name, the state and the sentence underneath. On a phone they wrapped
+            // onto two lines of their own and took more height than the project did.
             //
-            // The end rows have the arrow they cannot use disabled rather than missing, so the
-            // controls on every row line up and the row does not change width as it moves.
-            + '<button type="button" class="ps-up" data-v="' + v + '" title="Move up"'
-            + ' aria-label="Move up"' + (v === 0 ? ' disabled' : '') + ' style="'
-            + 'cursor:' + (v === 0 ? 'default' : 'pointer') + ';border-radius:7px;'
-            + 'padding:7px 10px;font:700 12px system-ui;border:1px solid rgba(255,255,255,0.22);'
-            + 'background:transparent;color:#fff;opacity:' + (v === 0 ? '0.3' : '1') + ';">\u2191</button>'
-            + '<button type="button" class="ps-down" data-v="' + v + '" title="Move down"'
-            + ' aria-label="Move down"' + (v >= n - 1 ? ' disabled' : '') + ' style="'
-            + 'cursor:' + (v >= n - 1 ? 'default' : 'pointer') + ';border-radius:7px;'
-            + 'padding:7px 10px;font:700 12px system-ui;border:1px solid rgba(255,255,255,0.22);'
-            + 'background:transparent;color:#fff;opacity:' + (v >= n - 1 ? '0.3' : '1') + ';">\u2193</button>'
-            + '<button type="button" class="ps-open" data-i="' + i + '" style="cursor:pointer;'
-            + 'border-radius:7px;padding:7px 14px;font:700 12px system-ui;'
-            + 'border:1px solid rgba(255,255,255,0.22);background:transparent;color:#fff;">Open</button>'
-            + '<button type="button" class="ps-group" data-i="' + i + '" style="cursor:pointer;'
-            + 'border-radius:7px;padding:7px 13px;font:700 12px system-ui;'
-            + 'border:1px solid rgba(255,255,255,0.22);background:transparent;color:#fff;">Groups</button>'
-            + '<button type="button" class="ps-share" data-i="' + i + '" style="cursor:pointer;'
-            + 'border-radius:7px;padding:7px 13px;font:700 12px system-ui;'
-            + 'border:1px solid rgba(255,255,255,0.22);background:transparent;color:#fff;">Share</button>'
-            + '<button type="button" class="ps-del" data-i="' + i + '" style="cursor:pointer;'
-            + 'border-radius:7px;padding:7px 12px;font:700 12px system-ui;'
-            + 'border:1px solid rgba(252,165,165,0.45);background:transparent;color:' + S.C.bad
-            + ';">Delete</button>'
+            // UP AND DOWN STILL, NOT DRAG. Dragging is the obvious gesture and the wrong one
+            // here: this screen is used on a phone, where a long-press drag fights the page
+            // scroll and a drop between two rows has to be guessed at. One place at a time is
+            // unambiguous and reversible.
+            //
+            // The end rows keep the arrow they cannot use, disabled: a menu whose items move
+            // about as it opens on different rows is one somebody reads every time rather than
+            // learns once.
+            //
+            // data-i for everything that is about WHICH project, data-v for the arrows, which
+            // are about where it sits on screen -- so a sort cannot move what Delete points at.
+            // The menu carries data-i; the arrows look their position up when picked.
+            + S.rowMenu('ps', i, [
+                { key: 'open', label: 'Open' },
+                { key: 'up', label: 'Move up', off: v === 0 },
+                { key: 'down', label: 'Move down', off: v >= n - 1 },
+                { key: 'group', label: 'Groups\u2026' },
+                { key: 'share', label: 'Share\u2026' },
+                { key: 'del', label: 'Delete\u2026', bad: true }
+            ])
             + '</div></div>';
 
         // Anything to say about the last thing pressed, above the list. The screen is redrawn
@@ -665,22 +666,30 @@ function (opts) {
                     try { await OR.save(user, order); } catch (e) { }
                 };
             }
-            for (const el of wrap.querySelectorAll('.ps-up')) {
-                el.onclick = () => moveRow(view, +el.getAttribute('data-v'), -1);
-            }
-            for (const el of wrap.querySelectorAll('.ps-down')) {
-                el.onclick = () => moveRow(view, +el.getAttribute('data-v'), 1);
-            }
-            for (const el of wrap.querySelectorAll('.ps-share')) {
-                el.onclick = () => shareRow(rows[+el.getAttribute('data-i')]);
-            }
-            // ASSIGNING A GROUP FROM THE ROW. It was only reachable through Share, behind the
-            // choice between working together and sending a copy -- three screens to answer a
-            // question somebody is asking about the row in front of them.
-            for (const el of wrap.querySelectorAll('.ps-group')) {
-                el.onclick = async () => {
-                    const r = rows[+el.getAttribute('data-i')];
-                    if (!r || r.broken) { note = 'That project could not be read.'; render(); return; }
+            // ONE MENU PER ROW, SO ONE PLACE THAT SAYS WHAT EACH CHOICE MEANS. Each of these was
+            // its own querySelectorAll over its own class, and every control added to a row meant
+            // another loop to remember to write -- which is how the Groups button came to be dead
+            // on the empty list.
+            //
+            // The index is the row's place in `rows`, which is its identity. The two arrows are
+            // the exception: they are about where the row sits on screen, so they look that up in
+            // the current view rather than being told, and a sort cannot move what they act on.
+            S.wireRowMenus(wrap, 'ps', async (key, i) => {
+                const r = rows[i];
+                if (!r) return;
+                if (key === 'open') { finish({ path: r.path, name: r.name }); return; }
+                if (key === 'up' || key === 'down') {
+                    const v = view.indexOf(r);
+                    if (v >= 0) await moveRow(view, v, key === 'up' ? -1 : 1);
+                    return;
+                }
+                if (key === 'share') { shareRow(r); return; }
+                if (key === 'del') { confirming = i; note = ''; render(); return; }
+                if (key === 'group') {
+                    // ASSIGNING A GROUP FROM THE ROW. It was only reachable through Share, behind
+                    // the choice between working together and sending a copy -- three screens to
+                    // answer a question somebody is asking about the row in front of them.
+                    if (r.broken) { note = 'That project could not be read.'; render(); return; }
                     try {
                         const picked = await exec('project/groups-screen.js', {
                             hide: wrap, pick: true,
@@ -693,22 +702,17 @@ function (opts) {
                         const g = ((gdoc && gdoc.groups) || []).filter((x) => x.id === picked.id)[0];
                         if (g) await toGroup(r, g);
                     } catch (e) {
-                        note = 'Could not open groups: ' + (e && e.message ? e.message : e);
+                        note = 'Could not open groups: ' + ((e && e.message) || e);
                         render();
                     }
-                };
-            }
+                }
+            });
+            // The broken-row and confirm-row Open buttons keep their own class: those rows are
+            // drawn instead of a normal one and carry no menu.
             for (const el of wrap.querySelectorAll('.ps-open')) {
                 el.onclick = () => {
                     const r = rows[+el.getAttribute('data-i')];
                     if (r) finish({ path: r.path, name: r.name });
-                };
-            }
-            for (const el of wrap.querySelectorAll('.ps-del')) {
-                el.onclick = () => {
-                    confirming = +el.getAttribute('data-i');
-                    note = '';
-                    render();
                 };
             }
             const yes = wrap.querySelector('#ps-yes');

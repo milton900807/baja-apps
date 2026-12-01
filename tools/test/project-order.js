@@ -125,12 +125,49 @@ const load = (p, globals) => new Function(...Object.keys(globals || {}),
         'moving a row switches to the hand-made order rather than springing back');
     ok(/the order was not saved/.test(src),
         'and a failed save is said, because the rows have already moved on screen');
-    ok(/data-v="/.test(code) && /rows\.indexOf\(r\)/.test(code),
-        'the arrows address where a row is on screen and everything else addresses which row it '
-        + 'is, so a sort cannot move what Delete is pointing at');
-    ok(/querySelectorAll\('\.ps-up'\)/.test(code) && /querySelectorAll\('\.ps-down'\)/.test(code),
-        'both arrows are wired');
+    // TWO QUESTIONS, NOT ONE NUMBER. Which project a choice is about is its place in `rows`,
+    // which is its identity; where it sits on screen is its place in the current view, and that
+    // is all the arrows can mean. The menu carries the identity and the arrows look the position
+    // up when picked, so a sort cannot move what Delete points at.
+    ok(/rows\.indexOf\(r\)/.test(code), 'the row prints its identity, not its screen position');
+    ok(/const v = view\.indexOf\(r\)/.test(code),
+        'and an arrow resolves where the row currently sits at the moment it is picked');
+    // ONE MENU PER ROW, NOT SIX BUTTONS. Open, Groups, Share, Delete and two arrows were six
+    // controls on every row, when what somebody reads is the name, the state and the sentence
+    // underneath; on a phone they wrapped onto a line of their own and took more height than the
+    // project did.
+    ok(/S\.rowMenu\('ps', i, \[/.test(code) && /S\.wireRowMenus\(wrap, 'ps'/.test(code),
+        'the row carries one menu, wired in one place');
+    ok(!/class="ps-up"/.test(code) && !/class="ps-del"/.test(code)
+        && !/class="ps-share"/.test(code) && !/class="ps-group"/.test(code),
+        'and none of the six buttons is left behind');
+    ok(/key: 'up', label: 'Move up', off: v === 0/.test(code)
+        && /off: v >= n - 1/.test(code),
+        'the arrow a row at the end cannot use is disabled rather than missing, so the items do '
+        + 'not move about as the menu opens on different rows');
+    ok(/bad: true/.test(code), 'and Delete is set apart rather than flush against Share');
+    // The row stacked into a column under 760px because six buttons needed the width. With one
+    // button that put it on a line of its own and anchored right:0 off the left of the screen.
+    ok(!/class="ps-row cs-stack"/.test(code),
+        'the row stays a row at every width, so the menu stays at the top right');
+    // Still on the broken row and the confirm row, which are drawn INSTEAD of a normal one and
+    // carry real buttons that should stack on a phone. Only the ordinary row lost it.
+    ok(!/class="ps-row" data-i[\s\S]{0,4000}?class="cs-rowacts"[\s\S]{0,200}?S\.rowMenu/.test(code),
+        'and the ordinary row no longer wraps its menu in the band that stacks');
+    ok((code.match(/class="cs-rowacts"/g) || []).length === 2,
+        'which leaves it on exactly the two rows that still have buttons: '
+        + (code.match(/class="cs-rowacts"/g) || []).length);
     ok(/const so = \$\('ps-sort'\)/.test(code), 'and so is the control');
+    // THE MENU IS DRAWN INLINE, NOT THROUGH THE WIDGET LAYER. These screens are fixed overlays
+    // at z-index 2147483000 and the Angular widget layer renders UNDERNEATH them, so a menu
+    // opened the usual way is invisible from in here. Learned three times already.
+    const shell = codeOf(fs.readFileSync('baja/ui/console-shell.js', 'utf8'));
+    ok(/const rowMenu = \(ns, i, items\)/.test(shell) && /const wireRowMenus = /.test(shell),
+        'the menu lives in the shell, so the next screen that wants one does not write a second');
+    ok(/position:absolute/.test(shell) && !/showModal/.test(shell),
+        'drawn against its own button rather than through the widget layer');
+    ok(/if \(e && e\.key === 'Escape'\) shut\(\)/.test(shell),
+        'and Escape closes it, so nobody is trapped in a menu');
     // Wired inside paint(), which runs after every render including the one with no rows: an
     // early return there is what left the Groups button dead.
     ok(code.indexOf("const so = $('ps-sort')") > code.indexOf('const paint = () =>'),

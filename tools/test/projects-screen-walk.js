@@ -200,9 +200,14 @@ let SHELL = null;
     ok(/K\.folderOf/.test(srcText) && !/const dir = /.test(srcText),
         'and this screen calls that one definition rather than carrying its own');
 
-    // ---- OPEN AND DELETE, EACH ITS OWN CONTROL ---------------------------------------------------
-    ok(/class="ps-open"/.test(srcText) && /class="ps-del"/.test(srcText),
-        'every row carries both');
+    // ---- OPEN AND DELETE, EACH ITS OWN CHOICE ----------------------------------------------------
+    // They were two buttons on the row, which is where this started: the row was ONE button and a
+    // press meant for Delete landing on Open is not equally recoverable. They are now two items in
+    // the row's menu, which keeps that apart and takes four other buttons off the row with them.
+    ok(/key: 'open'/.test(srcText) && /key: 'del'/.test(srcText),
+        'every row offers both');
+    ok(/bad: true/.test(srcText),
+        'and Delete is set apart in the menu rather than flush against Share in the same typeface');
     // A row that is itself a button means a press meant for Delete landing on Open when it
     // misses by a pixel, and the two are not equally recoverable.
     ok(!/<button type="button" class="ps-row"/.test(srcText),

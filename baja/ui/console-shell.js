@@ -283,6 +283,88 @@ function () {
             return shut;
         };
 
+        // ONE MENU ON A ROW, INSTEAD OF A RANK OF BUTTONS.
+        //
+        //   row HTML:  ... + rowMenu('ps', i, [{ key:'open', label:'Open' }, ...])
+        //   once:      wireRowMenus(wrap, 'ps', (key, i) => { ... })
+        //
+        // Six buttons on every row is six things to read on every row, and the row is not what
+        // somebody is reading -- the name, the state and the sentence underneath are. On a phone
+        // they wrap onto two lines of their own and take more height than the project does.
+        //
+        // DRAWN INLINE, NOT THROUGH THE WIDGET LAYER. These screens are fixed overlays at
+        // z-index 2147483000 and the Angular widget layer renders UNDERNEATH them, so a menu
+        // opened the usual way is invisible from in here. That has been learned three times; this
+        // is a div positioned against its own button and nothing else.
+        //
+        // AN ITEM THAT CANNOT BE USED IS DISABLED, NOT MISSING. The arrows at the ends of a list
+        // are the case: a menu whose items move about as it opens on different rows is one
+        // somebody has to read every time rather than learn once.
+        //
+        // A `bad` item is drawn apart and in red, because Delete sitting flush against Share in
+        // an identical typeface is a mis-click waiting to happen.
+        const rowMenu = (ns, i, items) => {
+            const list = (items || []).filter((x) => x && x.key);
+            return '<div style="position:relative;flex:0 0 auto;">'
+                + '<button type="button" class="' + ns + '-menu-btn" data-i="' + i + '"'
+                + ' aria-haspopup="true" aria-expanded="false" aria-label="Actions"'
+                + ' style="cursor:pointer;border-radius:7px;padding:7px 12px;'
+                + 'font:700 15px/1 system-ui;letter-spacing:.08em;'
+                + 'border:1px solid rgba(255,255,255,0.22);background:transparent;color:#fff;">'
+                + '\u22ef</button>'
+                + '<div class="' + ns + '-menu" data-i="' + i + '" role="menu"'
+                + ' style="display:none;position:absolute;right:0;top:calc(100% + 6px);z-index:40;'
+                + 'min-width:184px;padding:6px;border-radius:10px;background:' + C.head + ';'
+                + 'border:1px solid rgba(255,255,255,0.16);'
+                + 'box-shadow:0 14px 34px rgba(0,0,0,0.5);">'
+                + list.map((x) => (x.bad
+                    ? '<div style="height:1px;margin:5px 4px;background:rgba(255,255,255,0.12);"></div>'
+                    : '')
+                    + '<button type="button" role="menuitem"'
+                    + (x.off ? ' disabled' : ' data-go="' + esc(x.key) + '"')
+                    + ' style="display:block;width:100%;text-align:left;border:0;background:none;'
+                    + 'border-radius:7px;padding:8px 10px;font:600 13px system-ui;'
+                    + 'cursor:' + (x.off ? 'default' : 'pointer') + ';'
+                    + 'color:' + (x.off ? C.quiet : (x.bad ? C.bad : '#fff')) + ';'
+                    + 'opacity:' + (x.off ? '0.45' : '1') + ';">' + esc(x.label) + '</button>').join('')
+                + '</div></div>';
+        };
+
+        // Every row menu in one pass, and only one open at a time: two menus open at once is a
+        // person wondering which row the next press belongs to.
+        const wireRowMenus = (wrap, ns, onPick) => {
+            const all = [].slice.call(wrap.querySelectorAll('.' + ns + '-menu'));
+            const shut = () => { for (const m of all) m.style.display = 'none';
+                for (const b of wrap.querySelectorAll('.' + ns + '-menu-btn')) {
+                    b.setAttribute('aria-expanded', 'false');
+                } };
+            for (const btn of wrap.querySelectorAll('.' + ns + '-menu-btn')) {
+                btn.onclick = (e) => {
+                    try { e.stopPropagation(); } catch (e2) { }
+                    const i = btn.getAttribute('data-i');
+                    const m = wrap.querySelector('.' + ns + '-menu[data-i="' + i + '"]');
+                    if (!m) return;
+                    const open = m.style.display !== 'none';
+                    shut();
+                    if (!open) { m.style.display = 'block'; btn.setAttribute('aria-expanded', 'true'); }
+                };
+            }
+            for (const m of all) {
+                m.onclick = (e) => {
+                    const b = e.target && e.target.closest ? e.target.closest('[data-go]') : null;
+                    if (!b) return;
+                    try { e.stopPropagation(); } catch (e2) { }
+                    shut();
+                    try { onPick(b.getAttribute('data-go'), +m.getAttribute('data-i')); } catch (e2) { }
+                };
+            }
+            // Anything else closes it, including Escape: a menu that can only be closed by
+            // choosing something is a menu somebody is trapped in.
+            wrap.addEventListener('click', shut);
+            wrap.addEventListener('keydown', (e) => { if (e && e.key === 'Escape') shut(); });
+            return shut;
+        };
+
         // WHEN SOMETHING HAPPENED, said the way a person would say it.
         //
         // Three screens show "last saved" and each was about to grow its own date formatting.
@@ -356,7 +438,7 @@ function () {
 
         return {
             esc, C, FONT, lbl, inp, reqInp, tag, sec, part, btn, cell,
-            frame, signInFirst, wireMenu, ago, when, size, ensureCss
+            frame, signInFirst, wireMenu, rowMenu, wireRowMenus, ago, when, size, ensureCss
         };
     })();
 }
