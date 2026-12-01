@@ -114,14 +114,17 @@ const SL = new Function('return (' + slotsSrc + ')();')();
     // The reason the refusal exists, named where somebody changing it will read it.
     ok(/writeFileSync/.test(pick), 'with the server behavior that forces it written down beside it');
 
-    // ---- both screens read the whole list from one definition ------------------------------------
-    ok(/SL\.all\(doc\)/.test(codeOf(con)), 'the console lists every position, built-in and added');
-    ok(/SL\.all\(doc\)/.test(codeOf(dash)), 'and so does the dashboard');
+    // ---- the positions live on the files, read from one definition --------------------------------
+    //
+    // They used to be a section of their own on both screens. They are now the role beside each
+    // file, which is the same statement in the one place the file already is.
+    ok(/SL\.adding\(doc\)/.test(codeOf(con)),
+        'the console builds the role list from the positions and kinds');
     // The count is gone: "0 of 5 filled in" over five rows that each said "Not yet" was the
     // same nothing said twice, and once the empty rows went there was nothing left to count.
-    ok(!/of ' \+ SL\.count\(doc\)/.test(codeOf(dash)), 'and neither screen counts them at the reader');
-    ok(/SL\.dateOf/.test(codeOf(con)) && /SL\.dateOf/.test(codeOf(dash)),
-        'and both show when a position was filled');
+    ok(!/SL\./.test(codeOf(dash)), 'and the dashboard needs none of it, having no positions to draw');
+    ok(/SL\.set\(doc, /.test(codeOf(con)),
+        'and setting one still goes through the module, so it stays exclusive and dated');
     ok(!/extraSlots/.test(codeOf(dash)), 'neither screen reaches past the module into the raw field');
 
     // ---- the file row's role dropdown IS the positions ---------------------------------------
@@ -161,34 +164,36 @@ const SL = new Function('return (' + slotsSrc + ')();')();
             'and nothing sets the primary design by hand any more');
     }
 
-    // ---- Status shows what happened, not a list of what has not ------------------------------
+    // ---- Status is a comment, and the positions live on the files -----------------------------
     //
-    // Every position used to get a row whether or not it was filled, and every empty one carried
-    // a sentence explaining what would go in it. Five cards of standing prose stood between the
-    // reader and anything true of their own project. "An empty position is itself an answer" is
-    // right the first time somebody reads the page and a script by the third.
+    // Status was five named positions, one row each, with the empty ones as buttons. Two things
+    // were wrong. What a file is FOR is already said on the file itself, in the role beside it,
+    // so the positions were a second rendering of the same facts. And none of it was status: a
+    // position being filled says a file exists, not how the work is going.
+    //
+    // What nothing else on the page can work out is the sentence somebody would say out loud --
+    // the assay drifted, the vendor slipped a week. The chart has the dates and the files have
+    // the artifacts; the comment is the only place for what neither of them knows.
     {
         const con = fs.readFileSync('project/console.js', 'utf8');
         const dash = fs.readFileSync('project/dashboard.js', 'utf8');
         const cc = codeOf(con), dc = codeOf(dash);
 
-        for (const [nm, code] of [['the console', cc], ['the dashboard', dc]]) {
-            ok(/filter\(\(x\) => SL\.pathOf\(doc, x\.key\)\)/.test(code),
-                nm + ' lists the positions that are filled');
-            ok(!/Not yet\. ' \+ esc\(slot\.note\)/.test(code) && !/esc\(slot\.note\) \+ '<\/div>'/.test(code),
-                nm + ' does not print a paragraph about each position that is not');
-        }
-        // Nothing is unsaid: what is missing is named, once.
-        ok(/Not yet: ' \+ esc\(left\.join/.test(dc),
-            'the dashboard names what is missing in one line rather than a card each');
-        ok(/title="' \+ esc\(x\.note\)/.test(cc),
-            'and in the console the sentence becomes the add button\u2019s tooltip, available and silent');
-        ok(/class="pc-slot-add" data-k="'\s*\+ esc\(x\.key\)/.test(cc),
-            'with a button per empty position, which is fewer presses than a card each as well as less to read');
-
-        // The page does not advertise its own roadmap to somebody reading their project.
-        ok(!/Still to come/.test(cc) && !/Still to come/.test(dc), 'and nothing promises future features');
-        ok(!/An empty position is an answer too/.test(cc), 'nor explains itself above the answer');
+        ok(/id="pc-comment"/.test(cc), 'the console offers a box to type where it has got to');
+        ok(/bindText\('pc-comment', 'comment'\)/.test(cc), 'and keeps what is typed in it');
+        ok(/doc\.comment/.test(dc), 'the dashboard shows it');
+        ok(!/Not yet/.test(cc) && !/Not yet/.test(dc), 'and neither lists what has not happened');
+        ok(!/slotRow/.test(cc) && !/slotRow/.test(dc), 'with the position rows gone from both');
+        ok(!/pc-slot/.test(cc), 'and their buttons with them');
+        // The dashboard stopped needing the positions module at all; the console still uses it
+        // for the role list on a file row, which is where the positions live now.
+        ok(!/project\/slots\.js/.test(dc), 'the dashboard no longer reads the positions module');
+        ok(/project\/slots\.js/.test(cc), 'and the console still does, for the role on a file');
+        // An empty note draws nothing: a heading over a line explaining what could go under it
+        // is the script this page spent the morning losing.
+        ok(/\(''\s*\+\s*\(doc\.comment \|\| ''\)\)\.trim\(\)\s*\n?\s*\?/.test(dc)
+            || /doc\.comment \|\| ''\)\)\.trim\(\)/.test(dc),
+            'and says nothing at all when nothing is typed');
     }
 
     // ---- what a file is FOR decides which files are offered -----------------------------------

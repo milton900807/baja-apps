@@ -30,7 +30,6 @@ function () {
     // fall back to a line assembled from the status object itself -- plainer, and true.
     return (async () => {
         const DAY = 86400000;
-        const SL = await exec('project/slots.js');
         const PV = await exec('fundraise/plan-view.js');
 
         const day = (t) => {
@@ -58,24 +57,28 @@ function () {
         const build = (doc, user) => {
             const d = doc || {};
             const now = Date.now();
-            const positions = SL.all(d).map((s) => {
-                const p = SL.pathOf(d, s.key);
-                return {
-                    key: s.key, label: s.label, filled: !!p,
-                    file: p ? (('' + p).split('/').pop() || '') : '',
-                    filled_on: p ? day(ms(SL.dateOf(d, s.key))) : ''
-                };
-            });
+            // THE FILES, AND WHAT EACH ONE IS FOR. The role beside a file is where "primary
+            // design", "compounds ordered", "primary screen" and the rest live now, so this is
+            // one list rather than a list of files and a separate list of positions saying the
+            // same thing about them. Names only, never paths: what a file is called is worth
+            // saying, where it sits in somebody's account is not.
+            const files = (Array.isArray(d.files) ? d.files : []).slice(0, 40).map((f) => ({
+                name: ('' + (f.name || (('' + (f.path || '')).split('/').pop()) || '')).trim(),
+                role: ('' + (f.role || '')).trim(),
+                added: ('' + (f.added || '')).slice(0, 10)
+            })).filter((f) => f.name);
 
             const st = {
                 name: ('' + (d.name || '')).trim(),
                 state: ('' + (d.status || '')).trim(),
                 started: ('' + (d.started || '')).trim(),
                 due: ('' + (d.due || '')).trim(),
-                files: Array.isArray(d.files) ? d.files.length : 0,
-                positions: positions,
-                positions_filled: positions.filter((x) => x.filled).length,
-                positions_total: positions.length,
+                // WHAT THE OWNER SAID, which is the one thing here that nothing could be worked
+                // out from. A chart says what the dates are and the files say what exists;
+                // neither says the assay drifted or that the vendor slipped a week.
+                comment: ('' + (d.comment || '')).trim().slice(0, 1200),
+                files: files,
+                file_count: files.length,
                 last_saved: day(ms(d.updated)),
                 last_saved_by: ('' + (d.updatedBy || user || '')).trim(),
                 today: day(now),
@@ -103,6 +106,16 @@ function () {
                         .map((x) => ({ name: x.name, end: x.end, done: x.done,
                             days_over: Math.floor((now - x.ends) / DAY) }))
                     : [];
+                // MILESTONES, SORTED AND PLACED AGAINST TODAY. A milestone is a date somebody
+                // committed to, so which ones have passed and which is next is the thing asked
+                // of them -- and a model handed a bare list would have to work that out, which
+                // is how a date ends up off by one in a sentence at the top of a page.
+                const mil = plan.milestones
+                    .map((x) => ({ name: x.name, at: day(x.at), t: +new Date(x.at) }))
+                    .filter((x) => isFinite(x.t))
+                    .sort((a, b) => a.t - b.t);
+                const passed = mil.filter((x) => x.t <= now);
+                const ahead = mil.filter((x) => x.t > now);
                 st.schedule = {
                     stages: ph.length,
                     from: day(plan.start || (ph[0] && ph[0].starts)),
@@ -114,7 +127,16 @@ function () {
                     now_running: running.map((x) => ({ name: x.name, done: x.done, end: x.end })),
                     next_up: next ? { name: next.name, start: next.start } : null,
                     late: late,
-                    milestones: plan.milestones.map((x) => ({ name: x.name, at: day(x.at) }))
+                    milestones: mil.map((x) => ({ name: x.name, at: x.at })),
+                    milestones_passed: passed.map((x) => ({ name: x.name, at: x.at })),
+                    milestone_last: passed.length
+                        ? Object.assign({}, { name: passed[passed.length - 1].name, at: passed[passed.length - 1].at },
+                            { days_ago: Math.floor((now - passed[passed.length - 1].t) / DAY) })
+                        : null,
+                    milestone_next: ahead.length
+                        ? { name: ahead[0].name, at: ahead[0].at,
+                            days_away: Math.ceil((ahead[0].t - now) / DAY) }
+                        : null
                 };
             }
             return st;
@@ -130,23 +152,28 @@ function () {
             if (!prev || typeof prev !== 'object') return out;
             const p = prev, n = now;
 
-            const byKey = {};
-            for (const x of (p.positions || [])) byKey[x.key] = x;
-            for (const x of (n.positions || [])) {
-                const was = byKey[x.key];
-                if (!was) { if (x.filled) out.push('added the position ' + x.label + ', filled with ' + x.file); else out.push('added the position ' + x.label); continue; }
-                if (x.filled && !was.filled) out.push(x.label + ' was filled with ' + x.file);
-                else if (!x.filled && was.filled) out.push(x.label + ' was emptied');
-                else if (x.filled && was.filled && x.file !== was.file) out.push(x.label + ' changed from ' + was.file + ' to ' + x.file);
+            // FILES, BY NAME. "Added 1 file" was true and useless; which file, and what it is
+            // for, is the thing somebody wants from a line saying what happened last time.
+            const was = {};
+            for (const f of (p.files || [])) was[f.name] = f;
+            for (const f of (n.files || [])) {
+                const b = was[f.name];
+                if (!b) out.push('added ' + f.name + (f.role ? ' as ' + f.role.toLowerCase() : ''));
+                else if (b.role !== f.role) {
+                    out.push(f.name + (b.role ? ' changed from ' + b.role.toLowerCase() + ' to ' : ' is now ')
+                        + (f.role ? f.role.toLowerCase() : 'unlabeled'));
+                }
             }
-            const gone = (n.positions || []).map((x) => x.key);
-            for (const x of (p.positions || [])) if (gone.indexOf(x.key) < 0) out.push('removed the position ' + x.label);
+            const here = (n.files || []).map((f) => f.name);
+            for (const f of (p.files || [])) if (here.indexOf(f.name) < 0) out.push('removed ' + f.name);
 
             if (n.state !== p.state) out.push('status changed from ' + (p.state || 'none') + ' to ' + (n.state || 'none'));
             if (n.due !== p.due) out.push(p.due ? ('due date moved from ' + p.due + ' to ' + (n.due || 'none')) : ('due date set to ' + n.due));
-            if (n.files !== p.files) {
-                const dn = n.files - p.files;
-                out.push((dn > 0 ? 'added ' : 'removed ') + Math.abs(dn) + (Math.abs(dn) === 1 ? ' file' : ' files'));
+            // THE COMMENT ITSELF, not the fact that it changed. It is the owner saying where the
+            // work has got to, which is the most informative thing on the page and the thing a
+            // sentence about what happened last time most wants to carry.
+            if (('' + (n.comment || '')) !== ('' + (p.comment || ''))) {
+                out.push(n.comment ? ('the note now says: ' + n.comment) : 'the note was cleared');
             }
 
             const ps = p.schedule, ns = n.schedule;
@@ -157,10 +184,24 @@ function () {
                 if (ns.stages_done !== ps.stages_done) out.push('stages finished went from ' + ps.stages_done + ' to ' + ns.stages_done);
                 if (ns.to !== ps.to) out.push('the schedule now ends ' + ns.to + ' rather than ' + ps.to);
                 if (ns.cost_total !== ps.cost_total) out.push('the cost went from ' + ps.cost_total + ' to ' + ns.cost_total + ' ' + ns.currency);
-                const was = {};
-                for (const x of (ps.now_running || [])) was[x.name] = x.done;
+                const before = {};
+                for (const x of (ps.now_running || [])) before[x.name] = x.done;
                 for (const x of (ns.now_running || [])) {
-                    if (was[x.name] != null && x.done !== was[x.name]) out.push(x.name + ' went from ' + was[x.name] + '% to ' + x.done + '% done');
+                    if (before[x.name] != null && x.done !== before[x.name]) out.push(x.name + ' went from ' + before[x.name] + '% to ' + x.done + '% done');
+                }
+                // A MILESTONE PASSING IS THE EVENT A PROGRAMME IS MEASURED BY, and it passes by
+                // the clock rather than by anybody editing the project, so the diff finds it
+                // even on a save that changed nothing else.
+                const hadM = (ps.milestones_passed || []).map((x) => x.name);
+                for (const x of (ns.milestones_passed || [])) {
+                    if (hadM.indexOf(x.name) < 0) out.push('the ' + x.name + ' milestone passed on ' + x.at);
+                }
+                const nowM = (ns.milestones || []).map((x) => x.name + '@' + x.at);
+                for (const x of (ps.milestones || [])) {
+                    if (nowM.indexOf(x.name + '@' + x.at) < 0 && (ns.milestones || []).some((y) => y.name === x.name)) {
+                        const moved = (ns.milestones || []).filter((y) => y.name === x.name)[0];
+                        out.push('the ' + x.name + ' milestone moved from ' + x.at + ' to ' + moved.at);
+                    }
                 }
             }
             return out.slice(0, 12);
@@ -170,15 +211,12 @@ function () {
         //
         // What the screens show when the model cannot be reached, and the thing the model's own
         // sentence has to beat. It is assembled from the status object, so it is never wrong.
-        // NOT A COUNT OF POSITIONS. This used to end with "0 of 5 positions filled", which says
-        // nothing: the positions are listed in full a few lines further down the same page, each
-        // one saying whether it is filled and with what, so a tally of them is a worse copy of
-        // something already on screen. "0 of 5" is the emptiest form of it -- it takes a line at
-        // the top of the page to report that nothing has happened.
+        // THE PLAIN LINE, with no model in it. What the screens show when the model cannot be
+        // reached, and the thing the model's own sentence has to beat. Assembled from the status
+        // object, so it is never wrong.
         //
-        // What does mean something is the most recent thing that actually happened, named: which
-        // position was filled last, and with which file. That is a fact about the project rather
-        // than a fact about the layout.
+        // It counts nothing. It used to end "0 of 5 positions filled", which took the most
+        // prominent line on the page to report that nothing had happened.
         const plain = (st) => {
             if (!st) return '';
             const bits = [];
@@ -194,19 +232,39 @@ function () {
             } else if (s && s.next_up) {
                 bits.push(s.next_up.name + ' starts ' + niceDay(s.next_up.start));
             }
-            // The latest filled position, by the date it was filled. A position filled before
+            // A MILESTONE IS WHAT A PROGRAMME IS MEASURED BY, so it comes before the files.
+            if (s && s.milestone_next) {
+                bits.push(s.milestone_next.name + ' in ' + s.milestone_next.days_away
+                    + ' day' + (s.milestone_next.days_away === 1 ? '' : 's'));
+            } else if (s && s.milestone_last) {
+                bits.push(s.milestone_last.name + ' passed ' + niceDay(s.milestone_last.at));
+            }
+            // The file added most recently, by name and by what it is for. A file added before
             // dates were recorded has none, so it sorts last rather than first: an unknown date
             // is not an old one.
-            const done = (st.positions || []).filter((x) => x.filled);
-            const latest = done.slice().sort((a, b) =>
-                (Date.parse(b.filled_on) || 0) - (Date.parse(a.filled_on) || 0))[0];
+            const latest = (st.files || []).slice().sort((a, b) =>
+                (Date.parse(b.added) || 0) - (Date.parse(a.added) || 0))[0];
             if (latest) {
-                bits.push(latest.label.toLowerCase() + ': ' + (latest.file || 'a file')
-                    + (latest.filled_on ? ', added ' + niceDay(latest.filled_on) : ''));
+                bits.push((latest.role ? latest.role.toLowerCase() + ': ' : '') + latest.name
+                    + (latest.added ? ', added ' + niceDay(latest.added) : ''));
+            }
+            // THE OWNER'S OWN NOTE LAST, and only its first sentence: it can run to a paragraph,
+            // and this is one line. Last because the clauses before it are the ones nobody has
+            // to write.
+            if (st.comment) {
+                const first = ('' + st.comment).split(/(?<=[.!?])\s/)[0].trim();
+                if (first) bits.push(first.replace(/[.!?]+$/, ''));
             }
             // AN EMPTY PROJECT GETS A SHORT TRUE SENTENCE rather than a tally of zeroes.
             if (!bits.length) return 'Nothing recorded yet beyond the name.';
-            const line = bits.join('; ') + '.';
+            // THREE CLAUSES AT MOST. Four reads as a list rather than a sentence, and this sits
+            // at the top of a page where somebody is deciding whether to read further. The
+            // note keeps its place whatever is dropped: it is the one clause nobody could have
+            // worked out, so it is never the one that goes.
+            const note = st.comment ? bits[bits.length - 1] : null;
+            let keep = bits.slice(0, 3);
+            if (note && keep.indexOf(note) < 0) keep = bits.slice(0, 2).concat([note]);
+            const line = keep.join('; ') + '.';
             // It is a sentence, so it starts like one. The first clause is sometimes a stage
             // name and sometimes a position, and only the second was lower case.
             return line.charAt(0).toUpperCase() + line.slice(1);

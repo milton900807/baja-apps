@@ -45,9 +45,17 @@ SYS = ("You write one plain sentence saying where a laboratory project stands. Y
 
 INSTRUCTIONS = """Return JSON: {"line": "<one sentence>", "note": "<why, if the line is empty>"}
 
-You are given STATUS (where the project stands now) and CHANGED (what differs since the last
-time this sentence was written, already in plain words). Write ONE sentence a person can read
-at a glance at the top of the project page.
+You are given STATUS and CHANGED. Write ONE sentence a person can read at a glance at the top
+of the project page.
+
+STATUS is where the project stands now, worked out from three things and nothing else:
+  schedule  the Gantt chart -- its stages with dates, costs and how far along each is, which
+            stage is running now, which is next, which are past their end date unfinished, and
+            its milestones placed against today;
+  files     what the project is made of, each with what it is for (its role) and when it was
+            added;
+  comment   what the owner typed about where the work has got to.
+CHANGED is what differs since the last time this sentence was written, already in plain words.
 
 RULES
 
@@ -64,9 +72,14 @@ RULES
    its end date at 40% done" is a fact. "Screening is worryingly behind" is an opinion, and
    "the team should prioritise screening" is advice. Neither belongs here.
 
-4. WHAT MATTERS MOST GOES FIRST. In this order: a stage past its end date and unfinished; the
-   stage running now; the stage starting next; then what CHANGED says. If CHANGED has
-   something a person would want to know about, give it the second half of the sentence.
+4. WHAT MATTERS MOST GOES FIRST. In this order: something in the owner's note that changes
+   the picture; a milestone that has just passed or is close; a stage past its end date and
+   unfinished; the stage running now; the stage starting next; then what CHANGED says. If
+   CHANGED has something a person would want to know, give it the second half of the sentence.
+
+   MILESTONES ARE WHAT A PROGRAMME IS MEASURED BY, and STATUS places them against today for
+   you: milestone_next carries days_away and milestone_last carries days_ago, so you never
+   have to work a date out. Prefer a milestone to a stage when both would fit.
 
 5. THE LAST TIME. When CHANGED is not empty, the sentence says what moved, in the past tense,
    using the words CHANGED gives. When CHANGED is empty, say nothing about change at all --
@@ -76,17 +89,23 @@ RULES
    already carries it), no trailing advice, no exclamation. A semicolon joining two short
    clauses is fine.
 
-7. NEVER COUNT THE POSITIONS. "0 of 5 positions filled", "2 of 6 filled in" and anything
-   like them are banned. The positions are listed in full further down the same page, each
-   saying whether it is filled and with what, so a tally is a worse copy of something the
-   reader can already see, and at zero it spends the most prominent line on the page saying
-   nothing happened. Name the position that was filled, or say what the schedule says.
+7. COUNT NOTHING. "3 files", "2 of 5 filled in" and anything like them are banned: a count
+   is a worse copy of a list the reader can already see, and at zero it spends the most
+   prominent line on the page saying nothing happened. Name the thing instead.
 
-8. AN EMPTY PROJECT GETS A SHORT TRUE SENTENCE, not an encouraging one and not a tally of
-   zeroes. A project with nothing filled in and no schedule: "Nothing recorded yet beyond
+8. THE OWNER'S NOTE (STATUS.comment) IS THE BEST THING YOU HAVE when there is one. It is the
+   only part of STATUS that could not be worked out from the rest: a chart gives dates and
+   files give artifacts, and neither says the assay drifted or the vendor slipped a week. Use
+   its substance, in your own words, and do not quote it back whole -- it may be a paragraph
+   and this is one sentence. Never contradict it: if the note says screening is blocked and
+   the chart says screening is running, say both, because the person who typed the note knows
+   something the chart does not.
+
+9. AN EMPTY PROJECT GETS A SHORT TRUE SENTENCE, not an encouraging one and not a tally of
+   zeroes. A project with no files, no schedule and no note: "Nothing recorded yet beyond
    the name." is right.
 
-9. IF YOU CANNOT WRITE A TRUE SENTENCE FROM THESE FACTS, return an empty line and say why in
+10. IF YOU CANNOT WRITE A TRUE SENTENCE FROM THESE FACTS, return an empty line and say why in
    note. The caller has a plainer summary of its own and will use that.
 
 STATUS:

@@ -74,7 +74,8 @@ const iso = (t) => new Date(t).toISOString();
     const doc = {
         kind: 'project', name: 'SPTLC2', status: 'Active', started: '2026-09-29', due: '',
         updated: iso(now), updatedBy: 'jeffmilto@gmail.com',
-        files: [{ path: '/u/p/sptlc2.baja', name: 'sptlc2.baja' }],
+        files: [{ path: '/u/p/sptlc2.baja', name: 'sptlc2.baja', role: 'Primary design', added: '2026-11-01' }],
+        comment: 'Vendor slipped a week on the oligos.',
         primary: '/u/p/sptlc2.baja',
         extraSlots: [], slotDates: { primary: iso(now - 30 * DAY) },
         plan: {
@@ -91,9 +92,15 @@ const iso = (t) => new Date(t).toISOString();
     // ---- the facts, with no model anywhere near them ---------------------------------
     const st = SN.build(doc, 'jeffmilto@gmail.com');
     ok(st.name === 'SPTLC2' && st.state === 'Active', 'the status object carries what the project says it is');
-    ok(st.positions_total === 5 && st.positions_filled === 1, 'and how many positions are filled');
-    ok(st.positions[0].filled && st.positions[0].file === 'sptlc2.baja',
-        'with the file in each one named, so the sentence has something to name');
+    // THE STATUS OBJECT IS THREE THINGS: the chart, the files, and what the owner typed. The
+    // positions it used to carry were a second rendering of what the files already say about
+    // themselves, and a position being filled says a file exists rather than how the work goes.
+    ok(st.files.length === 1 && st.files[0].name === 'sptlc2.baja' && st.files[0].role === 'Primary design',
+        'the files are named, each with what it is for');
+    ok(JSON.stringify(st.files).indexOf('/u/p/') < 0,
+        'by name only: what a file is called is worth saying, where it sits in an account is not');
+    ok(st.positions === undefined, 'and there are no positions to render twice');
+    ok(typeof st.comment === 'string', 'the owner\u2019s own note is in it');
     ok(st.schedule && st.schedule.stages === 3, 'the schedule is read through the renderer that draws it');
     ok(st.schedule.now_running.length === 1 && st.schedule.now_running[0].name === 'Synthesis',
         'the stage today falls in is worked out here, not guessed at by a model');
@@ -122,14 +129,16 @@ const iso = (t) => new Date(t).toISOString();
     {
         const before = SN.build(doc, '');
         const after = JSON.parse(JSON.stringify(doc));
-        after.slots = { screen: '/u/p/screen.csv' };
-        after.slotDates.screen = iso(now);
-        after.files.push({ path: '/u/p/screen.csv', name: 'screen.csv' });
+        after.files.push({ path: '/u/p/screen.csv', name: 'screen.csv', role: 'Primary screen', added: '2026-12-01' });
+        after.comment = 'Oligos arrived. Screening set up for Monday.';
         const st2 = SN.build(after, '');
         const ch = SN.changed(before, st2);
-        ok(ch.some((x) => /Primary screen was filled with screen\.csv/.test(x)),
-            'filling a position since the last save is said, in words, with no model involved');
-        ok(ch.some((x) => /added 1 file/.test(x)), 'and so is a file arriving');
+        // BY NAME. "Added 1 file" was true and useless; which file, and what it is for, is what
+        // somebody wants from a line saying what happened last time.
+        ok(ch.some((x) => /added screen\.csv as primary screen/.test(x)),
+            'a file arriving since the last save is said by name and by what it is for');
+        ok(ch.some((x) => /the note now says: Oligos arrived/.test(x)),
+            'and the owner\u2019s note is carried, not merely reported as changed');
         ok(SN.changed(before, before).length === 0,
             'a project that did not change says nothing changed, rather than inventing movement');
         ok(SN.changed(null, st2).length === 0,
@@ -161,14 +170,14 @@ const iso = (t) => new Date(t).toISOString();
         // is filled and with what, so a tally is a worse copy of what is already on screen -- and
         // at zero it spends the most prominent line on the page saying nothing happened.
         ok(!/\d+ of \d+/.test(p), 'and does not count the positions at it: ' + p);
-        ok(/primary design: sptlc2\.baja/.test(p),
-            'it names what was filled last instead, which is a fact about the project');
+        ok(/sptlc2\.baja|Vendor slipped/.test(p),
+            'it names the file or says what the owner said, which are facts about the project');
         ok(/^[A-Z]/.test(p), 'and it is a sentence, so it starts like one: ' + p);
         ok(!/\d{4}-\d{2}-\d{2}/.test(p),
             'with its dates read as dates rather than as fields: ' + p);
 
         // An empty project says so, in a sentence, rather than reporting zeroes.
-        const empty = SN.plain(SN.build({ kind: 'project', name: 'New one', files: [] }, ''));
+        const empty = SN.plain(SN.build({ kind: 'project', name: 'New one', files: [], comment: '' }, ''));
         ok(empty === 'Nothing recorded yet beyond the name.', 'an empty project gets one true short line: ' + empty);
         ok(!/0 of/.test(empty), 'and never "0 of 5"');
         ok(SN.text({ name: 'x', note: null, files: [], primary: '' }).byModel === false,
@@ -191,7 +200,7 @@ const iso = (t) => new Date(t).toISOString();
         const html2 = SN.banner(plainDoc, S);
         ok(!/Summary/.test(html2),
             'a line the project assembled from its own figures carries no such mark, having nothing to attribute');
-        ok(/primary design/.test(html2), 'but is still shown');
+        ok(html2.length > 60, 'but is still shown');
 
         // It must escape: the sentence arrives from a model and goes into a page.
         const nasty = Object.assign({}, doc, {
@@ -222,8 +231,18 @@ const iso = (t) => new Date(t).toISOString();
     ok(/ONLY WHAT YOU ARE GIVEN/.test(py), 'the prompt says the facts are the only source');
     ok(/DO NOT ROUND, SOFTEN OR CHARACTERISE A NUMBER/.test(py), 'and that a figure is not to be softened');
     ok(/NO JUDGEMENT AND NO ADVICE/.test(py), 'and that it is not to judge or advise');
-    ok(/NEVER COUNT THE POSITIONS/.test(py),
-        'and that it may not fall back on a tally of positions, which it has the figures to do');
+    ok(/COUNT NOTHING/.test(py),
+        'and that it may not fall back on a tally, which it has the figures to do');
+    // THE SUMMARY READS THREE THINGS: the chart, the files and the owner's note.
+    ok(/the Gantt chart/.test(py) && /its milestones placed against today/.test(py),
+        'the prompt says the schedule it is given includes the milestones, placed against today');
+    ok(/each with what it is for \(its role\)/.test(py), 'and the files with what each is for');
+    ok(/THE OWNER'S NOTE \(STATUS\.comment\) IS THE BEST THING YOU HAVE/.test(py),
+        'and that the owner\u2019s note is the one thing nothing else could have worked out');
+    ok(/Never contradict it/.test(py),
+        'and is never to be contradicted by the chart, because the person who typed it knows more');
+    ok(/MILESTONES ARE WHAT A PROGRAMME IS MEASURED BY/.test(py),
+        'with milestones preferred to stages where both would fit');
     ok(/temperature=0/.test(py), 'asked at temperature zero, since this is reporting and not writing');
     ok(/resolve_model/.test(py), 'and through the one place a retired model id is mapped');
     ok(/works\.resolve\(\{"status": "ERROR", "line": ""/.test(py),

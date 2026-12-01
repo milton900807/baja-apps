@@ -121,10 +121,12 @@ ok(/pd-edit/.test(dash) && /exec\('project\/console'/.test(dash),
 // specific questions every time -- what was ordered, which screen was the real one, where is
 // the dose-response, where is the raw data -- and an empty position answers one of them by
 // saying the thing has not been done yet, which a missing row cannot.
-ok(/S\.sec\('Status'/.test(dash) && /SL\.all\(doc\)/.test(dash),
-    'the named positions get their own section, not nine rows with roles typed beside them');
-ok(/project\/slots\.js/.test(dash) && /project\/slots\.js/.test(con),
-    'and both screens read the positions from one definition');
+// Status is a comment now: the positions became the role beside each file, which is the same
+// statement in the one place the file already is, and the comment is what nothing else on the
+// page can work out.
+ok(/S\.sec\('Status'\)/.test(dash) && /doc\.comment/.test(dash),
+    'the dashboard shows what the owner typed under Status');
+ok(/id="pc-comment"/.test(con), 'and the console offers the box to type it in');
 ok(/exec\('project\/dashboard', picked\.path\)/.test(con),
     'the console opens another project as its dashboard, rather than arriving in an editor to '
     + 'read something');

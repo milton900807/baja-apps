@@ -22,7 +22,6 @@ function (path, config) {
     return (async () => {
         const S = await exec('baja/ui/console-shell.js');
         const K = await exec('project/file-kinds.js');
-        const SL = await exec('project/slots.js');
         // One renderer for a plan, shared with the project console and the public campaign page.
         const PV = await exec('fundraise/plan-view.js');
         const SN = await exec('project/status-note.js');
@@ -186,58 +185,6 @@ function (path, config) {
                 + '</div></div>';
         };
 
-        // STATUS IS WHAT HAS HAPPENED, NOT A LIST OF WHAT HAS NOT.
-        //
-        // This section used to print every position whether or not it was filled, each empty one
-        // carrying a sentence explaining what would go in it: five cards of "Not yet. The screen
-        // these compounds went into, and the one its conclusions rest on." before the reader got
-        // to anything that was actually true of the project. The argument for it was that an
-        // empty position is itself an answer, and it is -- the first time somebody reads the
-        // page. By the third time it is a script, and it pushes the real content off the screen.
-        //
-        // So the filled ones are the section, and what is missing is said once, by name, in a
-        // line underneath. The reader still learns there is no dose-response; they just do not
-        // read a paragraph about it.
-        const slotRow = (slot) => {
-            const p = SL.pathOf(doc, slot.key);
-            const f = p ? (files.filter((x) => x.path === p)[0] || { path: p }) : null;
-            const nm = f ? nameOf(f) : '';
-            const k = f ? K.of(nm) : null;
-            const isFirst = slot.key === 'primary';
-            // The date the POSITION was filled, which the project wrote down at the time. Not
-            // the date the FILE last changed: a design saved this morning may have been the
-            // primary design since August, and this page should say August.
-            const when = p ? S.when(SL.dateOf(doc, slot.key)) : '';
-            return '<div class="cs-stack" style="display:flex;gap:12px;align-items:flex-start;'
-                + 'padding:13px 15px;'
-                + 'margin-top:8px;border-radius:10px;'
-                + (p
-                    ? ('background:' + (isFirst ? 'rgba(251,191,36,0.07)' : 'rgba(34,197,94,0.06)')
-                        + ';border:1px solid ' + (isFirst ? 'rgba(251,191,36,0.5)' : 'rgba(34,197,94,0.35)') + ';')
-                    : 'background:rgba(255,255,255,0.02);border:1px dashed rgba(159,195,214,0.26);')
-                + '">'
-                + '<div style="flex:1 1 auto;min-width:0;">'
-                + '<div style="font:600 10.5px system-ui;letter-spacing:.09em;text-transform:uppercase;'
-                + 'color:' + (p ? (isFirst ? S.C.warnInk : S.C.accent) + '' : '#5f8599') + ';">'
-                + esc(slot.label) + '</div>'
-                + (p
-                    ? ('<div style="margin-top:4px;font:600 15px system-ui;overflow:hidden;'
-                        + 'text-overflow:ellipsis;white-space:nowrap;">' + esc(nm) + '</div>'
-                        + '<div style="margin-top:2px;font:12px system-ui;color:' + S.C.dim + ';">'
-                        + [esc(k ? k.kind : ''), (when ? esc('added ' + when) : '')]
-                            .filter(Boolean).join(' \u00b7 ') + '</div>')
-                    : '')
-                + '</div>'
-                + (p && k && k.app
-                    ? ('<button type="button" class="pd-slot" data-k="' + esc(slot.key)
-                        + '" style="flex:0 0 auto;cursor:pointer;border-radius:8px;padding:8px 15px;'
-                        + 'font:700 12.5px system-ui;border:1px solid '
-                        + (isFirst ? (S.C.warn + ';background:' + S.C.warn + ';color:#3a2600')
-                            : 'rgba(255,255,255,0.22);background:transparent;color:#fff')
-                        + ';">Open</button>')
-                    : '')
-                + '</div>';
-        };
 
         const primaryFile = files.filter((f) => f.path === doc.primary)[0] || null;
 
@@ -278,34 +225,19 @@ function (path, config) {
                 : '')
             + '</div>'
 
-            // THE NAMED POSITIONS, IN THE ORDER THE WORK HAPPENS IN: a design, the compounds
-            // made from it, the screen they went into, the dose-response that came out, the raw
-            // data underneath. Read top to bottom this section is the history of the programme,
-            // which is what somebody opening a project is usually after.
-            //
-            // AN EMPTY POSITION GETS A NAME AND NOT A ROW. It used to get a row, on the argument
-            // that "no dose-response yet" is an answer and a missing row reads as a page that
-            // forgot to mention it. Both true, and both outweighed by what it cost: five cards
-            // of standing prose above the handful of rows that were true of this project. The
-            // names are listed in one line underneath instead, so nothing is unsaid and nothing
-            // is said five times.
-            //
-            // No count either. Said once and by name beats counted: "0 of 5 filled in" over
-            // five rows that each said "Not yet" was the same nothing said twice.
-            + S.sec('Status')
-            + (SL.all(doc).filter((x) => SL.pathOf(doc, x.key)).map(slotRow).join('')
-                || ('<div style="margin-top:12px;font:13px/1.65 system-ui;color:' + S.C.dim
-                    + ';max-width:64ch;">Nothing recorded against this project yet. '
-                    + '<b>Edit</b> adds the design, the order, the screens and the data.</div>'))
-            // WHAT IS NOT THERE, SAID ONCE AND BY NAME. A reader does still need to know that
-            // there is no dose-response; they do not need a paragraph about what one would be.
-            + (() => {
-                const left = SL.all(doc).filter((x) => !SL.pathOf(doc, x.key)).map((x) => x.label);
-                if (!left.length || !SL.filled(doc)) return '';
-                return '<div style="margin-top:12px;font:12.5px/1.6 system-ui;color:#6f99ad;">'
-                    + 'Not yet: ' + esc(left.join(', ').toLowerCase()) + '.</div>';
-            })()
-
+            // STATUS IS A COMMENT, in the owner's own words. It was five named positions, one
+            // row each, which were a second rendering of what the files already say about
+            // themselves and were not status in any case: a position being filled says a file
+            // exists, not how the work is going. The chart has the dates and the files have the
+            // artifacts; this is the only place for what neither of them knows.
+            + (('' + (doc.comment || '')).trim()
+                ? (S.sec('Status')
+                    + '<div style="margin-top:12px;font:14px/1.7 system-ui;color:#dff1f7;'
+                    + 'max-width:72ch;white-space:pre-wrap;">' + esc(('' + doc.comment).trim())
+                    + '</div>')
+                // Nothing typed, nothing said: an empty heading over a line explaining what
+                // could go under it is the script this page has been losing all morning.
+                : '')
             + S.sec('Its files (' + files.length + ')')
             + (files.length
                 ? files.map(fileRow).join('')
@@ -343,13 +275,6 @@ function (path, config) {
         };
         for (const el of wrap.querySelectorAll('.pd-open')) {
             el.onclick = () => openAt(+el.getAttribute('data-i'));
-        }
-        for (const el of wrap.querySelectorAll('.pd-slot')) {
-            el.onclick = () => {
-                const p = SL.pathOf(doc, el.getAttribute('data-k'));
-                if (!p) return;
-                if (!K.open(p)) say('There is no app here that opens that file.');
-            };
         }
 
         return true;

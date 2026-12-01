@@ -70,6 +70,10 @@ function (path, config) {
             // different fact: a design saved this morning may have been the primary design since
             // August, and the page should say August.
             extraSlots: [], slotDates: {},
+            // WHERE IT HAS GOT TO, IN THE OWNER'S OWN WORDS. The one thing on this page that
+            // nothing else can work out: a chart says what the dates are and the files say what
+            // exists, but neither says the assay drifted or that the vendor slipped a week.
+            comment: '',
             // The one-line summary and the facts it was written from. Null until a save has
             // built one. The status object travels WITH the sentence so the next save can say
             // what moved, and so a reader can check the sentence against the figures.
@@ -317,48 +321,24 @@ function (path, config) {
                         + 'else belongs to this project.</div>')
                 + '</div>'
 
-                // No standing explanation under the heading either: it said the same thing
-                // every time, to somebody who by now knows it, above the rows that are the
-                // actual answer.
+                // STATUS IS A COMMENT NOW, not a list of positions.
+                //
+                // It was five named positions, each a row, with the empty ones as buttons and a
+                // box for adding more. Two things were wrong with that. The first is that what a
+                // file is FOR is already said on the file itself, in the role beside it, so the
+                // positions were a second rendering of the same facts. The second is that none
+                // of it was status: a position being filled says a file exists, not how the work
+                // is going.
+                //
+                // What nothing else on this page can work out is the sentence somebody would say
+                // out loud -- the assay drifted, the vendor slipped a week, we are waiting on the
+                // ethics board. The chart has the dates and the files have the artifacts; this is
+                // the only place for what neither of them knows. It also feeds the summary at the
+                // top, which reads the chart, the files and this together.
                 + S.sec('Status')
-                + SL.all(doc).filter((x) => SL.pathOf(doc, x.key)).map(slotRow).join('')
-                // THE EMPTY POSITIONS, AS A ROW OF BUTTONS. The sentence each one used to print
-                // is its tooltip; the label says which question it answers, which is the part
-                // worth reading every time.
-                + (() => {
-                    const left = SL.all(doc).filter((x) => !SL.pathOf(doc, x.key));
-                    if (!left.length) return '';
-                    return '<div style="margin-top:' + (SL.filled(doc) ? '14' : '12') + 'px;">'
-                        + '<div style="font:12px system-ui;color:' + S.C.quiet + ';margin-bottom:8px;">'
-                        + (SL.filled(doc) ? 'Not yet:' : 'Nothing recorded yet. Add what there is:')
-                        + '</div>'
-                        + '<div style="display:flex;gap:8px;flex-wrap:wrap;">'
-                        + left.map((x) => '<button type="button" class="pc-slot-add" data-k="'
-                            + esc(x.key) + '" title="' + esc(x.note) + '" style="cursor:pointer;'
-                            + 'border-radius:8px;padding:8px 14px;font:700 12px system-ui;'
-                            + 'border:1px dashed rgba(159,195,214,0.42);background:rgba(255,255,255,0.02);'
-                            + 'color:#cfe6f0;">' + esc(x.label)
-                            // A position the project invented can be dropped, and with no row of
-                            // its own left to drop it from, the cross goes on the button.
-                            + '</button>'
-                            + (x.custom
-                                ? ('<button type="button" class="pc-slot-drop" data-k="' + esc(x.key)
-                                    + '" title="Remove the ' + esc(x.label) + ' position" '
-                                    + 'style="cursor:pointer;border-radius:8px;padding:8px 10px;'
-                                    + 'font:700 12px system-ui;border:1px solid rgba(255,255,255,0.14);'
-                                    + 'background:transparent;color:' + S.C.quiet + ';margin-left:-4px;">'
-                                    + '\u2715</button>')
-                                : '')).join('')
-                        + '</div></div>';
-                })()
-                + '<div class="cs-stack" style="display:flex;gap:8px;align-items:flex-end;'
-                + 'flex-wrap:wrap;margin-top:14px;">'
-                + '<label style="flex:1 1 240px;max-width:360px;">'
-                + '<span style="' + S.lbl + 'margin-top:0;">Another position</span>'
-                + '<input id="pc-slot-new" placeholder="what else this project has to get to" '
-                + 'maxlength="60" style="' + S.inp + '"></label>'
-                + A('pc-slot-addnew', 'Add it')
-                + '</div>'
+                + '<textarea id="pc-comment" rows="4" placeholder="Where it has got to, in your '
+                + 'own words. What moved, what is waiting, what went wrong." style="' + S.inp
+                + 'resize:vertical;margin-top:12px;">' + esc(doc.comment || '') + '</textarea>'
 
                 // The explanation only while there is nothing to explain it ABOUT. Over a chart
                 // that is already on the screen, a paragraph saying what a chart is reads as
@@ -384,67 +364,6 @@ function (path, config) {
             drawPlan();
         };
 
-        // STATUS IS WHAT HAS HAPPENED, NOT A LIST OF WHAT HAS NOT.
-        //
-        // Every position used to get a row whether or not it was filled, and every empty one
-        // carried a sentence explaining what would go in it. Five cards of prose stood between
-        // the reader and anything that was true of their own project. The argument for it was
-        // that an empty position is itself an answer, and it is -- the first time somebody reads
-        // the page. By the third it is a script.
-        //
-        // So the filled positions are the section. The empty ones become a row of small buttons
-        // underneath, each one named for the position it fills, which is less to read AND fewer
-        // presses than finding the right card and pressing the button on it. The sentence that
-        // used to be printed is the button's tooltip, where it is available to somebody who
-        // wants it and silent to everybody else.
-        const slotRow = (slot) => {
-            const p = SL.pathOf(doc, slot.key);
-            // The date the POSITION was filled, which the project wrote down at the time.
-            const when = p ? S.when(SL.dateOf(doc, slot.key)) : '';
-            const f = p ? ((doc.files || []).filter((x) => x.path === p)[0] || { path: p }) : null;
-            const nm = f ? ('' + (f.name || (('' + f.path).split('/').pop()) || 'file')) : '';
-            const k = f ? K.of(nm) : null;
-            return '<div class="cs-stack" style="display:flex;gap:12px;align-items:flex-start;'
-                + 'padding:12px 14px;'
-                + 'margin-top:8px;border-radius:10px;background:rgba(255,255,255,0.03);'
-                + 'border:1px solid ' + (p ? 'rgba(34,197,94,0.4)' : 'rgba(255,255,255,0.10)') + ';">'
-                + '<div style="flex:1 1 auto;min-width:0;">'
-                + '<div style="font:600 10.5px system-ui;letter-spacing:.09em;text-transform:uppercase;'
-                + 'color:' + (p ? S.C.accent : '#5f8599') + ';">' + esc(slot.label) + '</div>'
-                + (p
-                    ? ('<div style="margin-top:4px;font:600 13.5px system-ui;overflow:hidden;'
-                        + 'text-overflow:ellipsis;white-space:nowrap;">' + esc(nm) + '</div>'
-                        + '<div style="margin-top:2px;font:11.5px system-ui;color:' + S.C.dim + ';">'
-                        + [esc(k ? k.kind : ''), (when ? esc('added ' + when) : '')]
-                            .filter(Boolean).join(' \u00b7 ') + '</div>')
-                    : '')
-                + '</div>'
-                + '<div class="cs-rowacts" style="flex:0 0 auto;display:flex;gap:6px;'
-                + 'align-items:center;flex-wrap:wrap;">'
-                + (p
-                    ? ((k && k.app ? ('<button type="button" class="pc-slot-open" data-k="' + esc(slot.key)
-                        + '" style="cursor:pointer;border-radius:7px;padding:6px 12px;font:700 11.5px '
-                        + 'system-ui;border:1px solid rgba(255,255,255,0.22);background:transparent;'
-                        + 'color:#fff;">Open</button>') : '')
-                        + '<button type="button" class="pc-slot-clear" data-k="' + esc(slot.key)
-                        + '" style="cursor:pointer;border-radius:7px;padding:6px 12px;font:700 11.5px '
-                        + 'system-ui;border:1px solid rgba(252,165,165,0.45);background:transparent;'
-                        + 'color:' + S.C.bad + ';">Clear</button>')
-                    : ('<button type="button" class="pc-slot-add" data-k="' + esc(slot.key)
-                        + '" style="cursor:pointer;border-radius:7px;padding:7px 14px;font:700 12px '
-                        + 'system-ui;border:1px solid ' + S.C.go + ';background:' + S.C.go + ';color:'
-                        + S.C.goInk + ';">' + esc(slot.verb) + '</button>'))
-                // A position the project added is the project's to drop again. The built-in
-                // five are not: they are the questions asked of every programme.
-                + (slot.custom
-                    ? ('<button type="button" class="pc-slot-drop" data-k="' + esc(slot.key)
-                        + '" title="Remove this position" style="cursor:pointer;border-radius:7px;'
-                        + 'padding:6px 10px;font:700 11.5px system-ui;border:1px solid '
-                        + 'rgba(255,255,255,0.18);background:transparent;color:' + S.C.quiet + ';">'
-                        + '\u2715</button>')
-                    : '')
-                + '</div></div>';
-        };
 
         // The one required field looks required while it is empty, and stops looking it once
         // it is filled, without redrawing the form under the cursor.
@@ -486,6 +405,7 @@ function (path, config) {
             bindText('pc-status', 'status');
             bindText('pc-started', 'started');
             bindText('pc-due', 'due');
+            bindText('pc-comment', 'comment');
             const st = $('pc-status');
             if (st) st.onchange = () => { doc.status = st.value; touch(); };
 
@@ -558,60 +478,6 @@ function (path, config) {
             };
 
 
-            const newSlot = $('pc-slot-new');
-            const addNew = $('pc-slot-addnew');
-            if (addNew) addNew.onclick = () => {
-                const label = ('' + ((newSlot && newSlot.value) || '')).trim();
-                if (!label) { alarm('Give the position a name first: what is it this project has to get to?'); return; }
-                const row = SL.addSlot(doc, label);
-                if (!row) { alarm('That is as many positions as a project can hold.'); return; }
-                touch(); draw();
-                alarm('Added ' + label + ', dated today. Add a file to it when there is one.');
-            };
-            // Enter in the box is the same press as the button: typing a name and then having to
-            // find the button is two actions for one intention.
-            if (newSlot) newSlot.onkeydown = (e) => {
-                if (e && e.key === 'Enter') { try { e.preventDefault(); } catch (e2) { } if (addNew) addNew.onclick(); }
-            };
-            for (const el of wrap.querySelectorAll('.pc-slot-drop')) {
-                el.onclick = () => {
-                    const slot = SL.find(doc, el.getAttribute('data-k'));
-                    SL.removeSlot(doc, el.getAttribute('data-k'));
-                    touch(); draw();
-                    alarm('Removed the ' + ((slot && slot.label) || 'position')
-                        + ' position. Any file that was in it is still in this project.');
-                };
-            }
-            for (const el of wrap.querySelectorAll('.pc-slot-add')) {
-                el.onclick = async () => {
-                    const slot = SL.find(doc, el.getAttribute('data-k'));
-                    if (!slot) return;
-                    const picked = await askFor(slot);
-                    if (picked && picked.path) {
-                        SL.set(doc, slot.key, picked.path, picked.name);
-                        touch(); draw();
-                        alarm((picked.uploaded ? 'Uploaded ' + picked.name + ' and set it as '
-                            : 'Set ' + picked.name + ' as ') + slot.label.toLowerCase()
-                            + ', dated today. Save the project to keep it.');
-                    }
-                };
-            }
-            for (const el of wrap.querySelectorAll('.pc-slot-open')) {
-                el.onclick = () => {
-                    const p = SL.pathOf(doc, el.getAttribute('data-k'));
-                    if (!p) return;
-                    K.open(p);
-                };
-            }
-            for (const el of wrap.querySelectorAll('.pc-slot-clear')) {
-                el.onclick = () => {
-                    // Clearing a position leaves the file in the project: it is no longer the
-                    // answer to that question, which is not the same as having nothing to do
-                    // with the work. No confirmation for that reason -- nothing is lost.
-                    SL.clear(doc, el.getAttribute('data-k'));
-                    touch(); draw();
-                };
-            }
             for (const el of wrap.querySelectorAll('.pc-note')) {
                 el.oninput = () => {
                     const i = +el.getAttribute('data-i');

@@ -1,0 +1,286 @@
+function (opts) {
+
+    // THE GROUPS SCREEN: named lists of people, so an address is typed once.
+    //
+    //   await exec('project/groups-screen.js', { hide: wrap, back: () => redraw() });
+    //   const picked = await exec('project/groups-screen.js', { hide: wrap, pick: true });
+    //   // with pick: resolves { id, name, members: [...] }, or null
+    //
+    // Two jobs, one screen, because they are the same screen with one button different: making
+    // and editing the lists, and choosing one to share with. A separate chooser would have been
+    // a second place where a group is drawn and a second thing to keep in step.
+    //
+    // WHAT IT SAYS ABOUT ITSELF. Sharing with a group sends each person their own copy, through
+    // the same /share-with as sharing with one person. It does not give them this project. The
+    // screen says so, at the top, in those words -- because "share with a group" is read as
+    // collaboration, and the server has no identity to build collaboration on: the only thing a
+    // request carries is the address it claims. Saying it once at the top is cheaper than
+    // somebody finding out when an edit they expected never arrives.
+    //
+    // Drawn as a fixed overlay like every screen here: the widget layer renders UNDER these, so
+    // a dialog opened from inside one cannot be seen.
+
+    return new Promise(async (resolve) => {
+        const O = opts || {};
+        const S = await exec('baja/ui/console-shell.js');
+        const G = await exec('project/groups.js');
+        const esc = S.esc;
+        const user = ('' + ((typeof getUser === 'function' ? getUser() : '') || '')).trim();
+        const ID = 'baja-groups-screen';
+        const hide = O.hide || null;
+        const prevDisp = hide ? hide.style.display : '';
+        const picking = !!O.pick;
+        let done = false;
+
+        const finish = (v) => {
+            if (done) return;
+            done = true;
+            try { const el = document.getElementById(ID); if (el && el.parentNode) el.parentNode.removeChild(el); } catch (e) { }
+            try { if (hide) hide.style.display = prevDisp; } catch (e) { }
+            resolve(v || null);
+        };
+        if (!user) { finish(null); return; }
+        if (hide) hide.style.display = 'none';
+
+        const A = (id, label, kind) => S.btn(id, label, kind);
+        const wrap = S.frame({
+            id: ID,
+            title: picking ? 'Share with a group' : 'Groups',
+            blurb: '',
+            user: user,
+            menu: [{ key: 'back', label: 'Back' }],
+            actions: A('gs-back', picking ? 'Cancel' : 'Done')
+        });
+        document.body.appendChild(wrap);
+        for (const ev of ['keydown', 'keyup', 'paste', 'cut', 'copy', 'input']) {
+            wrap.addEventListener(ev, (e) => { try { e.stopPropagation(); } catch (e2) { } });
+        }
+        const body = wrap.querySelector('.cs-body');
+        const $ = (id) => wrap.querySelector('#' + id);
+        const alarm = (msg, bad) => {
+            const a = $(ID + '-alarm');
+            if (!a) return;
+            if (!msg) { a.style.display = 'none'; a.textContent = ''; return; }
+            a.style.display = 'block';
+            a.style.color = bad ? S.C.bad : '';
+            a.textContent = '' + msg;
+        };
+        S.wireMenu(wrap, ID, (k) => { if (k === 'back') finish(null); });
+        $('gs-back').onclick = () => finish(null);
+        wrap.addEventListener('keydown', (e) => { if (e && e.key === 'Escape') finish(null); });
+
+        let doc = G.EMPTY();
+        let open = '';          // which group is expanded
+        let saving = false;
+
+        const keep = async () => {
+            if (saving) return false;
+            saving = true;
+            try { doc = await G.save(user, doc); alarm(''); return true; }
+            catch (e) { alarm('Not saved: ' + (e && e.message ? e.message : e), true); return false; }
+            finally { saving = false; }
+        };
+
+        const WHAT_SHARING_IS = '<div style="padding:13px 15px;border-radius:10px;'
+            + 'background:rgba(79,208,230,0.07);border:1px solid rgba(79,208,230,0.22);'
+            + 'font:12.5px/1.65 system-ui;color:#cfeef6;max-width:72ch;">'
+            + '<b>Sharing with a group sends each person their own copy.</b> They get an email '
+            + 'with a link to it, in their own files. It does not give them this project: their '
+            + 'edits do not come back, yours do not reach them, and sharing again sends a fresh '
+            + 'copy. A group is a list of addresses so you type them once.'
+            + '</div>';
+
+        const memberRow = (g, e) => '<div class="cs-stack" style="display:flex;gap:10px;'
+            + 'align-items:center;padding:7px 11px;margin-top:6px;border-radius:8px;'
+            + 'background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);">'
+            + '<div style="flex:1 1 auto;min-width:0;font:12.5px system-ui;overflow:hidden;'
+            + 'text-overflow:ellipsis;white-space:nowrap;">' + esc(e)
+            + (e === G.cleanEmail(user) ? '<span style="margin-left:8px;color:' + S.C.quiet
+                + ';font:11px system-ui;">you</span>' : '')
+            + '</div>'
+            + '<div class="cs-rowacts" style="flex:0 0 auto;display:flex;">'
+            + '<button type="button" class="gs-mrm" data-g="' + esc(g.id) + '" data-e="' + esc(e)
+            + '" title="Take out of this group" style="cursor:pointer;border-radius:7px;'
+            + 'padding:5px 10px;font:700 11.5px system-ui;border:1px solid rgba(255,255,255,0.16);'
+            + 'background:transparent;color:' + S.C.quiet + ';">✕</button>'
+            + '</div></div>';
+
+        const groupRow = (g) => {
+            const n = g.members.length;
+            const isOpen = open === g.id;
+            return '<div style="margin-top:9px;border-radius:10px;'
+                + 'background:rgba(255,255,255,0.03);border:1px solid '
+                + (isOpen ? 'rgba(79,208,230,0.4)' : 'rgba(255,255,255,0.10)') + ';">'
+                + '<div class="cs-stack" style="display:flex;gap:12px;align-items:center;padding:12px 14px;">'
+                + '<div style="flex:1 1 auto;min-width:0;">'
+                + '<div style="font:600 14px system-ui;overflow:hidden;text-overflow:ellipsis;'
+                + 'white-space:nowrap;">' + esc(g.name) + '</div>'
+                + '<div style="margin-top:3px;font:11.5px system-ui;color:' + S.C.dim + ';'
+                + 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'
+                + (n
+                    // The addresses themselves, not a count: a group is its members, and "4
+                    // people" is the one thing about it nobody needs to be told.
+                    ? esc(g.members.slice(0, 3).join(', ') + (n > 3 ? ' and ' + (n - 3) + ' more' : ''))
+                    : 'No addresses yet.')
+                + '</div></div>'
+                + '<div class="cs-rowacts" style="flex:0 0 auto;display:flex;gap:7px;flex-wrap:wrap;">'
+                + (picking
+                    ? ('<button type="button" class="gs-pick" data-g="' + esc(g.id) + '"'
+                        + (n ? '' : ' disabled title="This group has nobody in it yet."')
+                        + ' style="cursor:' + (n ? 'pointer' : 'not-allowed') + ';border-radius:7px;'
+                        + 'padding:7px 15px;font:700 12px system-ui;border:1px solid '
+                        + (n ? (S.C.go + ';background:' + S.C.go + ';color:' + S.C.goInk)
+                            : 'rgba(255,255,255,0.14);background:transparent;color:' + S.C.quiet)
+                        + ';">Share with these</button>')
+                    : '')
+                + '<button type="button" class="gs-open" data-g="' + esc(g.id) + '" '
+                + 'style="cursor:pointer;border-radius:7px;padding:7px 13px;font:700 12px system-ui;'
+                + 'border:1px solid rgba(255,255,255,0.22);background:transparent;color:#fff;">'
+                + (isOpen ? 'Close' : (picking ? 'Who is in it' : 'Edit')) + '</button>'
+                + (picking ? '' : ('<button type="button" class="gs-rm" data-g="' + esc(g.id)
+                    + '" style="cursor:pointer;border-radius:7px;padding:7px 12px;font:700 12px '
+                    + 'system-ui;border:1px solid rgba(252,165,165,0.45);background:transparent;'
+                    + 'color:' + S.C.bad + ';">Delete</button>'))
+                + '</div></div>'
+                + (isOpen
+                    ? ('<div style="padding:0 14px 14px;">'
+                        + (picking ? '' : ('<label style="display:block;max-width:420px;">'
+                            + '<span style="' + S.lbl + '">Name</span>'
+                            + '<input class="gs-name" data-g="' + esc(g.id) + '" value="' + esc(g.name)
+                            + '" maxlength="80" style="' + S.inp + '"></label>'))
+                        + '<div style="margin-top:12px;font:600 10.5px system-ui;letter-spacing:.07em;'
+                        + 'text-transform:uppercase;color:#5f8599;">Addresses</div>'
+                        + (g.members.length ? g.members.map((e) => memberRow(g, e)).join('')
+                            : ('<div style="margin-top:7px;font:12.5px system-ui;color:' + S.C.dim
+                                + ';">Nobody yet.</div>'))
+                        + '<div class="cs-stack" style="display:flex;gap:8px;align-items:flex-end;'
+                        + 'flex-wrap:wrap;margin-top:12px;">'
+                        + '<label style="flex:1 1 260px;max-width:420px;">'
+                        + '<span style="' + S.lbl + 'margin-top:0;">Add addresses</span>'
+                        + '<input class="gs-madd" data-g="' + esc(g.id) + '" '
+                        + 'placeholder="sam@lab.org, dana@lab.org" style="' + S.inp + '"></label>'
+                        + '<button type="button" class="gs-mgo" data-g="' + esc(g.id) + '" '
+                        + 'style="cursor:pointer;border-radius:8px;padding:9px 16px;font:700 12px '
+                        + 'system-ui;border:1px solid rgba(255,255,255,0.22);background:transparent;'
+                        + 'color:#fff;">Add</button>'
+                        + '</div>'
+                        + '<div style="margin-top:6px;font:11.5px/1.6 system-ui;color:' + S.C.quiet
+                        + ';max-width:62ch;">Several at once is fine: separate them with commas, or '
+                        + 'paste a line out of your mail client.</div>'
+                        + '</div>')
+                    : '')
+                + '</div>';
+        };
+
+        const draw = () => {
+            body.innerHTML = '<div style="flex:1 1 560px;max-width:880px;">'
+                + WHAT_SHARING_IS
+                + S.sec(doc.groups.length
+                    ? (doc.groups.length + (doc.groups.length === 1 ? ' group' : ' groups'))
+                    : 'No groups yet')
+                + (doc.groups.length
+                    ? doc.groups.map(groupRow).join('')
+                    : ('<div style="margin-top:12px;font:13px/1.65 system-ui;color:' + S.C.dim
+                        + ';max-width:64ch;">A group is a name and a list of addresses. Make one '
+                        + 'for the people you share with most and you will not type their '
+                        + 'addresses again.</div>'))
+                + (picking ? '' : ('<div class="cs-stack" style="display:flex;gap:8px;'
+                    + 'align-items:flex-end;flex-wrap:wrap;margin-top:16px;">'
+                    + '<label style="flex:1 1 240px;max-width:380px;">'
+                    + '<span style="' + S.lbl + 'margin-top:0;">New group</span>'
+                    + '<input id="gs-new" placeholder="what to call it" maxlength="80" style="'
+                    + S.inp + '"></label>'
+                    + A('gs-newgo', 'Create it')
+                    + '</div>'))
+                + '</div>';
+            wire();
+        };
+
+        const wire = () => {
+            const newBox = $('gs-new');
+            const newGo = $('gs-newgo');
+            if (newGo) newGo.onclick = async () => {
+                const nm = ('' + ((newBox && newBox.value) || '')).trim();
+                if (!nm) { alarm('Give the group a name first.', true); return; }
+                const g = G.add(doc, nm);
+                if (!g) { alarm('That is as many groups as one person can keep.', true); return; }
+                open = g.id;
+                if (await keep()) { draw(); alarm('Made ' + nm + '. Add the addresses.'); }
+                else draw();
+            };
+            if (newBox) newBox.onkeydown = (e) => {
+                if (e && e.key === 'Enter') { try { e.preventDefault(); } catch (e2) { } if (newGo) newGo.onclick(); }
+            };
+
+            for (const el of wrap.querySelectorAll('.gs-open')) {
+                el.onclick = () => { const g = el.getAttribute('data-g'); open = (open === g) ? '' : g; draw(); };
+            }
+            // DELETING A GROUP ASKS ON THE BUTTON. A dialog opened from this screen renders
+            // beneath it and cannot be seen, and a list of people is worth one press of warning.
+            const armed = {};
+            for (const el of wrap.querySelectorAll('.gs-rm')) {
+                el.onclick = async () => {
+                    const id = el.getAttribute('data-g');
+                    const g = G.byId(doc, id);
+                    if (!g) return;
+                    if (!armed[id]) {
+                        armed[id] = true;
+                        el.textContent = 'Really delete';
+                        alarm('Press again to delete ' + g.name + ' and its ' + g.members.length
+                            + ' address' + (g.members.length === 1 ? '' : 'es')
+                            + '. Nothing you have already shared is affected.');
+                        return;
+                    }
+                    G.remove(doc, id);
+                    if (open === id) open = '';
+                    if (await keep()) { draw(); alarm('Deleted ' + g.name + '.'); } else draw();
+                };
+            }
+            for (const el of wrap.querySelectorAll('.gs-name')) {
+                el.onchange = async () => {
+                    if (G.rename(doc, el.getAttribute('data-g'), el.value)) { await keep(); draw(); }
+                };
+            }
+            for (const el of wrap.querySelectorAll('.gs-mgo')) {
+                el.onclick = async () => {
+                    const id = el.getAttribute('data-g');
+                    const box = wrap.querySelector('.gs-madd[data-g="' + id + '"]');
+                    const why = G.addMember(doc, id, box ? box.value : '');
+                    if (why && /does not look like|type an email|already in/.test(why)) {
+                        alarm(why.charAt(0).toUpperCase() + why.slice(1) + '.', true);
+                        return;
+                    }
+                    if (box) box.value = '';
+                    if (await keep()) { draw(); if (why) alarm(why.charAt(0).toUpperCase() + why.slice(1) + '.', true); }
+                    else draw();
+                };
+            }
+            for (const el of wrap.querySelectorAll('.gs-madd')) {
+                el.onkeydown = (e) => {
+                    if (e && e.key === 'Enter') {
+                        try { e.preventDefault(); } catch (e2) { }
+                        const b = wrap.querySelector('.gs-mgo[data-g="' + el.getAttribute('data-g') + '"]');
+                        if (b) b.onclick();
+                    }
+                };
+            }
+            for (const el of wrap.querySelectorAll('.gs-mrm')) {
+                el.onclick = async () => {
+                    G.removeMember(doc, el.getAttribute('data-g'), el.getAttribute('data-e'));
+                    if (await keep()) draw(); else draw();
+                };
+            }
+            for (const el of wrap.querySelectorAll('.gs-pick')) {
+                el.onclick = () => {
+                    const g = G.byId(doc, el.getAttribute('data-g'));
+                    if (g && g.members.length) finish({ id: g.id, name: g.name, members: g.members.slice() });
+                };
+            }
+        };
+
+        body.innerHTML = '<div style="flex:1 1 560px;max-width:880px;">'
+            + '<div style="font:13px system-ui;color:' + S.C.dim + ';">Reading your groups…</div></div>';
+        try { doc = await G.load(user); } catch (e) { doc = G.EMPTY(); }
+        draw();
+    });
+}

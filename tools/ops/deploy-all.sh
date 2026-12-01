@@ -2570,25 +2570,6 @@ if [[ $DO_API -eq 1 ]]; then
     "py/ssaso/design-report.py:claude-sonnet-5-5"
 fi
 
-  # ---- a project is where the work got to, and when ------------------------------
-  #
-  # Five named positions rather than a flat list with a free-text role beside it. The
-  # questions asked of a programme are specific and always the same ones -- what was
-  # ordered, which screen was the real one, where is the dose-response, where is the
-  # raw data -- and a list of files with roles typed next to them answers none of them.
-  # An empty position is an answer too: it says the thing has not been done yet, which
-  # a missing row cannot.
-  #
-  # Also: when a file was last saved and by whom. A file system records only WHEN, never
-  # who, so "by whom" is true only for the documents this application writes itself, and
-  # a project saved before this existed says "not recorded" rather than guessing.
-  install_group "the named positions a project fills, and when each file was last saved" \
-    "project/slots.js:THE NAMED POSITIONS A PROJECT FILLS" \
-    "project/console.js:STATUS IS WHAT HAS HAPPENED, NOT A LIST OF WHAT HAS NOT" \
-    "project/dashboard.js:STATUS IS WHAT HAS HAPPENED, NOT A LIST OF WHAT HAS NOT" \
-    "project/find-files.js:MOST RECENTLY SAVED FIRST" \
-    "baja/ui/console-shell.js:WHEN SOMETHING HAPPENED, said the way a person would say it" \
-    "project/projects-screen.js:WHO, when the project recorded one"
 
   # ---- a file opens beside the project, not instead of it -------------------------
   #
@@ -2628,27 +2609,6 @@ fi
     "project/console.js:A SCHEDULE IS WORTH DRAWING" \
     "project/dashboard.js:Schedule and cost"
 
-  # ---- positions of a project's own, dated, and uploads ---------------------------
-  #
-  # Status began as five fixed positions, which are the questions asked of every
-  # programme. But a project has steps nobody else's has -- a tox run, an ethics
-  # approval, a collaborator's assay -- and a list that cannot hold them sends them to
-  # the free-text note on a file row, where nothing reads them.
-  #
-  # Each position now records WHEN it was filled, at the moment of filling. That is not
-  # the date the file last changed: a design saved this morning may have been the
-  # primary design since August, and the page should say August.
-  #
-  # And a file can be uploaded straight into a position. /save-user-data writes
-  # req.body.value with fs.writeFileSync(path, value) -- a UTF-8 string -- so a binary
-  # would come back with the right name and the wrong bytes. A binary is refused by its
-  # BYTES rather than its extension, and the refusal says to export as CSV instead.
-  install_group "a project can add its own dated positions, and upload a file into one" \
-    "project/slots.js:POSITIONS OF THE PROJECT" \
-    "project/slots.js:WHEN A POSITION WAS FILLED, written at the moment of filling" \
-    "project/pick-from-files.js:UPLOADING IS THE SAME ANSWER AS PICKING" \
-    "project/console.js:Another position" \
-    "project/dashboard.js:which the project wrote down at the time"
 
   # ---- Save is on the schedule screen ---------------------------------------------
   #
@@ -2690,8 +2650,7 @@ fi
     "baja/ui/console-shell.js:A DATE WITHOUT A TIME IS A DAY, AND STAYS THAT DAY" \
     "project/gantt.js:SIX COLUMNS ON A DESKTOP, A STACK OF NAMED FIELDS ON A PHONE" \
     "project/pick-from-files.js:The native file input draws a light grey system button" \
-    "project/console.js:class=\"cs-stack\" style=\"display:flex;gap:12px;align-items:flex-start;" \
-    "project/dashboard.js:class=\"cs-stack\" style=\"display:flex;gap:12px;align-items:flex-start;" \
+    "project/console.js:class=\"cs-stack\" style=\"display:flex;gap:12px;flex-wrap:wrap;" \
     "project/projects-screen.js:class=\"cs-rowacts\" style=\"flex:0 0 auto;display:flex;gap:7px;"
 
   # ---- a project says where it has got to, in one line ----------------------------
@@ -2722,18 +2681,6 @@ fi
     "project/dashboard.js:WHERE IT STANDS, FIRST" \
     "project/projects-screen.js:WHERE IT HAS GOT TO, in the project"
 
-  # ---- the summary does not count the positions -----------------------------------
-  #
-  # It ended with "0 of 5 positions filled", which says nothing: the positions are listed
-  # in full a few lines down the same page, each saying whether it is filled and with
-  # what, so a tally is a worse copy of what is already on screen -- and at zero it
-  # spends the most prominent line on the page reporting that nothing has happened. It
-  # now names the position that was filled last, which is a fact about the project
-  # rather than about the layout, and an empty project gets one short true sentence.
-  install_group "the summary names what happened instead of counting positions" \
-    "project/status-note.js:NOT A COUNT OF POSITIONS" \
-    "py/bio/project/status-line.py:NEVER COUNT THE POSITIONS" \
-    "project/dashboard.js:No count either. Said once and by name"
 
   # ---- the file row's role dropdown IS the positions ------------------------------
   #
@@ -2790,6 +2737,49 @@ fi
     "project/console.js:ONE CONTROL: say what you are adding" \
     "project/console.js:NO HEADING AND NO EXPLANATION" \
     "baja/ui/console-shell.js:A TITLE IS OPTIONAL"
+
+  # ---- Status is a comment, and the summary reads the chart, the files and it ------
+  #
+  # Status was five named positions, one row each. Two things wrong: what a file is FOR
+  # is already said on the file itself, in the role beside it, so the positions were a
+  # second rendering of the same facts; and none of it was status -- a position being
+  # filled says a file exists, not how the work is going.
+  #
+  # What nothing else on the page can work out is the sentence somebody would say out
+  # loud: the assay drifted, the vendor slipped a week, we are waiting on the ethics
+  # board. The chart has the dates and the files have the artifacts, so the comment is
+  # the only place for what neither of them knows.
+  #
+  # The summary at the top now reads exactly those three: the Gantt chart with its
+  # milestones placed against today, the files with what each is for, and the comment.
+  # It is told never to contradict the comment -- the person who typed it knows
+  # something the chart does not -- and to prefer a milestone to a stage, because a
+  # milestone is what a programme is measured by.
+  install_group "Status is a comment, and the summary reads the chart, files and comment" \
+    "project/console.js:STATUS IS A COMMENT NOW, not a list of positions" \
+    "project/dashboard.js:STATUS IS A COMMENT, in the owner" \
+    "project/status-note.js:THE FILES, AND WHAT EACH ONE IS FOR" \
+    "project/status-note.js:MILESTONES, SORTED AND PLACED AGAINST TODAY" \
+    "py/bio/project/status-line.py:THE OWNER" \
+    "py/bio/project/status-line.py:MILESTONES ARE WHAT A PROGRAMME IS MEASURED BY"
+
+  # ---- groups: named lists of people, so an address is typed once -----------------
+  #
+  # Sharing a project with a group shares it with every address in it, through the same
+  # /share-with that sharing with one person uses: each of them gets their OWN COPY, in
+  # their own files, with an email linking to it.
+  #
+  # It is NOT access to this project, and that is not a design preference -- it is
+  # where the server is. The only identity a request carries is the address it claims:
+  # /save-user-data reads req.body.user and /session/whoami answers enforcing:false. A
+  # members list checked against a self-declared identity is a lock on an open door. So
+  # nothing here is written as though it granted anything, and the screen says in plain
+  # words that a copy is what gets sent, before anybody picks a group.
+  install_group "groups of people to share a project with" \
+    "project/groups.js:NAMED LISTS OF PEOPLE, SO AN ADDRESS IS TYPED ONCE" \
+    "project/groups-screen.js:THE GROUPS SCREEN: named lists of people" \
+    "project/projects-screen.js:SHARING A PROJECT WITH A GROUP" \
+    "manchester/design-share.js:addresses to start with in the To box"
 
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
 #

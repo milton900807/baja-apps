@@ -18,6 +18,11 @@ function () {
     //            is saved shares what is saved, and nothing on screen is touched.
     //   note     one line under the heading, for anything the sharer should know first --
     //            that a project is shared as it was last saved, for instance.
+    //   to       addresses to start with in the To box, already filled in. A group
+    //            (project/groups.js) is a list of addresses, so sharing with one is sharing
+    //            with each of them -- the same dialog, the same /share-with, the addresses
+    //            typed once instead of every time. Still editable before it is sent, because
+    //            the person sharing may want all but one of them.
     //
     // ONE SHARING DIALOG. The editor's Share wrote a link into an infoPrompt: a URL to the
     // owner's own path, which opens for nobody else, with no copy made and no email sent. A
@@ -57,7 +62,8 @@ function () {
             + '<div style="height:1px;background:rgba(255,255,255,0.12);margin:16px 0;"></div>'
             + '<div style="font:700 13px Arial;margin-bottom:6px;">With people</div>'
             + '<div style="font:12px Arial;color:#9fb3c8;margin-bottom:8px;">Each person gets their own copy and an email with the link. Separate addresses with commas.</div>'
-            + '<input id="ds-to" placeholder="name@example.com" style="' + field + '"/>'
+            + '<input id="ds-to" value="' + esc(('' + (O.to || '')).trim())
+            + '" placeholder="name@example.com" style="' + field + '"/>'
             + '<textarea id="ds-msg" rows="3" placeholder="A message (optional)" style="' + field + 'margin-top:8px;resize:vertical;"></textarea>'
             + '<div style="margin-top:10px;display:flex;gap:10px;">' + btn('ds-send', 'Share', true) + btn('ds-close', 'Close', false) + '</div>'
             + '<div id="ds-status" style="margin-top:10px;font:12px Arial;color:#cfe0f5;"></div>'

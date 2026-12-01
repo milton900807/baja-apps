@@ -172,7 +172,8 @@ function (opts) {
                 + 'its costs are in, and the rest of its files.',
             user: user,
             menu: [{ key: 'back', label: 'Back' }],
-            actions: A('ps-new', 'Start a project', 'go') + A('ps-back', 'Back')
+            actions: A('ps-new', 'Start a project', 'go') + A('ps-groups', 'Groups')
+                + A('ps-back', 'Back')
         });
         document.body.appendChild(wrap);
         try { document.title = 'Projects'; } catch (e) { }
@@ -275,6 +276,9 @@ function (opts) {
             + '<button type="button" class="ps-open" data-i="' + i + '" style="cursor:pointer;'
             + 'border-radius:7px;padding:7px 14px;font:700 12px system-ui;'
             + 'border:1px solid rgba(255,255,255,0.22);background:transparent;color:#fff;">Open</button>'
+            + '<button type="button" class="ps-share" data-i="' + i + '" style="cursor:pointer;'
+            + 'border-radius:7px;padding:7px 13px;font:700 12px system-ui;'
+            + 'border:1px solid rgba(255,255,255,0.22);background:transparent;color:#fff;">Share</button>'
             + '<button type="button" class="ps-del" data-i="' + i + '" style="cursor:pointer;'
             + 'border-radius:7px;padding:7px 12px;font:700 12px system-ui;'
             + 'border:1px solid rgba(252,165,165,0.45);background:transparent;color:' + S.C.bad
@@ -318,7 +322,46 @@ function (opts) {
             + 'border:1px solid rgba(252,165,165,0.5);background:rgba(127,29,29,0.3);'
             + 'font:12.5px/1.6 system-ui;color:#fecaca;max-width:62ch;">' + esc(m) + '</div>';
 
+        // SHARING A PROJECT WITH A GROUP is sharing it with each address in the group: the same
+        // dialog and the same /share-with as sharing with one person, with the addresses already
+        // filled in. A group is a list of addresses, so that is all it can mean while the server
+        // has no identity to build anything else on -- each person gets their own copy, which the
+        // groups screen says in those words before anybody picks one.
+        const shareRow = async (r) => {
+            if (!r || r.broken) { note = 'That project could not be read, so there is nothing to share.'; render(); return; }
+            try {
+                const picked = await exec('project/groups-screen.js', { hide: wrap, pick: true });
+                // Backing out of the group list is not backing out of sharing: the dialog still
+                // opens, with nothing filled in, because somebody may have come to share with
+                // one person and looked at the groups on the way.
+                const openShare = await exec('manchester/design-share.js');
+                const doc = r.doc;
+                openShare(null, ('' + (r.name || 'project')).replace(/[\\/]+/g, '_'), {
+                    what: 'project', ext: '.project', viewer: 'project/dashboard',
+                    to: picked ? picked.members.join(', ') : '',
+                    note: 'Each person gets their own copy of the project as it was last saved. '
+                        + 'The files it points at are not shared with it.'
+                        + (picked ? ' Addresses from ' + picked.name + '.' : ''),
+                    textOf: async () => {
+                        if (!doc || doc.kind !== 'project') throw new Error('the project could not be read');
+                        return JSON.stringify(doc);
+                    }
+                });
+            } catch (e) {
+                note = 'Could not open sharing: ' + (e && e.message ? e.message : e);
+                render();
+            }
+        };
+
         const paint = () => {
+            const gb = $('ps-groups');
+            if (gb) gb.onclick = async () => {
+                try { await exec('project/groups-screen.js', { hide: wrap }); }
+                catch (e) { note = 'Could not open groups: ' + (e && e.message ? e.message : e); render(); }
+            };
+            for (const el of wrap.querySelectorAll('.ps-share')) {
+                el.onclick = () => shareRow(rows[+el.getAttribute('data-i')]);
+            }
             for (const el of wrap.querySelectorAll('.ps-open')) {
                 el.onclick = () => {
                     const r = rows[+el.getAttribute('data-i')];
