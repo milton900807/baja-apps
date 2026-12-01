@@ -24,67 +24,185 @@ const list = fs.readFileSync('project/projects-screen.js', 'utf8');
 const share = fs.readFileSync('manchester/design-share.js', 'utf8');
 
 (async () => {
-    // THE STUB IS THE SERVER, AND IT IS STRICT ABOUT PATHS. The first version of this test
-    // accepted any path at all on /load-file, which is precisely how the real bug got through: a
-    // group saved fine and then vanished, because load() asked for
-    // '/<the email, URI-encoded>/groups/groups.json' and no such folder exists.
+    // THE STUB IS THE SERVER, and the server now holds the groups: one file per group under
+    // config/groups/<slug>.json, so the filesystem is what makes a name unique. This stub keeps
+    // them in a map keyed by slug and answers the same way, including the refusals -- a name
+    // already taken, and a caller who is not in the group.
     //
-    // A user's folder is named by encodeEmail(), which is AES with a server-side key -- a client
-    // cannot compute it. What /load-file does with key:'user' is SUBSTITUTE: a path containing
-    // '/myfiles/' has that replaced with the caller's real folder. So this stub answers for
-    // '/myfiles/...' and for a path it handed back itself, and refuses anything else exactly as
-    // the server would: with a refusal-shaped body that looks just like "no file yet".
-    let saved = null;
+    // It is strict about the one thing the old stub was loose about and which let the original
+    // bug through: a path /load-file could not resolve. That matters still, because the migration
+    // reads the old per-person file through exactly that route.
+    const store = {};
     const asked = [];
-    const REAL = '/a9f3c1e7b2/groups/groups.json';   // what encodeEmail would produce, in effect
+    let oldFile = null;                               // what /myfiles/groups/groups.json holds
+    const REAL = '/a9f3c1e7b2/groups/groups.json';     // what encodeEmail would produce, in effect
+    const slugOf = (n) => ('' + n).toLowerCase().replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '').slice(0, 48);
+    const may = (g, who) => !!g && (g.createdBy === who || (g.members || []).indexOf(who) >= 0);
+
+    global.window = { env: { apiUrl: 'https://example.invalid' }, location: { origin: '' } };
     global.host = 'https://example.invalid';
-    global.POSTJSON = async (body, url) => {
-        if (/save-user-data/.test(url)) { saved = body; return { status: 'saved', path: REAL }; }
-        if (/load-file/.test(url)) {
-            const p = '' + (body && body.path);
-            asked.push(p);
-            const resolves = p.indexOf('/myfiles/') === 0 || p === REAL;
-            if (!resolves || !saved) return { msg: 'You do not have access to this resource.' };
-            // The shape /load-file really answers with: the parsed document AS the body.
-            return JSON.parse(saved.value);
+    global.GETJSON = async (url) => {
+        if (/\/groups(\?|$)/.test(url)) {
+            const m = /user=([^&]*)/.exec(url);
+            const who = decodeURIComponent(m ? m[1] : '');
+            return {
+                caller: who || null,
+                groups: Object.keys(store).sort().map((k) => Object.assign({}, store[k],
+                    { mine: may(store[k], who) }))
+            };
         }
         return {};
     };
-    const G = await new Function('host', 'POSTJSON', 'return (' + src + ')()')(global.host, global.POSTJSON);
+    global.POSTJSON = async (body, url) => {
+        const who = ('' + ((body && body.user) || '')).toLowerCase();
+        if (/load-file/.test(url)) {
+            const pth = '' + (body && body.path);
+            asked.push(pth);
+            const resolves = pth.indexOf('/myfiles/') === 0 || pth === REAL;
+            if (!resolves || !oldFile) return { msg: 'You do not have access to this resource.' };
+            return oldFile;
+        }
+        if (/\/groups\/delete/.test(url)) {
+            const slug = slugOf(body.slug || body.name);
+            const g = store[slug];
+            if (!g) return { status: 'gone' };
+            if (g.createdBy !== who) {
+                return { error: g.name + ' was made by ' + g.createdBy + ', and only they can delete it.' };
+            }
+            delete store[slug];
+            return { status: 'deleted', slug: slug };
+        }
+        if (/\/groups\/members/.test(url)) {
+            const g = store[slugOf(body.slug || body.name)];
+            if (!g) return { error: 'There is no group by that name.' };
+            if (!may(g, who)) return { error: 'Only somebody in ' + g.name + ' can change it.' };
+            const e = ('' + body.email).toLowerCase();
+            const at = g.members.indexOf(e);
+            if (body.remove) {
+                if (at < 0) return { status: 'not in it', group: g };
+                if (g.members.length <= 1) return { error: 'That is the only person in ' + g.name + '.' };
+                g.members.splice(at, 1);
+                return { status: 'removed', group: g };
+            }
+            if (at >= 0) return { status: 'already in it', group: g };
+            g.members.push(e);
+            return { status: 'added', group: g };
+        }
+        if (/\/groups\/projects/.test(url)) {
+            const g = store[slugOf(body.slug || body.name)];
+            if (!g) return { error: 'There is no group by that name.' };
+            if (!may(g, who)) return { error: 'Only somebody in ' + g.name + ' can change it.' };
+            const at = g.projects.map((x) => x.path).indexOf('' + body.path);
+            if (body.remove) {
+                if (at < 0) return { status: 'not in it', group: g };
+                g.projects.splice(at, 1);
+                return { status: 'removed', group: g };
+            }
+            if (at >= 0) return { status: 'already in it', group: g };
+            g.projects.push({ path: '' + body.path, name: '' + (body.projectName || ''),
+                owner: ('' + (body.owner || who)).toLowerCase(), at: new Date().toISOString(), by: who });
+            return { status: 'added', group: g };
+        }
+        if (/\/groups/.test(url)) {
+            const name = ('' + (body.name || '')).trim();
+            const slug = slugOf(name);
+            if (!slug) return { error: 'That is not a name.' };
+            if (store[slug]) {
+                const had = store[slug];
+                return { error: 'There is already a group called ' + had.name + ', made by '
+                    + had.createdBy + '.', taken: true, slug: slug, name: had.name,
+                    createdBy: had.createdBy, youAreIn: may(had, who) };
+            }
+            store[slug] = { kind: 'group', v: 1, slug: slug, name: name, createdBy: who,
+                created: new Date().toISOString(), members: [who], projects: [] };
+            return { status: 'created', group: store[slug] };
+        }
+        if (/save-user-data/.test(url)) return { status: 'saved', path: REAL };
+        return {};
+    };
+    const G = await new Function('host', 'POSTJSON', 'GETJSON', 'window',
+        'return (' + src + ')()')(global.host, global.POSTJSON, global.GETJSON, global.window);
 
     // ---- no groups yet is not an error ------------------------------------------------
     {
         const d = await G.load('jeff@x.com');
-        ok(d.kind === 'groups' && d.groups.length === 0,
-            'the first time anybody opens this there is no file, and an empty list is the right answer');
+        ok(d.kind === 'groups' && d.groups.length === 0 && !d.error,
+            'the first time anybody opens this there are none, and an empty list is the right answer');
     }
 
-    // ---- making one ---------------------------------------------------------------------
-    const d = G.EMPTY();
-    const g = G.add(d, '  Screening team  ');
-    ok(!!g && g.name === 'Screening team', 'a group is a name, trimmed');
-    ok(!!g.created && !isNaN(Date.parse(g.created)), 'and is dated');
-    ok(G.add(d, '') === null, 'a group with no name is not a group');
-    ok(d.groups.length === 1, 'and was not added');
+    // ---- THE NAME IS THE IDENTITY, AND IT CANNOT CLASH ------------------------------------
+    //
+    // This is the whole of what changed. They were each person's own file, so Jeff's VRI and
+    // Sarah's VRI were two unrelated lists and a project Sarah put in hers was invisible in his.
+    // "A group contains ALL the projects assigned to it" cannot be true of a per-person list.
+    {
+        const g = await G.add('jeff@x.com', '  Screening team  ');
+        ok(!!g && g.name === 'Screening team', 'a group is a name, trimmed');
+        ok(g.slug === 'screening-team' && g.id === g.slug,
+            'identified by the slug of that name, which is also its id: ' + g.slug);
+        ok(g.members.length === 1 && g.members[0] === 'jeff@x.com',
+            'and whoever made it is in it, or they could not then add a project to it');
+
+        let threw = null;
+        try { await G.add('sarah@x.com', 'screening TEAM'); } catch (e) { threw = e; }
+        ok(threw && threw.taken, 'the same name in another case is the SAME group, and is refused');
+        ok(/already a group called Screening team/.test(threw.message)
+            && /jeff@x\.com/.test(threw.message),
+            'saying what it is called and who has it, so somebody can ask to join: ' + threw.message);
+        ok(threw.youAreIn === false, 'and whether they are in it already, which decides what to offer');
+
+        // WHAT COUNTS AS THE SAME NAME, checked both ways round. Case, surrounding space,
+        // repeated space and the choice of separator do not make a second group. Different
+        // letters do -- "V.R.I." is v-r-i and is NOT VRI, deliberately, because collapsing
+        // punctuation away entirely would make "no-vri" and "novri" one group, which is a
+        // surprise in the other direction.
+        await G.add('jeff@x.com', 'VRI');
+        for (const same of ['vri', ' VRI ', 'VRI  ', '--vri--']) {
+            let t2 = null;
+            try { await G.add('jeff@x.com', same); } catch (e) { t2 = e; }
+            ok(t2 && t2.taken, 'the same name written differently is the same group: '
+                + JSON.stringify(same));
+        }
+        for (const other of ['V.R.I.', 'VRI 2', 'VRIa']) {
+            let t3 = null;
+            try { await G.add('jeff@x.com', other); } catch (e) { t3 = e; }
+            ok(!t3, 'and different letters are a different group: ' + JSON.stringify(other));
+        }
+        ok(G.slugOf('Screening team') === G.slugOf('Screening-team')
+            && G.slugOf('Screening team') === G.slugOf('Screening  TEAM'),
+            'a separator is a separator, however it was typed');
+        ok(G.slugOf('V.R.I.') === 'v-r-i' && G.slugOf('VRI') === 'vri',
+            'and punctuation is not silently dropped: ' + G.slugOf('V.R.I.'));
+
+        for (const bad of ['', '   ', '...', '-']) {
+            let t3 = null;
+            try { await G.add('jeff@x.com', bad); } catch (e) { t3 = e; }
+            ok(!!t3, 'a name with nothing in it is not a name: ' + JSON.stringify(bad));
+        }
+    }
 
     // ---- addresses: one box, several addresses --------------------------------------------
     //
     // People paste a line out of a mail client. Refusing all of that and asking for one address
     // at a time is the kind of correctness nobody wants.
     {
-        ok(G.addMember(d, g.id, 'sam@lab.org') === '', 'one address goes in');
-        ok(G.addMember(d, g.id, 'dana@lab.org, ana@lab.org') === '', 'and several at once');
-        ok(G.addMember(d, g.id, 'Sam Okafor <sam2@lab.org>; Lee <lee@lab.org>') === '',
+        const slug = 'screening-team';
+        ok(await G.addMember('jeff@x.com', slug, 'sam@lab.org') === '', 'one address goes in');
+        ok(await G.addMember('jeff@x.com', slug, 'dana@lab.org, ana@lab.org') === '',
+            'and several at once');
+        ok(await G.addMember('jeff@x.com', slug, 'Sam Okafor <sam2@lab.org>; Lee <lee@lab.org>') === '',
             'including a line pasted out of a mail client');
+        let d = await G.load('jeff@x.com');
+        let g = G.byId(d, slug);
         ok(g.members.indexOf('sam2@lab.org') >= 0 && g.members.indexOf('lee@lab.org') >= 0,
             'with the address taken out of the brackets');
-        ok(g.members.length === 5, 'five of them: ' + g.members.join(', '));
+        ok(g.members.length === 6, 'six of them, counting whoever made it: ' + g.members.join(', '));
 
-        ok(G.addMember(d, g.id, 'SAM@LAB.ORG') === 'already in this group',
+        ok(await G.addMember('jeff@x.com', slug, 'SAM@LAB.ORG') === 'already in this group',
             'the same address in different case is the same address');
-        ok(g.members.length === 5, 'and is not added twice');
 
-        const why = G.addMember(d, g.id, 'not-an-address');
+        const why = await G.addMember('jeff@x.com', slug, 'not-an-address');
         ok(/does not look like an email address/.test(why) && /not-an-address/.test(why),
             'and something that is not an address says which part failed: ' + why);
 
@@ -93,44 +211,121 @@ const share = fs.readFileSync('manchester/design-share.js', 'utf8');
         ok(G.isEmail('a.b+tag@sub.example.co.uk'), 'a real address with a plus and subdomains is accepted');
         ok(!G.isEmail('a@b') && !G.isEmail('a b@c.com'), 'and an obvious non-address is not');
 
-        G.removeMember(d, g.id, 'SAM@LAB.ORG');
-        ok(g.members.indexOf('sam@lab.org') < 0 && g.members.length === 4,
+        await G.removeMember('jeff@x.com', slug, 'SAM@LAB.ORG');
+        d = await G.load('jeff@x.com');
+        g = G.byId(d, slug);
+        ok(g.members.indexOf('sam@lab.org') < 0 && g.members.length === 5,
             'taking somebody out matches regardless of case');
     }
 
-    // ---- it is the owner's own file ---------------------------------------------------------
+    // ---- ALL THE PROJECTS ASSIGNED TO IT, BY ANYBODY IN IT -------------------------------
     {
-        await G.save('jeff@x.com', d);
-        ok(saved && saved.name === 'groups.json' && saved.spath === 'groups' && saved.user === 'jeff@x.com',
-            'the groups are a file in the owner’s own folder, like everything else here');
-        const back = await G.load('jeff@x.com');
-        // THE ONE THAT BIT. A group was saved and then gone, because the load asked somewhere
-        // the server could not resolve and a missing file answers the same way a first run does.
-        ok(back.groups.length === 1 && back.groups[0].members.length === 4,
-            'and read back as they were saved, which is the whole point and did not work');
-        ok(!!back.updated, 'with when');
+        const slug = 'screening-team';
+        await G.addProject('jeff@x.com', slug, '/jefffolder/projects/sptlc2.project', 'SPTLC2');
+        // A member who is not the creator can assign one: a group is a working list, and a
+        // member who cannot add the project they are working on has a list that stays wrong.
+        await G.addProject('dana@lab.org', slug, '/danafolder/projects/dnm1.project', 'DNM1');
+        const d = await G.load('jeff@x.com');
+        const g = G.byId(d, slug);
+        ok(g.projects.length === 2, 'both are in the group, whoever put them there: '
+            + g.projects.map((x) => x.name).join(', '));
+        ok(g.projects.filter((x) => x.name === 'DNM1')[0].owner === 'dana@lab.org',
+            'and each one records WHOSE it is -- the path begins with the owner’s encoded '
+            + 'address, which no other member can work out');
+        ok(G.hasProject(g, '/danafolder/projects/dnm1.project'), 'asked about by path');
+        ok(G.groupsWith(d, '/danafolder/projects/dnm1.project').length === 1,
+            'and answered the other way round, for a screen holding a project');
+
+        // Somebody not in the group cannot change it.
+        let t = null;
+        try { await G.addProject('stranger@x.com', slug, '/x/y.project', 'Y'); } catch (e) { t = e; }
+        ok(t && /Only somebody in/.test(t.message),
+            'somebody outside the group cannot put a project in it: ' + (t && t.message));
+    }
+
+    // ---- the groups somebody had before they were global ----------------------------------
+    //
+    // The old store was a file per person. Without the import, opening the screen after the
+    // change shows an empty list, which is indistinguishable from the groups having been deleted.
+    {
+        oldFile = { kind: 'groups', v: 1, groups: [
+            { id: 'g-1', name: 'Wolverine', members: ['kit@found.org'],
+              projects: [{ path: '/mine/projects/jip3.project', name: 'MAPK8IP3' }] },
+            { id: 'g-2', name: 'Screening Team', members: ['zz@lab.org'], projects: [] }
+        ] };
+        const moved = await G.importOld('milton@baja.bio');
+        ok(moved.brought.indexOf('Wolverine') >= 0, 'a group that was only in the old file comes across');
+        const d = await G.load('milton@baja.bio');
+        const w = G.byId(d, 'wolverine');
+        ok(!!w && w.members.indexOf('kit@found.org') >= 0, 'with its members');
+        ok(w.projects.length === 1 && w.projects[0].name === 'MAPK8IP3', 'and its projects');
+        // NOT MERGED. Two people with a group called VRI now mean ONE group, and tipping one
+        // person's members into another's because the names matched is a leak, not a migration.
+        ok(moved.taken.indexOf('Screening Team') >= 0,
+            'a name somebody else already holds is reported, not merged into: ' + moved.taken.join(', '));
+        const st = G.byId(d, 'screening-team');
+        ok(st.members.indexOf('zz@lab.org') < 0,
+            'and nothing of the old group was written into the one that already existed');
+        // Safe to run twice: the rows already imported are exactly the ones that then collide.
+        const again = await G.importOld('milton@baja.bio');
+        ok(again.brought.length === 0, 'running it again brings nothing across a second time');
+        const after = await G.load('milton@baja.bio');
+        ok(G.byId(after, 'wolverine').projects.length === 1, 'and does not double the projects');
+        oldFile = null;
+    }
+
+    // ---- a path the server can resolve ----------------------------------------------------
+    {
         ok(asked.length && asked.every((p) => p.indexOf('/myfiles/') === 0 || p === REAL),
-            'asked for by a path the server can resolve: ' + asked.join(', '));
+            'the old file is asked for by a path the server can resolve: ' + asked.join(', '));
         ok(!asked.some((p) => /%40|@/.test(p)),
             'and never by one with an email in it, which names no folder that exists');
     }
 
-    // ---- what comes back from a file somebody edited by hand ----------------------------------
+    // ---- what comes back from something edited by hand ----------------------------------
     {
         const messy = G.clean({
-            kind: 'groups',
             groups: [
                 { name: 'A', members: ['x@y.com', 'X@Y.COM', 'nope', ''] },
                 { name: '', members: ['a@b.com'] },
-                { id: 'dup', name: 'B', members: [] },
-                { id: 'dup', name: 'C', members: [] }
+                { name: 'B', members: [] },
+                { name: 'b', members: ['c@d.com'] }
             ]
         });
-        ok(messy.groups.length === 3, 'a group with no name is dropped and the rest kept');
+        ok(messy.groups.length === 2,
+            'a group with no name is dropped, and B and b are one group rather than two: '
+            + messy.groups.map((x) => x.name).join(', '));
         ok(messy.groups[0].members.length === 1, 'a duplicate address is one address');
-        ok(messy.groups[1].id !== messy.groups[2].id,
-            'and two groups never share an id, which would make them one group with two names');
-        ok(messy.groups.every((x) => !!x.id), 'every group has an id, including one saved without');
+        // TWO GROUPS CANNOT SHARE A NAME. The server cannot produce that -- one file per slug --
+        // but an old local file can, and merging them would report members of one as members of
+        // another.
+        ok(messy.groups.filter((x) => x.slug === 'b').length === 1
+            && messy.groups.filter((x) => x.slug === 'b')[0].name === 'B',
+            'the first spelling wins, rather than the two being merged into each other');
+        ok(messy.groups.every((x) => !!x.slug && x.id === x.slug),
+            'every group is identified by its name and nothing else');
+    }
+
+    // ---- the screen, now that the groups are everybody's ----------------------------------
+    {
+        const sc = codeOf(screen);
+        ok(/const mine = \(g\) =>/.test(sc) && /g\.mine !== undefined/.test(sc),
+            'the screen can tell its own groups from other people\u2019s');
+        // A group somebody else made is SHOWN -- that is how a name being taken is discovered
+        // before trying to use it -- but Delete on one the server will refuse is a button that
+        // does nothing when pressed.
+        ok(/\(picking \|\| !mine\(g\)\) \? ''/.test(sc),
+            'and does not offer Delete on one it cannot delete');
+        ok(/Somebody else\\u2019s group/.test(screen) && /The name is taken/.test(screen),
+            'saying whose it is and that the name is gone, rather than leaving a create to fail');
+        // ALL the projects, named rather than counted, with whose they are.
+        ok(/const ps = g\.projects \|\| \[\]/.test(sc) && /from ' \+ others\.join/.test(sc),
+            'the row names the projects in the group and who they belong to');
+        ok(!/' projects'/.test(sc.split('const ps = g.projects')[1] || ''),
+            'rather than counting them, which is the one thing nobody needs to be told');
+        // NO RENAME. The name IS the group: renaming is making a different one.
+        ok(/el\.readOnly = true/.test(sc) && /cannot be changed/.test(screen),
+            'and the name cannot be edited, because the name is the identity');
     }
 
     // ---- the screen says what a group is FOR, and leaves the kind of sharing to the project ----
@@ -199,33 +394,34 @@ const share = fs.readFileSync('manchester/design-share.js', 'utf8');
     // .share file, and /collab/save refuses anybody that file does not name) and SENDS the mail.
     // One call, both jobs, which is why there is no separate notification step to go wrong.
     {
-        const d2 = G.EMPTY();
-        const g2 = G.add(d2, 'VRI');
-        G.addMember(d2, g2.id, 'sam@lab.org, dana@lab.org');
+        const made = await G.add('jeff@x.com', 'Oligo panel');
+        await G.addMember('jeff@x.com', made.slug, 'sam@lab.org, dana@lab.org');
+        ok(made.projects.length === 0, 'a new group has no projects');
 
-        ok(Array.isArray(g2.projects) && g2.projects.length === 0, 'a new group has no projects');
-        const row = G.addProject(d2, g2.id, '/u/p/sptlc2.project', 'SPTLC2', 'jeff@x.com');
+        const g2 = await G.addProject('jeff@x.com', made.slug, '/u/p/sptlc2.project', 'SPTLC2');
+        const row = g2.projects.filter((x) => x.path === '/u/p/sptlc2.project')[0];
         ok(!!row && row.name === 'SPTLC2', 'a project can be put in a group');
         ok(!!row.at && !isNaN(Date.parse(row.at)) && row.by === 'jeff@x.com',
             'with when and by whom, so the group can say how it got there');
+        ok(row.owner === 'jeff@x.com',
+            'and whose it is, which defaults to whoever assigned it');
         ok(G.hasProject(g2, '/u/p/sptlc2.project'), 'and the group knows it has it');
-        ok(G.addProject(d2, g2.id, '/u/p/sptlc2.project', 'SPTLC2', 'jeff@x.com') === null,
+
+        const twice = await G.addProject('jeff@x.com', made.slug, '/u/p/sptlc2.project', 'SPTLC2');
+        ok(twice.projects.filter((x) => x.path === '/u/p/sptlc2.project').length === 1,
             'putting it in twice is not two projects');
+
+        const d2 = await G.load('jeff@x.com');
         ok(G.groupsWith(d2, '/u/p/sptlc2.project').length === 1,
             'and a project can say which groups it is in');
-
-        // It survives the round trip, which is the thing that failed for the groups themselves.
-        await G.save('jeff@x.com', d2);
-        const back = await G.load('jeff@x.com');
-        ok(back.groups[0].projects.length === 1 && back.groups[0].projects[0].name === 'SPTLC2',
-            'and is still there when the file is read back');
+        ok(G.byId(d2, made.slug).projects.length === 1,
+            'and it is still there when the groups are read again');
 
         // TAKING IT OUT DOES NOT TAKE BACK THE ACCESS. The server grants by writing to .share and
         // has no route that removes one again, so nothing the client can call un-grants it.
         // Saying "removed" and leaving it open would be the worst outcome available.
-        const gone = G.removeProject(back, back.groups[0].id, '/u/p/sptlc2.project');
-        ok(!!gone && !G.hasProject(back.groups[0], '/u/p/sptlc2.project'),
-            'taking it out takes it off the list');
+        const after = await G.removeProject('jeff@x.com', made.slug, '/u/p/sptlc2.project');
+        ok(!G.hasProject(after, '/u/p/sptlc2.project'), 'taking it out takes it off the list');
         const screen = fs.readFileSync('project/groups-screen.js', 'utf8');
         ok(/keep their access/.test(screen) && /needs a change on the server|change \n?\s*\+? ?'on the server/.test(screen.replace(/'\s*\n?\s*\+\s*'/g, '')),
             'and the screen says the people already named keep theirs, rather than implying a removal that did not happen');

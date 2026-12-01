@@ -115,12 +115,33 @@ function (opts) {
             alarm(said.join(' '));
         };
 
-        const keep = async () => {
+        // THERE IS NOTHING TO SAVE ANY MORE. Groups are global and every change is its own
+        // server call, so this used to be load-mutate-save and is now do-then-reread: keep()
+        // wrote the whole document back, which meant a mutator whose caller forgot it changed
+        // nothing and said nothing.
+        //
+        // Re-reading after each change rather than patching the local copy, because the group is
+        // shared: somebody else may have added a member or a project since this screen drew, and
+        // the version in front of the person is the one the server has.
+        const again = async () => {
             if (saving) return false;
             saving = true;
-            try { doc = await G.save(user, doc); alarm(''); return true; }
-            catch (e) { alarm('Not saved: ' + (e && e.message ? e.message : e), true); return false; }
+            try { doc = await G.load(user); alarm(doc.error ? doc.error : ''); return !doc.error; }
             finally { saving = false; }
+        };
+        // Does a thing, says what went wrong if it did, and redraws from what the server now has.
+        const act = async (what, fn) => {
+            if (saving) return false;
+            saving = true;
+            try {
+                await fn();
+                doc = await G.load(user);
+                return true;
+            } catch (e) {
+                alarm(what + ' ' + ((e && e.message) || e), true);
+                try { doc = await G.load(user); } catch (e2) { }
+                return false;
+            } finally { saving = false; draw(); }
         };
 
         // THERE ARE TWO WAYS TO SHARE AND THEY ARE DIFFERENT THINGS, so the screen says which
@@ -150,6 +171,16 @@ function (opts) {
             + 'background:transparent;color:' + S.C.quiet + ';">✕</button>'
             + '</div></div>';
 
+        // WHOSE GROUP IT IS. The groups are global, so this list shows other people's as well --
+        // which is how somebody finds out a name is taken before trying to use it. The server
+        // works `mine` out; a group read from an old local file has none and is by definition the
+        // reader's own, so an absent flag means yes rather than no.
+        const mine = (g) => {
+            if (!g) return false;
+            if (g.mine !== undefined) return !!g.mine;
+            return true;
+        };
+
         const groupRow = (g) => {
             const n = g.members.length;
             const isOpen = open === g.id;
@@ -160,6 +191,10 @@ function (opts) {
                 + '<div style="flex:1 1 auto;min-width:0;">'
                 + '<div style="font:600 14px system-ui;overflow:hidden;text-overflow:ellipsis;'
                 + 'white-space:nowrap;">' + esc(g.name) + '</div>'
+                + (mine(g) ? '' : ('<div style="margin-top:3px;font:11.5px system-ui;'
+                    + 'color:' + S.C.warnInk + ';">Somebody else\u2019s group'
+                    + (g.createdBy ? esc(' \u00b7 ' + g.createdBy) : '')
+                    + '. The name is taken.</div>'))
                 + '<div style="margin-top:3px;font:11.5px system-ui;color:' + S.C.dim + ';'
                 + 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'
                 + (n
@@ -168,6 +203,34 @@ function (opts) {
                     ? esc(g.members.slice(0, 3).join(', ') + (n > 3 ? ' and ' + (n - 3) + ' more' : ''))
                     : 'No addresses yet.')
                 + '</div>'
+                // WHAT THE GROUP IS WORKING ON, on the row itself. It was only visible behind
+                // Edit, so a list of groups said who was in each one and nothing about what any
+                // of them was for -- and now that the groups are global, a group holds every
+                // project anybody has assigned to it, which is the more useful half.
+                //
+                // Named, not counted. "3 projects" is the one thing about a group that nobody
+                // needs to be told, and whichever three they are is what somebody is looking for.
+                + ((() => {
+                    const ps = g.projects || [];
+                    if (!ps.length) return '';
+                    const names = ps.slice(0, 3).map((x) => x.name).join(', ')
+                        + (ps.length > 3 ? ' and ' + (ps.length - 3) + ' more' : '');
+                    // WHOSE, when it is not the reader's. A project lives in its owner's folder
+                    // and only they can open it from their own files, so a row naming somebody
+                    // else's project without saying whose is a row that cannot be acted on.
+                    const others = [];
+                    for (const x of ps) {
+                        const o = ('' + (x.owner || '')).toLowerCase();
+                        if (o && o !== user.toLowerCase() && others.indexOf(o) < 0) others.push(o);
+                    }
+                    // "from" rather than a possessive: "milton@baja.bio, sarah@x.org's" has to
+                    // be read twice to work out that the apostrophe governs both.
+                    return '<div style="margin-top:3px;font:11.5px system-ui;color:#86efac;'
+                        + 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'
+                        + esc(names)
+                        + (others.length ? esc(' \u00b7 from ' + others.join(', ')) : '')
+                        + '</div>';
+                })())
                 + (has[g.id]
                     ? ('<div style="margin-top:3px;font:11.5px system-ui;color:#86efac;">'
                         + 'Already has this project.</div>')
@@ -189,7 +252,13 @@ function (opts) {
                 + 'style="cursor:pointer;border-radius:7px;padding:7px 13px;font:700 12px system-ui;'
                 + 'border:1px solid rgba(255,255,255,0.22);background:transparent;color:#fff;">'
                 + (isOpen ? 'Close' : (picking ? 'Who is in it' : 'Edit')) + '</button>'
-                + (picking ? '' : ('<button type="button" class="gs-rm" data-g="' + esc(g.id)
+                // DELETE ONLY ON A GROUP THIS PERSON MADE. The groups are global now, so this
+                // list shows other people's as well -- which is how somebody learns a name is
+                // taken -- and offering Delete on one the server will refuse is a button that
+                // does nothing when pressed. The server refuses it either way; this stops the
+                // screen from asking.
+                + ((picking || !mine(g)) ? ''
+                    : ('<button type="button" class="gs-rm" data-g="' + esc(g.id)
                     + '" style="cursor:pointer;border-radius:7px;padding:7px 12px;font:700 12px '
                     + 'system-ui;border:1px solid rgba(252,165,165,0.45);background:transparent;'
                     + 'color:' + S.C.bad + ';">Delete</button>'))
@@ -287,11 +356,19 @@ function (opts) {
             if (newGo) newGo.onclick = async () => {
                 const nm = ('' + ((newBox && newBox.value) || '')).trim();
                 if (!nm) { alarm('Give the group a name first.', true); return; }
-                const g = G.add(doc, nm);
-                if (!g) { alarm('That is as many groups as one person can keep.', true); return; }
-                open = g.id;
-                if (await keep()) { draw(); alarm('Made ' + nm + '. Add the addresses.'); }
-                else draw();
+                // A NAME ALREADY TAKEN IS AN ORDINARY THING TO RUN INTO, not a fault: the names
+                // are global now, so somebody else may hold this one. The server says who, and
+                // whether the person asking is already in it, which is what decides what to do
+                // next -- join it, or pick another name.
+                let made = null;
+                const ok = await act('Not created:', async () => { made = await G.add(user, nm); });
+                if (!ok) return;
+                if (made) {
+                    open = made.id;
+                    if (newBox) newBox.value = '';
+                    draw();
+                    alarm('Made ' + made.name + '. Add the addresses.');
+                }
             };
             if (newBox) newBox.onkeydown = (e) => {
                 if (e && e.key === 'Enter') { try { e.preventDefault(); } catch (e2) { } if (newGo) newGo.onclick(); }
@@ -316,29 +393,39 @@ function (opts) {
                             + '. Nothing you have already shared is affected.');
                         return;
                     }
-                    G.remove(doc, id);
                     if (open === id) open = '';
-                    if (await keep()) { draw(); alarm('Deleted ' + g.name + '.'); } else draw();
+                    if (await act('Not deleted:', () => G.remove(user, id))) {
+                        alarm('Deleted ' + g.name + '.');
+                    }
                 };
             }
+            // NO RENAMING. The name IS the group now: renaming is making a different one, and a
+            // rename that moved the file would leave every project row pointing at a name that is
+            // gone while freeing the old one for somebody else to take in between. Make the new
+            // group and delete the old one, which is what a rename would have to do anyway.
             for (const el of wrap.querySelectorAll('.gs-name')) {
-                el.onchange = async () => {
-                    if (G.rename(doc, el.getAttribute('data-g'), el.value)) { await keep(); draw(); }
-                };
+                el.readOnly = true;
+                el.title = 'A group name is global and cannot be changed. Make a new group instead.';
             }
             for (const el of wrap.querySelectorAll('.gs-mgo')) {
                 el.onclick = async () => {
                     const id = el.getAttribute('data-g');
                     const box = wrap.querySelector('.gs-madd[data-g="' + id + '"]');
                     const before = (G.byId(doc, id) || { members: [] }).members.slice();
-                    const why = G.addMember(doc, id, box ? box.value : '');
-                    if (why && /does not look like|type an email|already in/.test(why)) {
-                        alarm(why.charAt(0).toUpperCase() + why.slice(1) + '.', true);
+                    let why = '';
+                    // Nothing reaches the server when the box holds no address at all, so that
+                    // case is answered before anything is sent.
+                    const pre = G.parse(box ? box.value : '');
+                    if (!pre.good.length) {
+                        alarm(pre.bad.length
+                            ? ('That does not look like an email address: ' + pre.bad.join(', ') + '.')
+                            : 'Type an email address first.', true);
                         return;
                     }
                     if (box) box.value = '';
-                    if (!(await keep())) { draw(); return; }
-                    draw();
+                    if (!(await act('Not added:', async () => {
+                        why = await G.addMember(user, id, pre.good.join(','));
+                    }))) return;
                     if (why) alarm(why.charAt(0).toUpperCase() + why.slice(1) + '.', true);
                     // SOMEBODY WHO JOINS GETS WHAT THE GROUP HAS. "Any project in a group is
                     // accessible by anyone in the group" is not true of a member added
@@ -360,8 +447,8 @@ function (opts) {
             }
             for (const el of wrap.querySelectorAll('.gs-mrm')) {
                 el.onclick = async () => {
-                    G.removeMember(doc, el.getAttribute('data-g'), el.getAttribute('data-e'));
-                    if (await keep()) draw(); else draw();
+                    await act('Not removed:', () => G.removeMember(
+                        user, el.getAttribute('data-g'), el.getAttribute('data-e')));
                 };
             }
             const skip = $('gs-skip');
@@ -374,10 +461,9 @@ function (opts) {
                     const gid = el.getAttribute('data-g');
                     const pth = el.getAttribute('data-p');
                     const g = G.byId(doc, gid);
-                    const row = G.removeProject(doc, gid, pth);
+                    const row = ((g && g.projects) || []).filter((x) => x.path === pth)[0];
                     if (!row) { draw(); return; }
-                    if (!(await keep())) { draw(); return; }
-                    draw();
+                    if (!(await act('Not removed:', () => G.removeProject(user, gid, pth)))) return;
                     // SAID PLAINLY, BECAUSE "removed" WOULD BE A LIE. The server grants a share
                     // by writing each address into the shared folder's .share file and has no
                     // route that removes one again, so nothing this screen can call takes the
@@ -398,8 +484,33 @@ function (opts) {
         };
 
         body.innerHTML = '<div style="flex:1 1 560px;max-width:880px;">'
-            + '<div style="font:13px system-ui;color:' + S.C.dim + ';">Reading your groups…</div></div>';
+            + '<div style="font:13px system-ui;color:' + S.C.dim + ';">Reading the groups…</div></div>';
         try { doc = await G.load(user); } catch (e) { doc = G.EMPTY(); }
+
+        // GROUPS SOMEBODY HAD BEFORE THEY WERE GLOBAL. They were a file in each person's own
+        // folder; without this, opening this screen after the change shows an empty list, which
+        // is indistinguishable from the groups having been deleted. Safe to run every time: a
+        // name already taken is skipped rather than merged into.
+        try {
+            const moved = await G.importOld(user);
+            if (moved.brought.length || moved.taken.length) {
+                doc = await G.load(user);
+                const bits = [];
+                if (moved.brought.length) {
+                    bits.push('Brought ' + moved.brought.join(', ')
+                        + ' across to the shared groups.');
+                }
+                if (moved.taken.length) {
+                    // NOT MERGED, and said so. Two people with a group called VRI now mean one
+                    // group called VRI, and tipping one person's members and projects into
+                    // another's because the names matched is a leak, not a migration.
+                    bits.push('Could not bring ' + moved.taken.join(', ')
+                        + ': a group of that name already exists and belongs to somebody else. '
+                        + 'Ask to be added to it, or make one under another name.');
+                }
+                alarm(bits.join(' '));
+            }
+        } catch (e) { }
         draw();
     });
 }

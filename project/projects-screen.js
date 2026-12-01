@@ -534,9 +534,11 @@ function (opts) {
             const live = G2.byId(gdoc, g.id);
             if (!live) { note = 'That group is not there any more.'; render(); return; }
             const already = G2.hasProject(live, r.path);
-            G2.addProject(gdoc, live.id, r.path, r.name, user);
-            try { await G2.save(user, gdoc); }
-            catch (e) { note = 'The group was not updated: ' + (e && e.message ? e.message : e); render(); return; }
+            // ONE CALL, AND THE GROUP IS THE SERVER'S. There is no document to save back: a group
+            // is global now, so adding a project to it is a request rather than an edit to a local
+            // copy somebody then has to remember to write.
+            try { await G2.addProject(user, live.slug || live.id, r.path, r.name, user); }
+            catch (e) { note = 'The group was not updated: ' + ((e && e.message) || e); render(); return; }
 
             note = 'Sharing ' + r.name + ' with ' + live.name + '\u2026';
             render();

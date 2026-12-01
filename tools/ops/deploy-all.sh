@@ -180,6 +180,23 @@ if [[ $DO_API -eq 1 ]]; then
   # A patch rather than a copy, because /opt/baja-server has no src/: dist/ is what runs
   # there. Backed up, parsed with `node --check` before it is kept, and all-or-none --
   # every reason to refuse is checked before anything is written.
+  # GROUPS THAT ARE GLOBAL. A group was each person's own file in their own folder, so
+  # Jeff's "VRI" and Sarah's "VRI" were two unrelated address book pages and a project
+  # Sarah assigned to hers was invisible in his. "A group contains ALL the projects
+  # assigned to it" cannot be true of a per-person list: it is one group or it is not.
+  #
+  # One file per group under config/groups/<slug>.json, so the filesystem is the
+  # uniqueness constraint -- two groups cannot share a name because two files cannot
+  # share a path. The screens bring anything that was in the old per-person file across
+  # the first time somebody opens them, and report rather than merge a name somebody else
+  # already holds.
+  step "Groups that are global, with names that cannot clash"
+  if curl -fsSL "$RAW/$REF/tools/hotfix/install-global-groups.py" -o "$TMP/ggr.py" 2>/dev/null; then
+    python3 "$TMP/ggr.py" "$SERVER_DIR" || say "  Not applied (see above). Everything else carries on."
+  else
+    say "  install-global-groups.py is not at ${REF:0:12}; skipped."
+  fi
+
   step "Administering subscriptions, and a subscription for a whole domain"
   if curl -fsSL "$RAW/$REF/tools/hotfix/install-subscription-admin.py" -o "$TMP/subadm.py" 2>/dev/null; then
     python3 "$TMP/subadm.py" "$SERVER_DIR" || say "  Not applied (see above). Everything else carries on."
@@ -2878,6 +2895,21 @@ fi
   # request carries the address it CLAIMS, so somebody who knows a member's address
   # could present it. A lock that accepts a name rather than a key, and share-how.js
   # says so to the person deciding what to put in a shared project.
+  # ---- groups are global, and a name is the group --------------------------------
+  #
+  # They were each person's own file. Two people could each have a "VRI" and neither saw
+  # the other's projects in it. The server now holds them, one file per group, and these
+  # screens read and write that: there is no local document to save, and no rename,
+  # because the name IS the group.
+  install_group "groups are global and their names cannot clash" \
+    "project/groups.js:THE GROUPS ARE GLOBAL, AND THE NAME IS THE IDENTITY" \
+    "project/groups.js:the groups somebody already had, before they were global" \
+    "project/groups-screen.js:THERE IS NOTHING TO SAVE ANY MORE" \
+    "project/groups-screen.js:WHAT THE GROUP IS WORKING ON, on the row itself" \
+    "project/groups-screen.js:WHOSE GROUP IT IS" \
+    "project/groups-screen.js:DELETE ONLY ON A GROUP THIS PERSON MADE" \
+    "project/projects-screen.js:ONE CALL, AND THE GROUP IS THE SERVER"
+
   install_group "groups of people to share a project with" \
     "project/groups.js:NAMED LISTS OF PEOPLE, SO AN ADDRESS IS TYPED ONCE" \
     "project/groups-screen.js:THE GROUPS SCREEN: named lists of people" \
