@@ -4614,6 +4614,73 @@ return new Promise(async (resolve, reject) => {
       } catch (e) { o.__genomicSite = ''; }
     }
 
+    // ON EVERY OLIGO PAINT, MAKE SURE synthesisSequence IS THE ANTISENSE.
+    //
+    // A single-stranded ASO is the REVERSE COMPLEMENT of the site it binds. Several paths
+    // write the target into synthesisSequence instead, and a real compound off this canvas
+    // had it: synthesisSequence ATGATTCAGTTTATCACTCA against a target site of exactly those
+    // bases, where the molecule to make is TGAGTGATAAACTGAATCAT. The HELM in `structure`
+    // spells the same target bases, so the chemistry string agrees with the wrong strand too.
+    //
+    // That is the molecule that must never be synthesised, and on screen it is
+    // indistinguishable from the right one -- twenty plausible bases either way. So it is
+    // corrected here, where every compound passes on its way to being drawn, rather than left
+    // for whichever export reads the field next.
+    //
+    // WHICH STRAND IT IS, DECIDED BY MEASUREMENT. The field means the target in some paths and
+    // the antisense in others, so it cannot be told by its name -- compound-sequences.js
+    // carries the same warning about o.sequence. Both readings are compared against the track
+    // under the compound and the one that fits is the one it is in. No allele frame is needed
+    // for this: an allele-selective target differs from the reference by about one base while
+    // its reverse complement differs by about twenty, so the two readings are never close.
+    //
+    // The original is kept as __synthesisAsWritten and the correction is flagged, because a
+    // sequence that was silently changed is no better than one that was silently wrong.
+    // Double-stranded compounds are left alone: an siRNA keeps its strands in sense and
+    // antisense, which are fields of their own.
+    __ensureAntisense(o) {
+      try {
+        if (!o || !o.synthesisSequence) return;
+        const t = ('' + (o.type || '')).toLowerCase();
+        if (/sirna|si-rna|duplex|rnai|shrna|mirna|passenger/.test(t)) return;
+        if (o.sense || o.passenger || o.duplex || o.synthesisSequenceDuplex) return;
+
+        const seq = ('' + o.synthesisSequence).toUpperCase().replace(/[^ACGTUN]/g, '').replace(/U/g, 'T');
+        if (!seq) return;
+        const site = ('' + (o.__genomicSite || '')).toUpperCase()
+          .replace(/[^ACGTUN]/g, '').replace(/U/g, 'T').slice(0, seq.length);
+        if (site.length !== seq.length) return;       // nothing to measure against
+
+        // Cached on what was measured, so this is decided once per compound rather than per
+        // frame: a paint path is no place to do work twice.
+        const key = seq + '|' + site;
+        if (o.__antisenseKey === key) return;
+        o.__antisenseKey = key;
+
+        const COMPL = { A: 'T', C: 'G', G: 'C', T: 'A', N: 'N' };
+        const off = (a, b) => {
+          let n = 0;
+          for (let i = 0; i < a.length; i++) if (a[i] !== 'N' && b[i] !== 'N' && a[i] !== b[i]) n++;
+          return n;
+        };
+        let rc = '';
+        for (let i = seq.length - 1; i >= 0; i--) rc += (COMPL[seq[i]] || 'N');
+
+        const asTarget = off(seq, site);              // it reads as the site: it IS the target
+        const asAnti = off(rc, site);                 // its reverse complement reads as the site
+        if (asTarget >= asAnti) return;               // already the antisense, or too far to tell
+
+        o.__synthesisAsWritten = o.synthesisSequence;
+        o.synthesisSequence = rc;
+        o.__synthesisFlipped = true;
+        // The chemistry string still spells the old strand, and its gapmer geometry is
+        // positional, so reversing the bases does not reverse the sugars and linkages with
+        // them. Flagged rather than rewritten: a wrong chemistry is a worse thing to guess at
+        // than a wrong sequence, and anything putting this in front of a vendor can now say so.
+        if (o.structure || o.helm) o.__synthesisStructureStale = true;
+      } catch (e) { }
+    }
+
     getSequenceRange(start, end) {
       let seq_index_start = Math.floor(start) - this.xi;
       let seq_index_end = Math.floor(end) - this.xi;
@@ -7718,6 +7785,7 @@ return new Promise(async (resolve, reject) => {
               try {
                 o.showOfftargets = this.showOfftargets;
                 this.__stashGenomicSite(o);
+                this.__ensureAntisense(o);
                 o.draw(graph, this.tgraph, y);
               } catch (e) {
                 // NOT silent. This is the call that draws every compound on the board, and
@@ -7934,7 +8002,7 @@ return new Promise(async (resolve, reject) => {
               }
               for (let o of visOligos) {
                 o.showOfftargets = this.showOfftargets;
-                (this.__stashGenomicSite(o), o.drawDetail(graph, this.tgraph, index, y + 0.15));
+                (this.__stashGenomicSite(o), this.__ensureAntisense(o), o.drawDetail(graph, this.tgraph, index, y + 0.15));
               }
             }
             // Draw each visible SNP/indel ONCE — not once per visible base. The old loop
