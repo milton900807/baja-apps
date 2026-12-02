@@ -252,6 +252,30 @@ function (graph, genegraph_panel_layout, oligos, options) {
                 try { graph.setMouseMode('navigate'); graph.clearMouseListeners(); exec('baja/manchester/menu/mouse-over-highlight.js', graph, graph.genegraph_panel_layout); } catch (e) { }
             };
 
+            // ROOM FOR THE LABELS BEFORE THEY START ARRIVING.
+            //
+            // The gene symbols are drawn 30 px above each compound in 10 px type, and the
+            // designer packs the rows 0.12 world units apart, which is that much headroom at
+            // one particular zoom and less at the zoom somebody runs off-targets from. Twenty
+            // compounds then stack into a diagonal where every name is written across the
+            // compound above it, and the labels arrive unreadable -- which is the thing the
+            // run is for watching.
+            //
+            // Done once, up front, rather than per chunk: the names appear as each chunk
+            // lands, so the room has to be there before the first one does, and compounds
+            // that moved while the user was reading them would be worse than cramped ones.
+            try {
+                const __spreadTracks = [];
+                for (const o of oligos) {
+                    // The same accessor the rest of this file uses: a compound carries its
+                    // track on either field depending on how it got here.
+                    const t = o && (o.track || o.__track);
+                    if (t && __spreadTracks.indexOf(t) < 0) __spreadTracks.push(t);
+                }
+                await exec('baja/manchester/menu/spread-compound-rows.js', graph,
+                    __spreadTracks.length ? __spreadTracks : null, { needPx: 44 });
+            } catch (e) { }
+
             let sp = splitArray(seqList);
             let index = 0;
             // Progress in the shared status indicator (centerd under the canvas buttons), not

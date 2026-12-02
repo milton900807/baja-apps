@@ -39,15 +39,45 @@ function (graph, genegraph_panel_layout, presetTrack) {
         const NON_TE = ['Simple', 'Low complexity', 'Satellite', 'RNA'];
         const esc = (s) => ('' + s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
+        // THE LOOKUP IS GENOMIC, AND A SPLICED TRACK IS NOT.
+        //
+        // An mRNA / cDNA track renders in LOCAL coordinates, 0..length, with the introns taken
+        // out. Its xi and xf are 0 and 8,033, so asking Ensembl for repeats across them fetched
+        // chr14:0-8,033 -- the start of the chromosome, nowhere near the gene -- and drew
+        // whatever came back onto the transcript as though it belonged there. Nothing about
+        // the result looks wrong: it is a plausible set of elements in plausible places.
+        //
+        // So a child track is looked up across the GENOMIC span it carries, and every element
+        // is mapped back to a local coordinate. One that lands in an intron is not on the mRNA
+        // and is left out rather than slid to the nearest exon.
+        const spanOf = (track) => {
+            const child = !!(track.isChildCDNATrack && track.isChildCDNATrack());
+            if (!child) return { lo: Math.min(+track.xi, +track.xf), hi: Math.max(+track.xi, +track.xf), child: false };
+            const a = +track.gxi, b = +track.gxf;
+            if (!isFinite(a) || !isFinite(b)) return { lo: NaN, hi: NaN, child: true };
+            return { lo: Math.min(a, b), hi: Math.max(a, b), child: true };
+        };
+
         async function load(track) {
             const chr = track.chr || track.chromosome || '';
-            const xi = Math.min(+track.xi, +track.xf);
-            const xf = Math.max(+track.xi, +track.xf);
+            const span = spanOf(track);
+            const xi = span.lo, xf = span.hi;
             if (!chr || !isFinite(xi) || !isFinite(xf)) {
-                graph.setMessage(' ' + track.name + ' has no chromosome and range to look up.');
+                graph.setMessage(' ' + track.name + (span.child
+                    ? ' is a spliced transcript track and carries no genomic span, so there is'
+                        + ' nothing to look repeats up across. Load them on the gene track.'
+                    : ' has no chromosome and range to look up.'));
                 return null;
             }
-            const strand = (+track.strand >= 0) ? 1 : -1;
+            // THE GENE STRAND, NOT THE SLICE STRAND. track.strand is the strand of the genomic
+            // window on a pre-mRNA track, always +, while the annotations carry the gene's own.
+            // Reading the wrong one labelled every element on a minus-strand gene the wrong way
+            // round, and which way round it sits is the entire point of this track.
+            let strand = (+track.strand >= 0) ? 1 : -1;
+            try {
+                const St = await exec('baja/bio/track-strand.js');
+                strand = St.geneStrand(track);
+            } catch (e) { }
 
             const em = new EngineMonitor((m) => { try { log(m); } catch (e) { } });
             graph.setMessage(' Looking up repeats across ' + chr + ':' + Math.round(xi)
@@ -76,11 +106,24 @@ function (graph, genegraph_panel_layout, presetTrack) {
             // not a global, and `new Annotation(...)` below sits outside the try, so without
             // this the first repeat threw and no repeat was ever drawn.
             const Annotation = await exec('flexigraph/annotation.js');
-            let drawn = 0;
+            let drawn = 0, offTranscript = 0;
             for (const r of reps) {
                 if (NON_TE.indexOf(r.cls) >= 0) continue;
+                // Mapped onto the transcript when that is what this track is. An element the
+                // splicing removed is not on the mRNA; it is dropped and counted, because
+                // "fewer than you expected" needs a reason next to it.
+                let lo = r.start, hi = r.end;
+                if (span.child) {
+                    let a0 = null, a1 = null;
+                    try {
+                        a0 = track.genomicToLocal(r.start);
+                        a1 = track.genomicToLocal(r.end);
+                    } catch (e) { a0 = a1 = null; }
+                    if (a0 == null || a1 == null) { offTranscript++; continue; }
+                    lo = Math.min(a0, a1); hi = Math.max(a0, a1);
+                }
                 const a = new Annotation('repeat', r.name + ' (' + r.cls + ', ' + r.relative + ')',
-                    r.start, r.end);
+                    lo, hi);
                 a.color = COLOUR[r.cls] || COLOUR.other;
                 // The ones that exonize, facing the wrong way: drawn solid, everything else
                 // is background.
@@ -129,8 +172,11 @@ function (graph, genegraph_panel_layout, presetTrack) {
             });
 
             graph.setMessage(' ' + drawn + ' elements drawn on ' + track.name + ', '
-                + res.antisenseExonizing + ' antisense and exonization-capable.');
-            resolve({ result: res, repeats: reps, drawn: drawn });
+                + res.antisenseExonizing + ' antisense and exonization-capable.'
+                + (offTranscript ? (' ' + offTranscript + ' fall in introns and are not on this'
+                    + ' transcript.') : ''));
+            resolve({ result: res, repeats: reps, drawn: drawn, offTranscript: offTranscript,
+                track: track.name, region: res.region });
             return res;
         }
 

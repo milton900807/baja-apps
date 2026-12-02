@@ -3365,6 +3365,17 @@ fi
     "baja/manchester/menu/my-claude-usage.js:THE SAME SCRUBBER THE WAITING BADGE USES" \
     "py/ion-lib/claude_chat.py:THESE MESSAGES ARE SHOWN TO THE USER"
 
+  install_group "a transposable element layer can be asked for in the prompt" \
+    "baja/data/repeat-track.js:THE LOOKUP IS GENOMIC, AND A SPLICED TRACK IS NOT" \
+    "baja/data/repeat-track.js:THE GENE STRAND, NOT THE SLICE STRAND" \
+    "baja/manchester/menu/editor-capabilities.js:LOAD TRANSPOSABLE ELEMENTS AND REPEATS onto a track" \
+    "baja/manchester/menu/editor-capabilities.js:REPORTED FROM WHAT WAS DRAWN"
+
+  install_group "the compound rows make room for the off-target labels" \
+    "baja/manchester/menu/spread-compound-rows.js:GIVE THE COMPOUND ROWS ENOUGH ROOM FOR THE LABELS" \
+    "baja/manchester/menu/spread-compound-rows.js:THE STEP IS MEASURED, NOT PICKED" \
+    "baja/manchester/menu/run-off-targets.js:ROOM FOR THE LABELS BEFORE THEY START ARRIVING"
+
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
 #
 # A patch rather than a copy (manchester/karyotype.js is 20,000 lines and not otherwise part

@@ -3096,6 +3096,84 @@ function (graph, genegraph_panel_layout) {
             },
 
             {
+                name: 'load_transposable_elements',
+                summary: 'LOAD TRANSPOSABLE ELEMENTS AND REPEATS onto a track as a layer: the '
+                    + 'Ensembl repeat annotation for the track\u2019s own genomic span, drawn by '
+                    + 'class and labelled sense or antisense TO THE GENE. This is the answer to '
+                    + '"add a transposable element layer", "show transposable elements", "show '
+                    + 'the transposons", "load repeats", "where are the Alus", "SINEs", "LINEs", '
+                    + '"L1 elements", "repeat elements" and "RepeatMasker". The orientation is '
+                    + 'the point rather than a detail: an ANTISENSE SINE presents its poly(A) '
+                    + 'tail as a poly-T tract on the transcribed strand, which reads as a '
+                    + 'polypyrimidine tract and selects a cryptic 3\u2019 splice site downstream '
+                    + 'of it, so those are called out on their own. Maskers (simple repeats, low '
+                    + 'complexity, satellites) are counted but not drawn, because they would '
+                    + 'swamp the track and say nothing about splicing.',
+                needs: 'track',
+                params: {
+                    track: {
+                        type: 'string',
+                        about: 'which track, by name. Omit for the selected one, or when only '
+                            + 'one is open'
+                    }
+                },
+                run: async (a) => {
+                    const t = a.track ? matchTrack(a.track) : (oneSelTrack() || oneTrack());
+                    if (!t) { result('Which track? Name it, or click one first.'); return; }
+                    const r = await exec('baja/data/repeat-track.js', graph,
+                        genegraph_panel_layout, t);
+                    // REPORTED FROM WHAT WAS DRAWN. The module says its own piece in the panel
+                    // it opens; this says the one line that belongs in the result area, and it
+                    // takes the numbers from the return rather than from the request.
+                    if (!r) return r;
+                    const n = +r.drawn || 0;
+                    const anti = +((r.result && r.result.antisenseExonizing) || 0);
+                    if (!n) {
+                        result('No transposable elements were drawn on ' + (t.name || 'that track')
+                            + ((r.result && (r.result.warnings || [])[0])
+                                ? (': ' + r.result.warnings[0]) : '.'));
+                        return r;
+                    }
+                    result(n + ' element' + (n === 1 ? '' : 's') + ' on ' + (t.name || 'the track')
+                        + ', ' + anti + ' of them antisense SINE or SVA, which are the '
+                        + 'exonization candidates.'
+                        + (r.offTranscript ? (' ' + r.offTranscript + ' more fall in introns and '
+                            + 'are not on this transcript.') : ''));
+                    return r;
+                },
+                preview: (a) => {
+                    const t = a.track ? matchTrack(a.track) : (oneSelTrack() || oneTrack());
+                    return 'load the transposable elements and repeats onto '
+                        + (t ? (t.name || 'the track') : 'the track');
+                },
+                argBlocker: (a) => {
+                    const t = a.track ? matchTrack(a.track) : (oneSelTrack() || oneTrack());
+                    if (!t) {
+                        return a.track
+                            ? ('no single track matches \u201c' + a.track + '\u201d: open tracks are '
+                                + tracks().map((x) => x.name || '(unnamed)').join(', '))
+                            : 'say which track: there is more than one open';
+                    }
+                    // SAID BEFORE THE BUTTON, not after a lookup that returns nothing. The
+                    // repeats come from a genomic range, so a track with no chromosome has
+                    // nothing to ask about, and a spliced transcript track needs the genomic
+                    // span it carries rather than its local coordinates.
+                    if (!(t.chr || t.chromosome)) {
+                        return (t.name || 'that track') + ' has no chromosome on it, so there is '
+                            + 'no genomic range to look repeats up across';
+                    }
+                    try {
+                        if (t.isChildCDNATrack && t.isChildCDNATrack()
+                            && !(isFinite(+t.gxi) && isFinite(+t.gxf))) {
+                            return (t.name || 'that track') + ' is a spliced transcript and carries '
+                                + 'no genomic span, so load the repeats on the gene track instead';
+                        }
+                    } catch (e) { }
+                    return '';
+                }
+            },
+
+            {
                 // PROTEIN MOTIFS ARE A LAYER THE EDITOR ALREADY DRAWS, and "load protein
                 // motifs" was answered with "nothing in the editor does that" because the
                 // catalogue is the only thing a typed request can reach.
