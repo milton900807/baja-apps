@@ -3309,6 +3309,8 @@ fi
     "baja/bio/compound-target-match.js:MARK THE COMPOUND WITH ITS VERDICT, so the canvas can draw an AS badge" \
     "baja/bio/compound-target-match.js:XF IS EXCLUSIVE ON AN OLIGO, and reading it as inclusive refused every compound" \
     "baja/bio/track.js:ON EVERY OLIGO PAINT, MAKE SURE synthesisSequence IS THE ANTISENSE" \
+    "baja/bio/track.js:AND THE HELM IS RESPELLED TO MATCH, so the chemistry string and the sequence are" \
+    "baja/bio/compound-sequences.js:A STORED STRAND THAT READS AS AN ANTISENSE IS TRUSTED OVER THE DERIVED" \
     "baja/manchester/menu/select-compounds-on-reference.js:MARK ONLY: work out every verdict and draw the AS badges" \
     "baja/manchester/menu/compounds-editor.js:The badge rather than the selection" \
     "baja/manchester/menu/allele-selective-design.js:ALLELE-SELECTIVE BY CONSTRUCTION" \

@@ -4673,11 +4673,41 @@ return new Promise(async (resolve, reject) => {
         o.__synthesisAsWritten = o.synthesisSequence;
         o.synthesisSequence = rc;
         o.__synthesisFlipped = true;
-        // The chemistry string still spells the old strand, and its gapmer geometry is
-        // positional, so reversing the bases does not reverse the sugars and linkages with
-        // them. Flagged rather than rewritten: a wrong chemistry is a worse thing to guess at
-        // than a wrong sequence, and anything putting this in front of a vendor can now say so.
-        if (o.structure || o.helm) o.__synthesisStructureStale = true;
+
+        // AND THE HELM IS RESPELLED TO MATCH, so the chemistry string and the sequence are
+        // never describing two different molecules.
+        //
+        // Only the BASES change. A gapmer's geometry is positional -- five 2'-O-MOE wings, a
+        // ten-base DNA gap, five more wings, with the linkages that go with them -- and that
+        // layout belongs to the molecule's positions, not to its bases. So each (X) in the
+        // chain takes the base at that position in the corrected strand, and every sugar and
+        // linkage is left exactly where the designer put it. Rewriting those would be inventing
+        // chemistry; leaving them is keeping it.
+        //
+        // The original chain is kept too. If the count of bases in the chain does not match the
+        // strand, nothing is rewritten and the disagreement is flagged instead: a chain of a
+        // different length is describing a different molecule, and this cannot tell which.
+        const respell = (helm) => {
+          const str = '' + helm;
+          const end = str.indexOf('}');
+          const body = (end < 0) ? str : str.slice(0, end);
+          const rest = (end < 0) ? '' : str.slice(end);
+          let i = 0, bad = false;
+          const out = body.replace(/\(([ACGTUacgtu])\)/g, (m) => {
+            if (i >= rc.length) { bad = true; return m; }
+            return '(' + rc[i++] + ')';
+          });
+          if (bad || i !== rc.length) return null;      // a chain of another length
+          return out + rest;
+        };
+        for (const f of ['structure', 'helm']) {
+          if (!o[f]) continue;
+          const next = respell(o[f]);
+          if (next == null) { o.__synthesisStructureStale = true; continue; }
+          o['__' + f + 'AsWritten'] = o[f];
+          o[f] = next;
+          o.__synthesisStructureRespelled = true;
+        }
       } catch (e) { }
     }
 

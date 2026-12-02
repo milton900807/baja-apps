@@ -144,9 +144,41 @@ function () {
                         + JSON.stringify(('' + storedSingle).slice(0, 60));
                 }
                 if (t) {
-                    disagrees = !!(st && st !== rc(t));
-                    synthesis = rc(t);
-                    from = 'target';
+                    // A STORED STRAND THAT READS AS AN ANTISENSE IS TRUSTED OVER THE DERIVED
+                    // ONE, because the target this derives from may be the wrong ALLELE.
+                    //
+                    // Deriving rc(target) unconditionally was right about the field being
+                    // untrustworthy and wrong about what to do instead. Where a compound has no
+                    // stored targetSequence the target is read off the TRACK, which carries the
+                    // REFERENCE allele -- so for an allele-selective design this derived the
+                    // reverse complement of the wild-type copy, one base from the molecule that
+                    // was wanted, and handed it to the IDT and SynOligo exports as the strand to
+                    // order. That is the copy the design exists to spare.
+                    //
+                    // Which reading the stored field is in is measured, not assumed, the same
+                    // way track.js decides it on paint: if it reads as the SITE it is the target
+                    // and is derived from; if it reads as the site's complement it is an
+                    // antisense, of this allele or of another one, and it is the thing the
+                    // compound was built to be.
+                    const off = (a, b) => {
+                        let n = 0;
+                        const m = Math.min(a.length, b.length);
+                        if (a.length !== b.length) return Math.max(a.length, b.length);
+                        for (let i = 0; i < m; i++) if (a[i] !== b[i]) n++;
+                        return n;
+                    };
+                    const storedIsTarget = st ? (off(st, t) <= off(rc(st), t)) : true;
+                    if (st && !storedIsTarget) {
+                        synthesis = st;
+                        from = 'stored';
+                        // Still reported when the two differ: they differ exactly where the
+                        // design discriminates, which is the thing worth seeing.
+                        disagrees = (st !== rc(t));
+                    } else {
+                        disagrees = !!(st && st !== rc(t));
+                        synthesis = rc(t);
+                        from = 'target';
+                    }
                 } else if (st) {
                     synthesis = st;
                     from = 'stored';
