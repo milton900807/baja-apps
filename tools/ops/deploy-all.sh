@@ -213,6 +213,20 @@ if [[ $DO_API -eq 1 ]]; then
     say "  install-global-groups.py is not at ${REF:0:12}; skipped."
   fi
 
+  # A member named in the group was a stranger to every file. /groups/members writes the group
+  # document and nothing else, while collabUserMayAccess allowed the owner, the folder .share
+  # and /public -- so somebody added to a group after a project was shared with it saw the
+  # project listed and was refused when opening it. The check reads the group itself rather
+  # than copying membership into .share files, where it would drift: removing a member would
+  # leave the grant behind, and a project shared later would miss it. A patch rather than a
+  # copy, because /opt/baja-server has no src/; it refuses any build it does not recognise.
+  step "A member of a group may open the projects shared with it"
+  if curl -fsSL "$RAW/$REF/tools/hotfix/install-group-file-access.py" -o "$TMP/gfa.py" 2>/dev/null; then
+    python3 "$TMP/gfa.py" "$SERVER_DIR" || say "  Not applied (see above). Everything else carries on."
+  else
+    say "  install-group-file-access.py is not at ${REF:0:12}; skipped."
+  fi
+
   step "Administering subscriptions, and a subscription for a whole domain"
   if curl -fsSL "$RAW/$REF/tools/hotfix/install-subscription-admin.py" -o "$TMP/subadm.py" 2>/dev/null; then
     python3 "$TMP/subadm.py" "$SERVER_DIR" || say "  Not applied (see above). Everything else carries on."
@@ -3422,6 +3436,25 @@ fi
     "baja/chem/chemistry-rules-panel.js:THE THIRD COLUMN IS THE ONE THAT MATTERS" \
     "baja/bio/compound-filter.js:A NAMED SUGAR, MATCHED THE WAY SOMEBODY WRITES IT" \
     "baja/manchester/menu/editor-capabilities.js:SHOW THE CHEMISTRY DESIGN RULES, what each one is for"
+
+  # ---- a project shared with a group is in the member's list, and opens ------------
+  #
+  # Reported as "since jeffmilto@gmail.com is a member of the VRI group that user should
+  # see the same thing on the project page". Two separate faults, either of which alone
+  # looks like the whole bug.
+  #
+  # The LISTING walked the signed-in person's own folders and nothing else, so a project
+  # owned by somebody else and shared with a group was never looked for. The group
+  # already records each project's path and owner, so the list is read from the group
+  # rather than by walking another person's drive, and only for groups the server says
+  # are theirs -- group names are global, so the list of groups is not the list of
+  # groups whose work is theirs.
+  #
+  # The ACCESS CHECK is the server half and is patched below: listing a project somebody
+  # cannot open would have turned one fault into a row that fails when pressed.
+  install_group "a project shared with a group is in the member's list" \
+    "project/projects-screen.js:A PROJECT SHARED WITH A GROUP IS IN THE LIST, WHOEVER OWNS THE FOLDER IT LIVES IN" \
+    "project/projects-screen.js:THE GROUPS FIRST, because they are part of WHERE the list comes from"
 
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
 #
