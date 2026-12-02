@@ -218,6 +218,37 @@ function (graph, selectedTrack, genegraph_panel_layout, presetModality, presetWi
     // of them. Two guesses were two too many: the track now publishes where both the
     // amino-acid row and its index numbers actually are, and __peptideFloorY takes the highest
     // of them plus a row. A row that moves in track.js moves the compounds with it.
+    // ---- THE TWO SEQUENCE FIELDS -----------------------------------------------------
+    //
+    // sequence IS THE TARGET, in the REFERENCE GENOME frame, and synthesisSequence is what
+    // gets ordered. baja/bio/compound-frames.js owns the conversion between them, so the
+    // strand is applied in one place rather than taken from whatever frame the server was
+    // working in.
+    // Loaded on first use: this module's body is not async, and the writers run inside a
+    // synchronous forEach over the candidates, so both are in hand before that loop starts.
+    let __frames = null, __strandMod = null;
+    const __loadFrames = async () => {
+        if (!__frames) { try { __frames = await exec('baja/bio/compound-frames.js'); } catch (e) { __frames = null; } }
+        if (!__strandMod) { try { __strandMod = await exec('baja/bio/track-strand.js'); } catch (e) { __strandMod = null; } }
+        return !!__frames;
+    };
+    // THE GENE'S STRAND, NOT THE TRACK'S. On a pre-mRNA track the stored slice is the plus
+    // strand and track.strand says '+' whichever way the gene in it runs; the annotations
+    // carry the real answer. Same source as the protein readings and the antisense check.
+    const __geneStrand = (t) => {
+        try { return __strandMod.geneStrand(t); } catch (e) { return (+((t && t.strand) || 0) < 0) ? -1 : 1; }
+    };
+    // The reference under a candidate, for measuring which frame its site came back in.
+    // Deliberately asked of the track rather than worked out: what the server returns depends
+    // on which sequence it was sent, and the track is the one thing that is not a convention.
+    const __refUnder = (t, xi, xf) => {
+        try {
+            const lo = Math.min(+xi, +xf), hi = Math.max(+xi, +xf);
+            if (!isFinite(lo) || !isFinite(hi) || hi <= lo) return '';
+            return ('' + (t.getSequenceRange(lo, hi) || '')).toUpperCase();
+        } catch (e) { return ''; }
+    };
+
     const OLIGO_FLOOR_Y = 0.2;      // the floor when a track shows no peptide row at all
     const OLIGO_ROW_STEP = 0.12;    // one row up: enough to clear a compound and its labels
     const OLIGO_ROW_MAX = 24;       // a ceiling, so a pathological set cannot climb forever
@@ -1275,10 +1306,34 @@ function (graph, selectedTrack, genegraph_panel_layout, presetModality, presetWi
                                 // the application already puts the track range here (see
                                 // modify-properties-panel.js, the paste panels, the ELN); these
                                 // two were the odd ones out.
-                                oligo.sequence = target;
-                                oligo.synthesisSequence = antisense;
-                                oligo.targetSequence = target;
-                                oligo.targetSite = target;
+                                // THE TARGET IN THE REFERENCE GENOME FRAME, AND THE ORDERING
+                                // STRAND DERIVED FROM IT.
+                                //
+                                // c.target_site_input_alphabet comes back in whatever frame the
+                                // designer was HANDED, and on a minus-strand track that is the
+                                // mRNA -- so this field held the genomic site for some compounds
+                                // and its reverse complement for others, and every reader had to
+                                // guess which. The target is what gets laid against the track to
+                                // read an allele off, so it has to be the frame the track is in.
+                                //
+                                // And the ordering strand was c.antisense_display, the server's
+                                // rendering of whatever it was working in. Derived here instead,
+                                // from the target and the GENE strand, which is one rule rather
+                                // than a dependency on which sequence the caller happened to send.
+                                if (__frames) {
+                                    __frames.store(oligo, {
+                                        target: target, geneStrand: __geneStrand(selectedTrack),
+                                        refAt: __refUnder(selectedTrack, xi, xf)
+                                    });
+                                } else {
+                                    // The helper could not be loaded. Writing nothing would leave
+                                    // a compound with no sequence at all, which is worse than the
+                                    // frame it used to be stored in.
+                                    oligo.sequence = target;
+                                    oligo.synthesisSequence = antisense;
+                                    oligo.targetSequence = target;
+                                    oligo.targetSite = target;
+                                }
                                 // WHICH RESIDUES DO THE DISCRIMINATING, recorded now rather than re-derived
                                 // when drawing. At this moment both sides are in hand and unambiguous: the
                                 // site this candidate was designed from, and the track's own sequence where
@@ -1383,6 +1438,9 @@ function (graph, selectedTrack, genegraph_panel_layout, presetModality, presetWi
                         }
                         return oligos;
                     }
+                    // The sequence helpers before the compounds are built: the builder below is
+                    // a plain function and cannot wait for them itself.
+                    await __loadFrames();
                     const gapmerArray = buildGapmerArray(r, {
                         strand: selectedTrack.strand,
                         y: OLIGO_FLOOR_Y,
@@ -1944,10 +2002,34 @@ function (graph, selectedTrack, genegraph_panel_layout, presetModality, presetWi
                                 // the application already puts the track range here (see
                                 // modify-properties-panel.js, the paste panels, the ELN); these
                                 // two were the odd ones out.
-                                oligo.sequence = target;
-                                oligo.synthesisSequence = antisense;
-                                oligo.targetSequence = target;
-                                oligo.targetSite = target;
+                                // THE TARGET IN THE REFERENCE GENOME FRAME, AND THE ORDERING
+                                // STRAND DERIVED FROM IT.
+                                //
+                                // c.target_site_input_alphabet comes back in whatever frame the
+                                // designer was HANDED, and on a minus-strand track that is the
+                                // mRNA -- so this field held the genomic site for some compounds
+                                // and its reverse complement for others, and every reader had to
+                                // guess which. The target is what gets laid against the track to
+                                // read an allele off, so it has to be the frame the track is in.
+                                //
+                                // And the ordering strand was c.antisense_display, the server's
+                                // rendering of whatever it was working in. Derived here instead,
+                                // from the target and the GENE strand, which is one rule rather
+                                // than a dependency on which sequence the caller happened to send.
+                                if (__frames) {
+                                    __frames.store(oligo, {
+                                        target: target, geneStrand: __geneStrand(selectedTrack),
+                                        refAt: __refUnder(selectedTrack, xi, xf)
+                                    });
+                                } else {
+                                    // The helper could not be loaded. Writing nothing would leave
+                                    // a compound with no sequence at all, which is worse than the
+                                    // frame it used to be stored in.
+                                    oligo.sequence = target;
+                                    oligo.synthesisSequence = antisense;
+                                    oligo.targetSequence = target;
+                                    oligo.targetSite = target;
+                                }
                                 oligo.targetSiteRna = c.target_site_rna || null;
                                 oligo.antisense = antisense;
                                 oligo.antisenseCoreRna = c.antisense_core_rna || null;
@@ -2064,6 +2146,9 @@ function (graph, selectedTrack, genegraph_panel_layout, presetModality, presetWi
                     // for 100 came back with 48, because that is how many fit without
                     // overlapping. Saying so stops a short list reading as a failed run.
                     const __askedMax = Math.max(1, parseInt(json_input.top_n) || 100);
+                    // The sequence helpers before the compounds are built: the builder below is
+                    // a plain function and cannot wait for them itself.
+                    await __loadFrames();
                     const stericBlockingArray = buildStericBlockingArray(r, {
                         strand: selectedTrack.strand,
                         y: OLIGO_FLOOR_Y,

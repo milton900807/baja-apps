@@ -3384,6 +3384,12 @@ fi
     "baja/manchester/menu/allele-selective-design.js:WHERE THIS CANDIDATE SITS ON THE TRACK" \
     "baja/manchester/menu/allele-selective-design.js:THE OLIGO AND ITS FOOTPRINT ARE DIFFERENT LENGTHS ACROSS A JUNCTION"
 
+  install_group "the target is the reference frame and the synthesis strand is derived" \
+    "baja/bio/compound-frames.js:THE TWO SEQUENCE FIELDS A DESIGNER WRITES, EACH MEANING ONE THING" \
+    "baja/bio/compound-frames.js:AND THE SYNTHESIS STRAND IS DERIVED, NOT TAKEN" \
+    "baja/manchester/menu/track-design-menu.js:THE TARGET IN THE REFERENCE GENOME FRAME, AND THE ORDERING" \
+    "baja/manchester/menu/track-design-menu.js:sequence IS THE TARGET, in the REFERENCE GENOME frame"
+
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
 #
 # A patch rather than a copy (manchester/karyotype.js is 20,000 lines and not otherwise part
