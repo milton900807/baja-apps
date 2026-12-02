@@ -1,82 +1,157 @@
-// A PROJECT IN A GROUP IS REACHABLE BY THE PEOPLE IN THAT GROUP.
+// A PROJECT IN A GROUP IS REACHABLE BY THE PEOPLE IN THAT GROUP, AND NOTHING ELSE IS.
 //
 //     node tools/test/group-access.js
 //
-// Sharing a project with a group writes each member into the folder's .share, which works for
-// the members who were in the group AT THE TIME. Adding somebody afterwards writes the group
-// file and nothing else, so a person named in a group still could not open the projects
-// assigned to it: the group said they were a member and every file said they were a stranger.
-// Signed in as jeff@violetresearch.org the projects page showed four projects; signed in as
-// jeffmilto@gmail.com, a member of the same group, it showed none.
+// Adding somebody to a group writes the group file and nothing else, so a person named in a
+// group still could not open the projects assigned to it: the group said they were a member and
+// every file said they were a stranger.
 //
-// ASKED OF THE GROUP RATHER THAN COPIED INTO THE FILES. Writing the new member into every
-// project's .share would work once and then drift: removing them from the group would leave the
-// grants behind, and a project added later would miss them again.
+// THE PATHS ARE IN TWO DIFFERENT FRAMES, which is what the first version of this got wrong and
+// what this file now exists to pin down. A group records a project the way the client names it,
+// beginning at the owner's encoded address:
 //
-// THIS WIDENS A FILE ACCESS CHECK, so what it must NOT do is most of what is tested here. It
-// grants the project folders a group explicitly lists, to the addresses that group explicitly
-// names, and nothing else: not another folder of the same owner, not a sibling folder whose
-// name merely starts the same, and never anybody by their domain.
+//     /7587630b...e64e7/projects/dnm1.project
 //
-// The function is lifted out of the server source and run, rather than described, because the
-// thing that can be wrong about it is the path matching.
+// while the check is handed the path on disk, beginning at the drive:
+//
+//     /home/ubuntu/baja-users/7587630b...e64e7/projects/dnm1.project
+//
+// The first version compared those whole, so the grant fired for nobody -- and its test passed,
+// because the test handed it drive-relative paths on BOTH sides. That is the assumption being
+// tested here, so the fixtures below are absolute on the canon side and drive-relative on the
+// group side, which is what the two sides actually hold.
+//
+// AND A PROJECT IS NOT THE FOLDER IT SITS IN. These projects live together in one "projects"
+// folder, so granting the containing folder would grant every project in the account, including
+// ones nobody put in a group. A project is the .project file plus the files that file lists.
+//
+// THIS WIDENS A FILE ACCESS CHECK, so most of what is tested here is what it must NOT grant.
+// The function is lifted out of the server source and run against real files on disk, rather
+// than described, because the thing that can be wrong about it is the path matching.
 const fs = require('fs');
+const path = require('path');
+const os = require('os');
+
 const SRV = process.env.BAJA_SERVER_SRC || '/home/claude/baja-server/src/index.ts';
 if (!fs.existsSync(SRV)) {
-    // The server lives in its own repository. Where this checkout has no copy of it there is
-    // nothing to test, and saying so is better than passing on an empty assertion.
     console.log('ok   (baja-server is not in this checkout; skipped)');
     process.exit(0);
 }
 const src = fs.readFileSync(SRV, 'utf8');
 const a = src.indexOf('function groupGrantsAccess(');
-const b = src.indexOf('\n}', a);
-let body = src.slice(a, b + 2).replace(/: string/g, '').replace(/: boolean/g, '')
-    .replace(/: any\[\]/g, '').replace(/: any/g, '').replace(/\(m: any\)/g, '(m)');
+const b = src.indexOf('\n}\n', a);
+const body = src.slice(a, b + 3)
+    .replace(/: string\[\]/g, '').replace(/: string/g, '').replace(/: boolean/g, '')
+    .replace(/: any\[\]/g, '').replace(/: any/g, '');
+
+// ---- a drive that looks like the real one ---------------------------------------------
+const USERS = fs.mkdtempSync(path.join(os.tmpdir(), 'baja-users-'));
+const OWNER = 'a'.repeat(64);          // an encoded address is 64 hex characters
+const OTHER = 'b'.repeat(64);          // somebody else entirely
+
+const put = (rel, obj) => {
+    const abs = path.join(USERS, rel);
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    fs.writeFileSync(abs, typeof obj === 'string' ? obj : JSON.stringify(obj));
+    return abs;
+};
+
+// The project in the group, and what it is made of.
+put(OWNER + '/projects/dnm1.project', {
+    kind: 'project', name: 'dnm1',
+    primary: '/' + OWNER + '/designs/dnm1.baja',
+    files: [
+        { path: '/' + OWNER + '/designs/dnm1.baja', role: 'design' },
+        { path: '/' + OWNER + '/costs/dnm1.xlsx', role: 'workbook' }
+    ]
+});
+put(OWNER + '/designs/dnm1.baja', { kind: 'design' });
+put(OWNER + '/costs/dnm1.xlsx', 'not json at all');
+
+// A project of the SAME owner, in the SAME folder, that nobody put in a group.
+put(OWNER + '/projects/sptlc2.project', { kind: 'project', name: 'sptlc2', files: [] });
+
+// A project that names somebody else's file. Writing another person's path into your own
+// project document must not reach it.
+put(OWNER + '/projects/greedy.project', {
+    kind: 'project', name: 'greedy',
+    files: [{ path: '/' + OTHER + '/designs/secret.baja' }]
+});
+put(OTHER + '/designs/secret.baja', { kind: 'design' });
+
 const GROUPS = [];
-const fn = new Function('allGroups', body + '; return groupGrantsAccess;')(() => GROUPS);
+const fn = new Function('allGroups', 'fs', 'path', 'userData', 'pako', 'stringToBinary',
+    body + '; return groupGrantsAccess;')(
+    () => GROUPS, fs, path, USERS,
+    // The real files above are written uncompressed, which is the branch a plain .project takes.
+    { inflate: () => { throw new Error('not compressed'); } }, (x) => x);
 
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
+const abs = (rel) => path.join(USERS, rel);
 
 GROUPS.push({
     slug: 'vri', name: 'VRI',
     members: ['jeff@violetresearch.org', 'jeffmilto@gmail.com'],
-    projects: [{ path: '/jeff%40violetresearch.org/SPTLC2/sptlc2.project', owner: 'jeff@violetresearch.org' }]
+    projects: [
+        { path: '/' + OWNER + '/projects/dnm1.project', owner: 'jeff@violetresearch.org' },
+        { path: '/' + OWNER + '/projects/greedy.project', owner: 'jeff@violetresearch.org' }
+    ]
 });
-GROUPS.push({
-    slug: 'other', name: 'Other', members: ['someone@else.com'],
-    projects: [{ path: '/someone%40else.com/Secret/secret.project' }]
-});
 
-const P = '/jeff%40violetresearch.org/SPTLC2/sptlc2.project';
-const DIR = '/jeff%40violetresearch.org/SPTLC2';
+const M = 'jeffmilto@gmail.com';
 
-ok(fn(P, 'jeffmilto@gmail.com') === true, 'a member reaches the project file');
-ok(fn(DIR, 'jeffmilto@gmail.com') === true, 'and the folder it lives in');
-ok(fn(DIR + '/sptlc2-design.baja', 'jeffmilto@gmail.com') === true, 'and a file beside it');
-ok(fn(DIR + '/designs/old/x.baja', 'jeffmilto@gmail.com') === true, 'and one further down');
-ok(fn(P, 'JeffMilto@Gmail.com') === true, 'the address is matched without regard to case');
-ok(fn('/jeff%40violetresearch.org//SPTLC2/', 'jeffmilto@gmail.com') === true,
-   'and a doubled or trailing separator is the same path');
+// ---- what a member must be able to open ------------------------------------------------
+ok(fn(abs(OWNER + '/projects/dnm1.project'), M) === true,
+   'a member reaches the project file, named on disk as the server names it');
+ok(fn(abs(OWNER + '/designs/dnm1.baja'), M) === true,
+   'and the design the project says it is');
+ok(fn(abs(OWNER + '/costs/dnm1.xlsx'), M) === true,
+   'and the workbook it lists');
+ok(fn(abs(OWNER + '/designs/dnm1.baja/layer-3.json'), M) === true,
+   'and a file inside a listed path, because a design is as often a folder');
+ok(fn(abs(OWNER + '/PROJECTS/DNM1.PROJECT'), M) === true,
+   'the same path in another case is the same path');
+ok(fn(abs(OWNER + '//projects///dnm1.project'), M) === true,
+   'and a doubled separator is the same path');
 
-console.log('--- and nothing else');
-ok(fn(P, 'nobody@elsewhere.com') === false, 'somebody in no group gets nothing');
-ok(fn('/someone%40else.com/Secret/secret.project', 'jeffmilto@gmail.com') === false,
-   'a project in a group they are NOT in stays shut');
-ok(fn('/jeff%40violetresearch.org/Private/notes.baja', 'jeffmilto@gmail.com') === false,
+// ---- and what it must NOT grant ---------------------------------------------------------
+ok(fn(abs(OWNER + '/projects/sptlc2.project'), M) === false,
+   'a project in the SAME folder that nobody put in the group stays shut');
+ok(fn(abs(OWNER + '/projects'), M) === false,
+   'and the folder holding them is not itself granted');
+ok(fn(abs(OWNER + '/projects/dnm1.project.bak'), M) === false,
+   'a longer name that merely starts the same is not the project');
+ok(fn(abs(OWNER + '/designs/dnm1.baja2'), M) === false,
+   'nor a longer name beside a listed file');
+ok(fn(abs(OTHER + '/designs/secret.baja'), M) === false,
+   'a file listed under ANOTHER owner is not reached through a project document');
+ok(fn(abs(OWNER + '/notes/private.md'), M) === false,
    'another folder of the same owner is not opened by the group');
-// The boundary check: a sibling folder whose name starts with the shared one.
-ok(fn('/jeff%40violetresearch.org/SPTLC2-archive/x.baja', 'jeffmilto@gmail.com') === false,
-   'and SPTLC2-archive is not SPTLC2');
-ok(fn(P, '') === false, 'no user, no access');
-ok(fn('', 'jeffmilto@gmail.com') === false, 'no path, no access');
+ok(fn(abs(OWNER + '/projects/dnm1.project'), 'nobody@elsewhere.com') === false,
+   'somebody in no group gets nothing');
+ok(fn(abs(OWNER + '/projects/dnm1.project'), 'JeffMilto@Gmail.com') === true,
+   'the address is matched without regard to case');
+ok(fn('', M) === false, 'no path, no access');
+ok(fn(abs(OWNER + '/projects/dnm1.project'), '') === false, 'no user, no access');
+
 // It is not a domain rule.
-GROUPS.push({ slug: 'dom', name: 'Dom', members: ['boss@violetresearch.org'],
-    projects: [{ path: '/boss%40violetresearch.org/X/x.project' }] });
-ok(fn('/boss%40violetresearch.org/X/x.project', 'jeffmilto@gmail.com') === false,
+GROUPS.push({
+    slug: 'dom', name: 'Dom', members: ['boss@violetresearch.org'],
+    projects: [{ path: '/' + OTHER + '/projects/x.project' }]
+});
+put(OTHER + '/projects/x.project', { kind: 'project', files: [] });
+ok(fn(abs(OTHER + '/projects/x.project'), M) === false,
    'and another group at the same domain admits nobody by domain');
 
+// A group whose project file is gone grants the file nothing and does not throw.
+GROUPS.push({ slug: 'gone', name: 'Gone', members: [M],
+    projects: [{ path: '/' + OWNER + '/projects/vanished.project' }] });
+let threw = false;
+try { fn(abs(OWNER + '/notes/private.md'), M); } catch (e) { threw = true; }
+ok(!threw, 'a project file that is not there is skipped rather than thrown over');
+
+try { fs.rmSync(USERS, { recursive: true, force: true }); } catch (e) { }
 
 // ---- and the rule stays in ONE place ---------------------------------------------------
 //
