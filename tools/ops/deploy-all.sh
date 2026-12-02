@@ -3414,6 +3414,15 @@ fi
     "baja/bio/compound-filter.js:run reads as CCCC, so asking the target would answer a different question" \
     "baja/manchester/menu/editor-capabilities.js:A RUN OF BASES IN THE STRAND THAT GETS MADE"
 
+  install_group "filter compounds by chemistry, with the reason for each rule" \
+    "baja/chem/chemistry-of.js:WHAT A COMPOUND IS MADE OF, READ OFF ITS HELM" \
+    "baja/chem/chemistry-of.js:ONE READER, BECAUSE THE VOCABULARY IS ALREADY IN FOUR PLACES" \
+    "baja/chem/chemistry-rules.js:THE DESIGN RULES, EACH WITH THE REASON IT EXISTS" \
+    "baja/chem/chemistry-rules.js:A RULE THAT CANNOT BE JUDGED IS NOT A RULE THAT PASSED" \
+    "baja/chem/chemistry-rules-panel.js:THE THIRD COLUMN IS THE ONE THAT MATTERS" \
+    "baja/bio/compound-filter.js:A NAMED SUGAR, MATCHED THE WAY SOMEBODY WRITES IT" \
+    "baja/manchester/menu/editor-capabilities.js:SHOW THE CHEMISTRY DESIGN RULES, what each one is for"
+
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
 #
 # A patch rather than a copy (manchester/karyotype.js is 20,000 lines and not otherwise part

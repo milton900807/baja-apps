@@ -4131,6 +4131,66 @@ function (graph, genegraph_panel_layout) {
                 run: () => { selectVariants([]); result('Variant selection cleared.'); }
             },
             {
+                name: 'show_chemistry_rules',
+                summary: 'SHOW THE CHEMISTRY DESIGN RULES, what each one is for, and what each would '
+                    + 'do to the compounds here: how many pass it, how many break it, and how many '
+                    + 'cannot be judged on it. The rules come from The Chemistry of RNA Therapeutics '
+                    + 'and each is shown with the reason it exists and the chapter it is from, so a '
+                    + 'compound dropped by one can be argued with. This is what "show the design '
+                    + 'rules", "what are the chemistry filters", "why was that one filtered out", '
+                    + '"explain the filters", "which rules do these break" and "check the '
+                    + 'chemistry" all mean. Each rule it can act on carries a button to select the '
+                    + 'compounds breaking it.',
+                needs: 'compounds',
+                params: {
+                    scope: {
+                        type: 'enum', values: ['selected', 'all'],
+                        about: 'omit to report on the selection when there is one and on everything '
+                            + 'when there is not'
+                    }
+                },
+                count: (a) => {
+                    const sel = selectedCompoundSet();
+                    const useSel = (a.scope !== 'all' && sel.size > 0);
+                    return useSel ? sel.size : crows().length;
+                },
+                run: async (a) => {
+                    let r = null;
+                    try { r = await exec('baja/chem/chemistry-rules-panel.js', graph, genegraph_panel_layout, a); }
+                    catch (e) { result('Could not read the chemistry: ' + (e && e.message ? e.message : e)); return; }
+                    if (!r || !r.compounds) { result('There are no compounds here to check.'); return; }
+                    // REPORTED FROM THE TALLY THE PANEL DREW, not counted again here: two counts
+                    // of one thing is how a panel and a sentence come to disagree about the
+                    // same compounds.
+                    let broke = 0, worst = null;
+                    for (const k of Object.keys(r.tally || {})) {
+                        const t = r.tally[k];
+                        if (t.broke > broke) { broke = t.broke; worst = k; }
+                    }
+                    // Named the way the rule names itself. compound-filter already turns a key
+                    // into the rule's own label for its descriptions, so the sentence here and
+                    // the one on a filter say the same words for the same rule.
+                    const label = (() => {
+                        try { return F.ruleLabel(worst); } catch (e) { return '' + worst; }
+                    })();
+                    result('The design rules are listed with the reason for each and what it would do '
+                        + 'to these ' + r.compounds + ' compound' + (r.compounds === 1 ? '' : 's')
+                        + (broke ? ('. The one most of them break is ' + label + ', at '
+                            + broke + '.') : '. None of them is broken by any of these.')
+                        + (r.unreadable ? (' ' + r.unreadable + ' carry no chemistry this can read, so '
+                            + 'the rules about the gap and the backbone are not judged on them.') : ''));
+                    return r;
+                },
+                preview: (a) => {
+                    const sel = selectedCompoundSet();
+                    const useSel = (a.scope !== 'all' && sel.size > 0);
+                    const n = useSel ? sel.size : crows().length;
+                    return 'show the chemistry design rules and what each would do to '
+                        + n + ' ' + (useSel ? 'selected ' : '') + 'compound' + (n === 1 ? '' : 's');
+                }
+            },
+
+            {
                 name: 'select_compounds',
                 summary: 'Select the compounds (ASOs, siRNAs) matching a FILTER on score band, the '
                     + "scorer's own flags, score, GC, Tm, length, off-target count, modality, name, "
@@ -4138,8 +4198,14 @@ function (graph, genegraph_panel_layout) {
                     + '"find all the G-quartets", "find all g quartet structures", "which ones have '
                     + 'GGGG", "show me the G-quadruplexes", "any G4 motifs", "compounds with a G '
                     + 'run" and "anything with a CpG" all mean: a G-quartet is four G in a row in '
-                    + 'the OLIGO, so motif GGGG. This describes compounds by their properties; it '
-                    + 'does not act on what is already selected.',
+                    + 'the OLIGO, so motif GGGG. IT ALSO FILTERS ON CHEMISTRY, read off the HELM: '
+                    + 'the sugar it is built with, the backbone, the phosphorothioate percentage, '
+                    + 'the central DNA gap, the scaffold, a modified nucleobase, and whether it '
+                    + 'passes or breaks the design rules from The Chemistry of RNA Therapeutics. '
+                    + 'So "select the MOE gapmers", "the ones with no DNA gap", "anything fully '
+                    + 'phosphorothioate", "the morpholinos", "which ones carry 5-methyl-C" and '
+                    + '"everything that breaks a design rule" are all this. This describes '
+                    + 'compounds by their properties; it does not act on what is already selected.',
                 needs: 'compounds',
                 params: {
                     band: { type: 'enum', values: ['red', 'amber', 'notred', 'green'], about: 'red is flagged, amber is red or orange, green is best' },
@@ -4183,6 +4249,54 @@ function (graph, genegraph_panel_layout) {
                             + 'itself, which is a synthesis and a toxicity problem; the target '
                             + 'carries CCCC there, so asking the target answers a different '
                             + 'question. Written as DNA or RNA, either reads the same'
+                    },
+                    chemistry: {
+                        type: 'string',
+                        about: "a sugar chemistry the compound is built with, written any way: "
+                            + "2'-MOE or MOE, 2'-OMe or OMe, 2'-F, LNA, cEt, ENA, GNA, UNA, DNA, "
+                            + 'RNA, PMO (morpholino) or PNA. Matches a compound carrying ANY '
+                            + 'residue of it, which is what "the MOE gapmers" means'
+                    },
+                    backbone: {
+                        type: 'enum', values: ['ps', 'po', 'mixed', 'neutral'],
+                        about: 'ps: predominantly phosphorothioate, which is what an antisense '
+                            + 'oligonucleotide uses for nuclease resistance and protein binding. '
+                            + 'po: predominantly phosphodiester. mixed: carries both. neutral: a '
+                            + 'phosphorodiamidate morpholino or a PNA, which carry no charge'
+                    },
+                    ps_min: { type: 'number', about: 'the least phosphorothioate, as a percentage of the linkages' },
+                    ps_max: { type: 'number', about: 'the most phosphorothioate, as a percentage' },
+                    has_gap: {
+                        type: 'boolean',
+                        about: 'true for a compound with a central DNA gap, which is what recruits '
+                            + 'RNase H: the gapmers. false for one without, which is a steric '
+                            + 'blocker whatever else it carries. A compound whose chemistry cannot '
+                            + 'be read is in NEITHER set'
+                    },
+                    gap_min: { type: 'number', about: 'the shortest DNA gap, in nucleotides' },
+                    gap_max: { type: 'number', about: 'the longest DNA gap' },
+                    scaffold: {
+                        type: 'enum', values: ['dna', 'rna', 'mixed', 'morpholino', 'pna'],
+                        about: 'what the whole chain is built on, for a request about PMOs or PNAs '
+                            + 'as a class rather than about one residue'
+                    },
+                    base_mod: {
+                        type: 'string',
+                        about: 'a modified nucleobase it carries: 5-methyl-C, pseudouridine, '
+                            + 'N1-methyl-pseudouridine, inosine'
+                    },
+                    breaks_rule: {
+                        type: 'string',
+                        about: 'the key of one design rule the compound FAILS. show_chemistry_rules '
+                            + 'lists the keys, what each one checks and why it exists'
+                    },
+                    passes_rule: { type: 'string', about: 'the key of one design rule it passes' },
+                    breaks_any_rule: {
+                        type: 'boolean',
+                        about: 'true for every compound failing at least one design rule, false for '
+                            + 'the ones that fail none. A rule that could not be judged -- a Tm with '
+                            + 'no chemistry-aware value, a gap with no chemistry string -- counts as '
+                            + 'neither passed nor broken'
                     },
                     name_contains: { type: 'string' }
                 },

@@ -33,6 +33,61 @@ function () {
     // The scorer's own words, keyed so a spec can name one. The patterns match the notes the
     // python designers write, which are also what track-design-menu.js builds the red label
     // from -- so a tick here and the text on the canvas mean the same thing.
+    // Wrapped as an async body because the chemistry readers below are exec-loaded, and
+    // every caller already awaits this module.
+    return (async () => {
+    // ---- CHEMISTRY ---------------------------------------------------------------------
+    //
+    // Read off the HELM by one module, the same one the panel and the rule checks use, so a
+    // compound is not one chemistry in the filter and another on the canvas. Both are optional:
+    // a filter that cannot read chemistry still filters on everything else rather than failing.
+    let CHEM = null, RULES = null;
+    try { CHEM = await exec('baja/chem/chemistry-of.js'); } catch (e) { CHEM = null; }
+    try { RULES = await exec('baja/chem/chemistry-rules.js'); } catch (e) { RULES = null; }
+    // Cached per compound, because a filter runs over every compound on every keystroke of a
+    // panel and parsing a HELM is not free. Keyed on the chemistry string itself, so a compound
+    // whose chemistry was respelled is read again.
+    const __chemCache = new WeakMap();
+    const chemOf = (o) => {
+        if (!CHEM || !o) return null;
+        const key = '' + ((o.structure || o.helm) || '');
+        const hit = __chemCache.get(o);
+        if (hit && hit.key === key) return hit.c;
+        const c = CHEM.of(o);
+        __chemCache.set(o, { key: key, c: c });
+        return c;
+    };
+    const rulesOf = (o) => (RULES ? RULES.check(o, chemOf(o)) : null);
+    // A rule named in a filter description, in the words the rule gives itself rather than by
+    // its key: "breaking GC 40 to 60 percent" reads as a sentence, "breaking gapmer_gc_40_60"
+    // reads as a leaked identifier.
+    const ruleLabel = (k) => {
+        try {
+            const r = RULES && RULES.byKey(k);
+            return r ? ('\u201c' + r.label + '\u201d') : ('' + k);
+        } catch (e) { return '' + k; }
+    };
+    // A NAMED SUGAR, MATCHED THE WAY SOMEBODY WRITES IT. "MOE", "2'-MOE", "2-MOE" and "moe"
+    // are one chemistry, and so are "2'-F", "2F" and "fl2r" -- the last being the token the
+    // HELM itself uses. Stripping the punctuation is not enough on its own: it makes "2moe"
+    // of one and "moe" of the other, which do not match. So a name is resolved through the
+    // SAME token table the reader uses, in both directions, and only then compared.
+    const __chemKey = (x) => ('' + (x || '')).toLowerCase().replace(/[^a-z0-9]/g, '');
+    const __prettyOf = (name) => {
+        if (!CHEM) return __chemKey(name);
+        const raw = ('' + (name || '')).trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+        // The token form: moe, fl2r, lna, d, m.
+        for (const tok of Object.keys(CHEM.SUGAR)) {
+            if (__chemKey(tok) === raw) return __chemKey(CHEM.SUGAR[tok]);
+        }
+        // The written form: 2'-MOE, 2'-F, LNA. Compared against what the reader reports.
+        for (const tok of Object.keys(CHEM.SUGAR)) {
+            if (__chemKey(CHEM.SUGAR[tok]) === raw) return raw;
+        }
+        return raw;
+    };
+    const sameChem = (a, b) => __prettyOf(a) === __prettyOf(b);
+
     const FAULTS = [
         { key: 'gc', label: 'GC out of range', re: /GC outside preferred range/i },
         { key: 'tm', label: 'Tm out of range', re: /Tm outside preferred range/i },
@@ -177,6 +232,57 @@ function () {
         if (s.modality && modalityOf(o) !== s.modality) return false;
         if (s.allele_only && !(o.alleleSelective || (o.alleleCols && o.alleleCols.length))) return false;
         if (s.motif && !hasMotif(o, s.motif)) return false;
+        // ---- CHEMISTRY ------------------------------------------------------------------
+        //
+        // A compound whose chemistry cannot be read matches NO chemistry criterion, in either
+        // direction. It is not quietly kept and not quietly dropped: "the ones with a DNA gap"
+        // and "the ones without" both exclude it, because neither is known to be true of it.
+        // That is the same rule the off-target ranges already follow for an unscreened compound.
+        if (s.chemistry || s.backbone || s.scaffold || s.base_mod
+            || s.ps_min != null || s.ps_max != null || s.gap_min != null || s.gap_max != null
+            || s.has_gap != null || s.breaks_rule || s.passes_rule || s.breaks_any_rule != null) {
+            const c = chemOf(o);
+            if (!c || !c.read) {
+                // The sequence-only rules can still be judged without a chemistry string, so a
+                // request about one of those is answered rather than refused.
+                // breaks_any_rule counts here too: a compound with no chemistry string still
+                // breaks the rules that only need its sequence, and "everything that breaks a
+                // design rule" has to include it or the one answer people will check is the
+                // one that leaves out the compounds most likely to be wrong.
+                const seqOnly = (s.breaks_rule || s.passes_rule || s.breaks_any_rule != null)
+                    && !s.chemistry && !s.backbone
+                    && !s.scaffold && !s.base_mod && s.ps_min == null && s.ps_max == null
+                    && s.gap_min == null && s.gap_max == null && s.has_gap == null;
+                if (!seqOnly) return false;
+            }
+            if (c && c.read) {
+                if (s.chemistry && !c.sugarClasses.some((k) => sameChem(k, s.chemistry))) return false;
+                if (s.scaffold && ('' + c.scaffold).toLowerCase() !== ('' + s.scaffold).toLowerCase()) return false;
+                if (s.backbone) {
+                    const want = ('' + s.backbone).toLowerCase();
+                    if (want === 'neutral' && c.charge !== 'neutral') return false;
+                    if (want === 'ps' && !(c.psFraction != null && c.psFraction >= 0.5)) return false;
+                    if (want === 'po' && !(c.psFraction != null && c.psFraction < 0.5)) return false;
+                    if (want === 'mixed' && !(c.ps > 0 && c.po > 0)) return false;
+                }
+                const psPct = (c.psFraction == null) ? null : (100 * c.psFraction);
+                if (!inRange(psPct, num(s.ps_min), num(s.ps_max))) return false;
+                const gapLen = c.gap ? c.gap.length : 0;
+                if (s.has_gap === true && !c.gap) return false;
+                if (s.has_gap === false && c.gap) return false;
+                if ((s.gap_min != null || s.gap_max != null)
+                    && !inRange(gapLen || null, num(s.gap_min), num(s.gap_max))) return false;
+                if (s.base_mod && !Object.keys(c.bases).some((k) => sameChem(k, s.base_mod))) return false;
+            }
+            if (s.breaks_rule || s.passes_rule || s.breaks_any_rule != null) {
+                const r = rulesOf(o);
+                if (!r) return false;
+                if (s.breaks_rule && r.broken.indexOf(s.breaks_rule) < 0) return false;
+                if (s.passes_rule && r.passed.indexOf(s.passes_rule) < 0) return false;
+                if (s.breaks_any_rule === true && !r.broken.length) return false;
+                if (s.breaks_any_rule === false && r.broken.length) return false;
+            }
+        }
         if (s.name_contains && ('' + (o.name || '')).toLowerCase()
             .indexOf(('' + s.name_contains).toLowerCase()) < 0) return false;
         if (!inRange(scoreOf(o), num(s.score_min), num(s.score_max))) return false;
@@ -232,6 +338,22 @@ function () {
         if (s.screened === false) bits.push('off-target screen NOT run');
         if (s.allele_only) bits.push('allele-selective');
         if (s.motif) bits.push('the strand to order contains ' + ('' + s.motif).toUpperCase());
+        if (s.chemistry) bits.push('built with ' + s.chemistry);
+        if (s.scaffold) bits.push('a ' + s.scaffold + ' scaffold');
+        if (s.backbone) bits.push('a ' + s.backbone + ' backbone');
+        if (s.ps_min != null || s.ps_max != null) {
+            bits.push('phosphorothioate ' + [s.ps_min, s.ps_max].filter((x) => x != null).join(' to ') + '%');
+        }
+        if (s.has_gap === true) bits.push('a DNA gap');
+        if (s.has_gap === false) bits.push('no DNA gap');
+        if (s.gap_min != null || s.gap_max != null) {
+            bits.push('a gap of ' + [s.gap_min, s.gap_max].filter((x) => x != null).join(' to '));
+        }
+        if (s.base_mod) bits.push('carrying ' + s.base_mod);
+        if (s.breaks_rule) bits.push('breaking ' + ruleLabel(s.breaks_rule));
+        if (s.passes_rule) bits.push('passing ' + ruleLabel(s.passes_rule));
+        if (s.breaks_any_rule === true) bits.push('breaking at least one design rule');
+        if (s.breaks_any_rule === false) bits.push('breaking no design rule');
         if (s.name_contains) bits.push('name contains “' + s.name_contains + '”');
         return bits.length ? bits.join(', ') : 'everything';
     };
@@ -240,9 +362,11 @@ function () {
         FAULTS: FAULTS, MODALITIES: MODALITIES,
         modalityOf: modalityOf, num: num, inRange: inRange,
         scoreOf: scoreOf, gcOf: gcOf, tmOf: tmOf, lenOf: lenOf, isRed: isRed,
-        strandOf: strandOf, hasMotif: hasMotif,
+        strandOf: strandOf, hasMotif: hasMotif, chemOf: chemOf, rulesOf: rulesOf,
+        RULES: (RULES ? RULES.RULES : []), ruleLabel: ruleLabel,
         screenedOf: screenedOf, offtargetSitesOf: offtargetSitesOf,
         offtargetGenesOf: offtargetGenesOf, unscreened: unscreened,
         matchOne: matchOne, match: match, describe: describe
     };
+    })();
 }
