@@ -7814,9 +7814,14 @@ pattern, GGGG | Required`
                 if (!P) return false;
                 try { return !!this.armFloatingMenu(P.x, P.y, title || ''); } catch (e) { return false; }
             }
-            armFloatingMenu(sx, sy, title) {
+            armFloatingMenu(sx, sy, title, opts) {
                 if (isMobile()) return false;
-                this.__floatAt = { sx: +sx || 0, sy: +sy || 0, title: title || '', at: Date.now() };
+                this.__floatAt = {
+                    sx: +sx || 0, sy: +sy || 0, title: title || '', at: Date.now(),
+                    // Carried so a flow started from a command, which has no pointer to hang
+                    // off, can ask for the menu to be centred instead of put in a corner.
+                    center: !!(opts && opts.center)
+                };
                 return true;
             }
             __floatRender(list, label) {
@@ -7829,6 +7834,7 @@ pattern, GGGG | Required`
                 try {
                     p = exec('baja/manchester/menu/floating-menu.js', list, F.sx, F.sy, this, {
                         title: label || F.title,
+                        center: !!F.center,
                         onDismiss: () => { if (this.__floatAt === F) this.__floatAt = null; },
                         onDone: () => { if (this.__floatAt === F) this.__floatAt = null; }
                     });
@@ -7873,7 +7879,12 @@ pattern, GGGG | Required`
                             // script that closes its menu and immediately opens the next one is
                             // still the same handoff, and the next level belongs in the same spot
                             // (see the memo below). Any new press drops this.
-                            this.__floatMemo = { sx: this.__floatAt.sx, sy: this.__floatAt.sy, at: Date.now() };
+                            this.__floatMemo = {
+                                sx: this.__floatAt.sx, sy: this.__floatAt.sy, at: Date.now(),
+                                // Or only the first level is centred and every submenu jumps
+                                // back to the corner, which is worse than none of them being.
+                                center: !!this.__floatAt.center
+                            };
                             this.__closeFloating(); this.side_menu = null; return;
                         }
                         this.__floatRender(list, label);
@@ -7888,7 +7899,8 @@ pattern, GGGG | Required`
                 if (list && !isMobile() && this.__floatMemo) {
                     const M = this.__floatMemo;
                     this.__floatMemo = null;
-                    if (Date.now() - M.at < 1200 && this.armFloatingMenu(M.sx, M.sy, label || '')) {
+                    if (Date.now() - M.at < 1200
+                        && this.armFloatingMenu(M.sx, M.sy, label || '', { center: !!M.center })) {
                         this.__floatRender(list, label);
                         return;
                     }

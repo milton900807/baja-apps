@@ -3338,6 +3338,11 @@ fi
     "baja/manchester/menu/editor-capabilities.js:NOTHING FOUND, SO OFFER TO ADD IT" \
     "baja/manchester/menu/editor-capabilities.js:A FUNCTION WHEN THE OFFER DEPENDS ON WHAT WAS ASKED"
 
+  install_group "the off-targets menus are centred, and carry no title pill" \
+    "baja/manchester/menu/run-off-targets.js:CENTRED, AND WITHOUT THE TITLE PILL" \
+    "baja/manchester/menu/floating-menu.js:CENTRED, FOR A MENU THAT IS NOT COMING FROM A POINTER" \
+    "flexigraph/gene.js:can ask for the menu to be centred instead of put in a corner"
+
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
 #
 # A patch rather than a copy (manchester/karyotype.js is 20,000 lines and not otherwise part
