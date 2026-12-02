@@ -4133,9 +4133,13 @@ function (graph, genegraph_panel_layout) {
             {
                 name: 'select_compounds',
                 summary: 'Select the compounds (ASOs, siRNAs) matching a FILTER on score band, the '
-                    + "scorer's own flags, score, GC, Tm, length, off-target count, modality or name. "
-                    + 'This describes compounds by their properties; it does not act on what is '
-                    + 'already selected.',
+                    + "scorer's own flags, score, GC, Tm, length, off-target count, modality, name, "
+                    + 'or A RUN OF BASES IN THE STRAND THAT GETS MADE. The motif argument is what '
+                    + '"find all the G-quartets", "find all g quartet structures", "which ones have '
+                    + 'GGGG", "show me the G-quadruplexes", "any G4 motifs", "compounds with a G '
+                    + 'run" and "anything with a CpG" all mean: a G-quartet is four G in a row in '
+                    + 'the OLIGO, so motif GGGG. This describes compounds by their properties; it '
+                    + 'does not act on what is already selected.',
                 needs: 'compounds',
                 params: {
                     band: { type: 'enum', values: ['red', 'amber', 'notred', 'green'], about: 'red is flagged, amber is red or orange, green is best' },
@@ -4170,6 +4174,15 @@ function (graph, genegraph_panel_layout) {
                             + 'marked selective. IT DOES NOT NEGATE: false is ignored and '
                             + 'selects everything, so a request for the compounds that are NOT '
                             + 'allele-selective is compounds_on_reference, never this flag'
+                    },
+                    motif: {
+                        type: 'string',
+                        about: 'a run of bases to find in the STRAND THAT GETS MADE, not in the '
+                            + 'target: GGGG for a G-quadruplex (G-quartet, G4), GGG for a G-run, '
+                            + 'CG for a CpG. Four G in a row stack into a quadruplex in the oligo '
+                            + 'itself, which is a synthesis and a toxicity problem; the target '
+                            + 'carries CCCC there, so asking the target answers a different '
+                            + 'question. Written as DNA or RNA, either reads the same'
                     },
                     name_contains: { type: 'string' }
                 },

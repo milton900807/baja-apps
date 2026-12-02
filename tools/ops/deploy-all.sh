@@ -3409,6 +3409,11 @@ fi
     "baja/manchester/menu/snp-menu.js:HOW TALL THE WINDOW IS, FROM WHAT IS ACTUALLY STACKED HERE" \
     "baja/manchester/menu/snp-menu.js:DERIVED, BECAUSE THE RIGHT HEIGHT IS NOT A CONSTANT"
 
+  install_group "a motif in the strand that gets made is selectable" \
+    "baja/bio/compound-filter.js:A MOTIF IS LOOKED FOR IN THE STRAND THAT GETS MADE" \
+    "baja/bio/compound-filter.js:run reads as CCCC, so asking the target would answer a different question" \
+    "baja/manchester/menu/editor-capabilities.js:A RUN OF BASES IN THE STRAND THAT GETS MADE"
+
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
 #
 # A patch rather than a copy (manchester/karyotype.js is 20,000 lines and not otherwise part

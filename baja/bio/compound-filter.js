@@ -18,6 +18,8 @@ function () {
     //   modality      ''|'gapmer'|'steric'|'sirna'
     //   allele_only   bool
     //   name_contains string
+    //   motif         a sequence to find in the STRAND THAT GETS MADE (synthesisSequence),
+    //                 not in the target: GGGG is a G-quadruplex in the oligo itself
     //   offtarget_min/max              off-target SITES, numbers or null
     //   offtarget_genes_min/max        distinct off-target GENES, numbers or null
     //   screened      true to keep only compounds the off-target screen has been run on,
@@ -78,6 +80,26 @@ function () {
     const gcOf = (o) => num(o && o.gc_percent);
     const tmOf = (o) => num(o && (o.tm_c != null ? o.tm_c : o.tm));
     const lenOf = (o) => num(o && (o.length != null ? o.length : (('' + (o.sequence || '')).length || null)));
+
+    // A MOTIF IS LOOKED FOR IN THE STRAND THAT GETS MADE.
+    //
+    // "find all the G-quartets" is a question about the MOLECULE -- four G's in a row stack
+    // into a quadruplex in the oligo itself, which is a synthesis and a toxicity problem, and
+    // nothing to do with the site it binds. The target is the other strand, where the same
+    // run reads as CCCC, so asking the target would answer a different question and answer it
+    // silently.
+    //
+    // synthesisSequence first, then the fields a compound carries when a designer has not
+    // written that one. U is read as T: a sequence written in RNA has the same runs.
+    const strandOf = (o) => {
+        const v = (o && (o.synthesisSequence || o.antisense || o.guide || o.sequence)) || '';
+        return ('' + v).toUpperCase().replace(/U/g, 'T').replace(/[^ACGTN]/g, '');
+    };
+    const hasMotif = (o, motif) => {
+        const m = ('' + (motif || '')).toUpperCase().replace(/U/g, 'T').replace(/[^ACGTN]/g, '');
+        if (!m) return true;
+        return strandOf(o).indexOf(m) >= 0;
+    };
     const isRed = (o) => !!(o && (o.color === 'red' || o.flagReason));
 
     // ---- off-targets --------------------------------------------------------------------
@@ -154,6 +176,7 @@ function () {
         if (s.band === 'green' && col.indexOf('green') < 0) return false;
         if (s.modality && modalityOf(o) !== s.modality) return false;
         if (s.allele_only && !(o.alleleSelective || (o.alleleCols && o.alleleCols.length))) return false;
+        if (s.motif && !hasMotif(o, s.motif)) return false;
         if (s.name_contains && ('' + (o.name || '')).toLowerCase()
             .indexOf(('' + s.name_contains).toLowerCase()) < 0) return false;
         if (!inRange(scoreOf(o), num(s.score_min), num(s.score_max))) return false;
@@ -208,6 +231,7 @@ function () {
         if (s.screened === true) bits.push('off-target screen run');
         if (s.screened === false) bits.push('off-target screen NOT run');
         if (s.allele_only) bits.push('allele-selective');
+        if (s.motif) bits.push('the strand to order contains ' + ('' + s.motif).toUpperCase());
         if (s.name_contains) bits.push('name contains “' + s.name_contains + '”');
         return bits.length ? bits.join(', ') : 'everything';
     };
@@ -216,6 +240,7 @@ function () {
         FAULTS: FAULTS, MODALITIES: MODALITIES,
         modalityOf: modalityOf, num: num, inRange: inRange,
         scoreOf: scoreOf, gcOf: gcOf, tmOf: tmOf, lenOf: lenOf, isRed: isRed,
+        strandOf: strandOf, hasMotif: hasMotif,
         screenedOf: screenedOf, offtargetSitesOf: offtargetSitesOf,
         offtargetGenesOf: offtargetGenesOf, unscreened: unscreened,
         matchOne: matchOne, match: match, describe: describe
