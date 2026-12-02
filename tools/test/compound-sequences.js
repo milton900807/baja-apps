@@ -152,6 +152,42 @@ const ANTI = rc(TARGET);                     // what you would order against it
         'the header and the row are the same width: ' + S.COLUMNS.length + ' vs ' + S.row(s).length);
     ok(S.row(s)[S.COLUMNS.indexOf('synthesis_sequence')] === ANTI,
         'and the synthesis column holds the derived order');
+    // ---- ONE TARGET SITE, EVEN WHEN THE FIELD HOLDS TWO SEQUENCES ---------------------------
+    // targetSequence is written by several paths and some store TWO reads of the one site, tab
+    // apart: the two copies of an allele, differing at the single base that discriminates.
+    // That is the duplex storage convention reused for a single-stranded oligo. Handed back
+    // verbatim, the pair went into Copy target sequences, the XLSX, the CSV and the vendor
+    // codes, because every one of them reads s.target from here.
+    {
+        const PAIR = 'CATGATTCAGTTTATCACTC\tCATGATTCAGTTCATCACTC';
+        const q = S.of({ name: 'ASO', xi: 100, xf: 119, targetSequence: PAIR }, null);
+        ok(q.target === 'CATGATTCAGTTTATCACTC',
+           'the target site is ONE sequence, the first read: ' + q.target);
+        ok(q.target.indexOf('\t') < 0 && q.target.length === 20,
+           'so Copy target sequences gets one 20-base sequence, not a 41-character pair');
+        ok((q.target_reads || []).length === 2,
+           'with both reads kept, so a field holding something else stays visible: '
+           + JSON.stringify(q.target_reads));
+
+        // A duplex keeps its two strands in their own fields, so splitting the target site
+        // takes nothing away from an siRNA.
+        const d = S.of({ name: 'siRNA', xi: 100, xf: 119, targetSequence: PAIR,
+                         sense: 'ACGUACGUACGUACGUACGU', antisense: 'ACGUACGUACGUACGUACGA' }, null);
+        ok(d.sense && d.antisense, 'a duplex still carries both strands');
+        ok(d.target.indexOf('\t') < 0, 'and its target site is still one sequence');
+
+        // One sequence stays one sequence.
+        const one = S.of({ name: 'plain', xi: 100, xf: 119, targetSequence: 'ACGTACGTACGTACGTACGT' }, null);
+        ok(one.target === 'ACGTACGTACGTACGTACGT', 'a single stored sequence is unchanged');
+        ok((one.target_reads || []).length === 1, 'and reads as one');
+
+        // AND THE SPLIT IS DEFINED ONCE. compound-target-match.js asks the same question of the
+        // same fields; two definitions of where one sequence ends is how this drifts apart.
+        ok(typeof S.splitReads === 'function', 'the splitter is exported for the one other caller');
+        ok(S.splitReads(PAIR).length === 2 && S.splitReads(PAIR)[0] === 'CATGATTCAGTTTATCACTC',
+           'and splits the canvas pair the same way: ' + JSON.stringify(S.splitReads(PAIR)));
+    }
+
 
     console.log(fails ? ('\n' + fails + ' FAILED') : '\nall good');
     process.exit(fails ? 1 : 0);

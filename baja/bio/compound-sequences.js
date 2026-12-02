@@ -31,9 +31,27 @@ function () {
 
         // What the compound binds. A designed one was told; a hand-placed one has to be read
         // off the track it sits on, at its own coordinates.
+        // ONE TARGET SITE, EVEN WHEN THE FIELD HOLDS TWO SEQUENCES.
+        //
+        // targetSequence is written by several paths and some of them store TWO reads of the
+        // one site, tab apart -- the two copies of an allele, differing at the single base
+        // that discriminates:
+        //
+        //     CATGATTCAGTTTATCACTC<TAB>CATGATTCAGTTCATCACTC
+        //
+        // which is the duplex storage convention reused for a single-stranded oligo. Handed
+        // back verbatim, that pair went into Copy target sequences, the XLSX, the CSV, the IDT
+        // and SynOligo codes and every other consumer, because they all read s.target from
+        // here. A target site is ONE sequence whether or not the compound is double-stranded:
+        // a duplex keeps its two strands in sense and antisense, which are their own fields.
+        //
+        // So the stored value is split and the first read is the target. The rest are kept as
+        // target_reads rather than dropped, so a field holding something other than reads of
+        // one site stays visible.
+        const readsIn = (v) => clean(v).split(/[\s,;|/]+/).map(clean).filter((x) => x.length);
         const targetOf = (o, track) => {
             const stored = first(o.targetSequence, o.targetSite, o.target_site, o.target_site_input_alphabet, o.targetSiteRna);
-            if (stored) return stored;
+            if (stored) return readsIn(stored)[0] || stored;
             try {
                 const a = +o.xi, b = +o.xf;
                 if (!isFinite(a) || !isFinite(b)) return '';
@@ -99,7 +117,7 @@ function () {
         };
 
         const of = (o, track) => {
-            if (!o) return { sequence: '', target: '', synthesis: '', sense: '', antisense: '',
+            if (!o) return { sequence: '', target: '', target_reads: [], synthesis: '', sense: '', antisense: '',
                 duplex: '', chemistry: '', synthesis_from: '', synthesis_stored: '',
                 synthesis_disagrees: false, synthesis_problem: '' };
             const antisense = first(o.antisense, o.guide);
@@ -141,9 +159,15 @@ function () {
                         + 'and no synthesis sequence of its own';
                 }
             }
+            // The whole stored value, so a consumer can say the field held more than one read
+            // of the site rather than wondering where the second sequence went.
+            const storedTarget = first(o.targetSequence, o.targetSite, o.target_site,
+                o.target_site_input_alphabet, o.targetSiteRna);
+            const targetReads = storedTarget ? readsIn(storedTarget) : (target ? [target] : []);
             return {
                 sequence: first(o.sequence, synthesis, sense, antisense, o.seq),
                 target: target,
+                target_reads: targetReads,
                 synthesis: synthesis,
                 // Where the ordering strand came from, and what was stored if the two differ.
                 // An export that is about to be sent to a vendor can say which it used.
@@ -159,6 +183,11 @@ function () {
                 chemistry: first(o.structure, o.helm),
             };
         };
+
+        // Exported so nothing else has to define splitting a sequence field for itself:
+        // baja/bio/compound-target-match.js asks the same question of the same fields, and two
+        // definitions of where one sequence ends is how this drifts apart again.
+        const splitReads = readsIn;
 
         const COLUMNS = ['sequence', 'target_sequence', 'synthesis_sequence', 'sense_strand',
             'antisense_strand', 'synthesis_duplex', 'chemistry_helm'];
@@ -181,6 +210,6 @@ function () {
             return out;
         };
 
-        return { of, row, records, COLUMNS };
+        return { of, row, records, COLUMNS, splitReads };
     })();
 }

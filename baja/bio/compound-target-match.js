@@ -53,6 +53,10 @@ function () {
     return (async () => {
 
     const Strand = await exec('baja/bio/track-strand.js');
+    // Splitting a sequence field is defined once, in the helper that every export reads, so
+    // the copy, the spreadsheet and this verdict cannot disagree about where one sequence ends.
+    let Seqs = null;
+    try { Seqs = await exec('baja/bio/compound-sequences.js'); } catch (e) { Seqs = null; }
 
     const COMP = { A: 'T', C: 'G', G: 'C', T: 'A', U: 'A', N: 'N' };
     const bases = (s) => ('' + (s == null ? '' : s)).toUpperCase().replace(/[^ACGTUN]/g, '');
@@ -78,7 +82,14 @@ function () {
     // decide the verdict. How many there were is reported, so a field that holds something
     // other than reads of one site is visible rather than silently halved.
     const splitReads = (v) => {
-        const parts = ('' + (v == null ? '' : v)).split(/[\s,;|/]+/);
+        // The shared splitter decides where one sequence ends; the per-sequence cleanup is
+        // this file's, because here a gap or an annotation character inside a sequence is not
+        // a disagreement and must come out before the bases are compared.
+        let parts;
+        if (Seqs && typeof Seqs.splitReads === 'function') {
+            try { parts = Seqs.splitReads(v); } catch (e) { parts = null; }
+        }
+        if (!parts) parts = ('' + (v == null ? '' : v)).split(/[\s,;|/]+/);
         const out = [];
         for (const t of parts) {
             const b = dna(t);
