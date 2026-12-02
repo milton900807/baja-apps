@@ -38,11 +38,20 @@ if (!fs.existsSync(SRV)) {
     process.exit(0);
 }
 const src = fs.readFileSync(SRV, 'utf8');
-const a = src.indexOf('function groupGrantsAccess(');
-const b = src.indexOf('\n}\n', a);
-const body = src.slice(a, b + 3)
+const strip = (t) => t
     .replace(/: string\[\]/g, '').replace(/: string/g, '').replace(/: boolean/g, '')
     .replace(/: any\[\]/g, '').replace(/: any/g, '');
+
+// groupMay comes along, because WHO IS IN A GROUP is the question this got wrong: the projects
+// page asked groupMay, which counts the creator, and the grant scanned members itself, which
+// does not. Lifting both means the test cannot pass with the two disagreeing.
+const ma = src.indexOf('function groupMay(');
+const mb = src.indexOf('\n}\n', ma);
+const GROUP_MAY = strip(src.slice(ma, mb + 3));
+
+const a = src.indexOf('function groupGrantsAccess(');
+const b = src.indexOf('\n}\n', a);
+const body = strip(src.slice(a, b + 3));
 
 // ---- a drive that looks like the real one ---------------------------------------------
 const USERS = fs.mkdtempSync(path.join(os.tmpdir(), 'baja-users-'));
@@ -81,7 +90,7 @@ put(OTHER + '/designs/secret.baja', { kind: 'design' });
 
 const GROUPS = [];
 const fn = new Function('allGroups', 'fs', 'path', 'userData', 'pako', 'stringToBinary',
-    body + '; return groupGrantsAccess;')(
+    GROUP_MAY + '\n' + body + '; return groupGrantsAccess;')(
     () => GROUPS, fs, path, USERS,
     // The real files above are written uncompressed, which is the branch a plain .project takes.
     { inflate: () => { throw new Error('not compressed'); } }, (x) => x);
@@ -143,6 +152,41 @@ GROUPS.push({
 put(OTHER + '/projects/x.project', { kind: 'project', files: [] });
 ok(fn(abs(OTHER + '/projects/x.project'), M) === false,
    'and another group at the same domain admits nobody by domain');
+
+// ---- in the group by having made it ----------------------------------------------------
+//
+// This is what was actually wrong when the projects were listed and every row said "no access".
+// groupMay counts the creator, so the projects page listed them; the grant scanned members and
+// did not, so every open was refused. A creator who never added their own address to members is
+// in the group by every other measure in the application.
+{
+    const OWN2 = 'c'.repeat(64);
+    put(OWN2 + '/projects/solo.project', { kind: 'project', name: 'solo', files: [] });
+    GROUPS.push({
+        slug: 'made-it', name: 'MadeIt',
+        createdBy: 'maker@violetresearch.org',
+        members: ['someone.else@violetresearch.org'],
+        projects: [{ path: '/' + OWN2 + '/projects/solo.project', owner: 'maker@violetresearch.org' }]
+    });
+    ok(fn(abs(OWN2 + '/projects/solo.project'), 'maker@violetresearch.org') === true,
+       'whoever created the group reaches its projects, as the projects page already said');
+    ok(fn(abs(OWN2 + '/projects/solo.project'), 'Maker@VioletResearch.org') === true,
+       'and the creator is matched without regard to case');
+    ok(fn(abs(OWN2 + '/projects/solo.project'), 'someone.else@violetresearch.org') === true,
+       'a named member still reaches it');
+    ok(fn(abs(OWN2 + '/projects/solo.project'), 'stranger@violetresearch.org') === false,
+       'and somebody who neither made it nor is named in it does not');
+}
+
+// An address written with stray whitespace is the same address.
+{
+    const OWN3 = 'd'.repeat(64);
+    put(OWN3 + '/projects/spaced.project', { kind: 'project', name: 'spaced', files: [] });
+    GROUPS.push({ slug: 'spaced', name: 'Spaced', members: ['  padded@violetresearch.org  '],
+        projects: [{ path: '/' + OWN3 + '/projects/spaced.project' }] });
+    ok(fn(abs(OWN3 + '/projects/spaced.project'), 'padded@violetresearch.org') === true,
+       'a member written with stray spaces in the group file is still a member');
+}
 
 // A group whose project file is gone grants the file nothing and does not throw.
 GROUPS.push({ slug: 'gone', name: 'Gone', members: [M],
