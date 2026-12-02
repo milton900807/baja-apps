@@ -2661,17 +2661,23 @@ function (graph, genegraph_panel_layout) {
                     + 'looking and how far in.',
                 params: {
                     where: {
-                        type: 'enum', values: ['bottom', 'corner'], default: 'bottom',
+                        type: 'enum', values: ['bottom', 'window', 'corner'], default: 'bottom',
                         about: 'bottom docks it in the bottom panel as a control panel, which '
-                            + 'is what a plain request for the panel means; corner floats it '
-                            + 'in the lower-left over the canvas'
+                            + 'is what a plain request for the panel means; window opens it as '
+                            + 'a main window on its own, for "open the bookmarks window"; '
+                            + 'corner floats it in the lower-left over the canvas'
                     }
                 },
                 run: async (a) => exec('baja/manchester/menu/bookmark-panel.js', graph,
                     genegraph_panel_layout,
-                    { where: (a && a.where === 'corner') ? 'float' : 'bottom', toggle: false }),
+                    {
+                        where: (a && a.where === 'corner') ? 'float'
+                            : ((a && a.where === 'window') ? 'window' : 'bottom'),
+                        toggle: false
+                    }),
                 preview: (a) => 'Show the bookmarks'
-                    + ((a && a.where === 'corner') ? ' in the corner' : ' in the bottom panel')
+                    + ((a && a.where === 'corner') ? ' in the corner'
+                        : ((a && a.where === 'window') ? ' as a window' : ' in the bottom panel'))
             },
 
             {
@@ -4080,6 +4086,57 @@ function (graph, genegraph_panel_layout) {
                     result('Selected ' + hits.length + ' of ' + crows().length + ' compounds.');
                 },
                 preview: (a) => 'select the compounds: ' + F.describe(a) + offtargetNote(a)
+            },
+
+            {
+                // ASKED FOR IN THOSE WORDS, and it came back as not-something-we-do: "find
+                // all compounds that are not allele selective". The allele_only filter on
+                // select_compounds could not answer it, because it reads a record the
+                // allele-selective designer writes and most compounds on a canvas were never
+                // through that designer. This asks the SEQUENCES instead, so it answers for
+                // pasted, imported and hand-placed compounds too.
+                name: 'compounds_on_reference',
+                summary: 'SELECT COMPOUNDS BY WHETHER THEIR TARGET SEQUENCE IS THE SEQUENCE '
+                    + 'UNDER THEM ON THE TRACK. A compound whose target is the reference binds '
+                    + 'the wild-type allele exactly as well as the mutant one, so it '
+                    + 'discriminates NOTHING: this is the answer to "find all compounds that '
+                    + 'are not allele selective", "which oligos match the reference", "select '
+                    + 'the compounds that target the wild-type", "which ones do not '
+                    + 'discriminate the variant", and with mode differ to "select the '
+                    + 'compounds that do discriminate". The reading is MEASURED against the '
+                    + 'genome rather than assumed, so a minus-strand gene is not reported '
+                    + 'backwards, and U is read as T so an RNA target compares against a DNA '
+                    + 'track. This is NOT the allele_only filter on select_compounds, which '
+                    + 'keeps compounds the DESIGNER marked selective and cannot speak for the '
+                    + 'rest; where the two disagree this one reflects what is on the canvas '
+                    + 'now. Compounds that cannot be compared at all - no target sequence, or '
+                    + 'spanning an applied deletion - are named and left OUT of the selection '
+                    + 'rather than counted as either answer.',
+                needs: 'compounds',
+                params: {
+                    mode: {
+                        type: 'enum', values: ['same', 'differ'], default: 'same',
+                        about: 'same selects the compounds whose target IS the sequence under '
+                            + 'them, which is what not-allele-selective means; differ selects '
+                            + 'the ones that disagree with it somewhere and so discriminate'
+                    },
+                    track: {
+                        type: 'string',
+                        about: 'limit it to one track, by name. Omit for every open track'
+                    },
+                    add: {
+                        type: 'boolean',
+                        about: 'add to the current selection instead of replacing it'
+                    }
+                },
+                run: async (a) => exec('baja/manchester/menu/select-compounds-on-reference.js', graph, {
+                    mode: (a && a.mode === 'differ') ? 'differ' : 'same',
+                    track: a && a.track, add: !!(a && a.add)
+                }),
+                preview: (a) => ((a && a.mode === 'differ')
+                    ? 'Select the compounds whose target differs from the sequence under them'
+                    : 'Select the compounds whose target is the sequence under them, which do not discriminate the allele')
+                    + ((a && a.track) ? (' on ' + a.track) : '')
             },
             {
                 name: 'remove_compounds',

@@ -12,12 +12,14 @@ function (graph, layout, options) {
     //
     // So the list you could see could not save, and the thing that could save was not the
     // thing you were looking at. This file is the merge: ONE panel that lists the views AND
-    // saves, renames and deletes them, hosted either floating in the lower-left corner or
-    // docked in the BOTTOM PANEL as a control panel. Both hosts are the same DOM and the
-    // same handlers, so a fix reaches both.
+    // saves, renames and deletes them, in any of THREE HOSTS -- floating in the lower-left
+    // corner, docked in the bottom panel as a control panel, or open as a main window. All
+    // three are the same element and the same handlers, so a fix reaches every one of them,
+    // and each offers the two it is not in so whichever is reached first leads to the others.
     //
     //     exec(path, graph, layout)                        -- floating, toggles
     //     exec(path, graph, layout, { where: 'bottom' })   -- docked in the bottom panel
+    //     exec(path, graph, layout, { where: 'window' })   -- a main window of its own
     //
     // ONE store, unchanged: the graph's native graph.bookmarks ({ name -> grid snapshot }),
     // which getState() serializes with the design, so bookmarks still travel with the file.
@@ -26,7 +28,12 @@ function (graph, layout, options) {
 
     return (async () => {
         const o = options || {};
-        const where = (o.where === 'bottom') ? 'bottom' : 'float';
+        // THREE HOSTS, ONE PANEL. The bottom panel and the main window are BOTH asked for
+        // -- a control panel docked under the canvas for working alongside, and a window for
+        // looking at the list on its own -- and the corner is where the share auto-open and
+        // the top-row button have always put it.
+        const HOSTS = ['float', 'bottom', 'window'];
+        const where = (HOSTS.indexOf(o.where) >= 0) ? o.where : 'float';
         const ID = 'baja-bookmark-panel';
         const DOCK_ID = 'baja-bookmark-dock';
 
@@ -80,7 +87,9 @@ function (graph, layout, options) {
             return (xi != null && xf != null) ? ('x ' + fmt(xi) + '–' + fmt(xf)) : 'A saved view';
         };
 
-        const dock = (where === 'bottom');
+        // Docked and windowed both sit INSIDE a card the widget layer draws, so neither wants
+        // the fixed positioning and the drop shadow that the corner needs.
+        const dock = (where === 'bottom' || where === 'window');
 
         const panel = document.createElement('div');
         panel.id = ID;
@@ -100,10 +109,10 @@ function (graph, layout, options) {
         header.innerHTML = ''
             + '<span style="font-size:16px;line-height:1;">📷</span>'
             + '<span style="font:700 13px Arial;flex:1;">Bookmarks</span>'
-            + (dock
-                ? '<button id="bk-float" title="Put it back in the corner" style="cursor:pointer;border:none;background:transparent;color:#9fb3c8;font:700 12px Arial;line-height:1;padding:2px 6px;">corner</button>'
-                : '<button id="bk-dock" title="Dock it in the bottom panel" style="cursor:pointer;border:none;background:transparent;color:#9fb3c8;font:700 12px Arial;line-height:1;padding:2px 6px;">dock</button>'
-                  + '<button id="bk-min" title="Collapse" style="cursor:pointer;border:none;background:transparent;color:#9fb3c8;font:700 15px Arial;line-height:1;padding:2px 6px;">–</button>')
+            + (where === 'window' ? '' : '<button id="bk-window" title="Open it as a window" style="cursor:pointer;border:none;background:transparent;color:#9fb3c8;font:700 12px Arial;line-height:1;padding:2px 6px;">window</button>')
+            + (where === 'bottom' ? '' : '<button id="bk-dock" title="Dock it in the bottom panel" style="cursor:pointer;border:none;background:transparent;color:#9fb3c8;font:700 12px Arial;line-height:1;padding:2px 6px;">dock</button>')
+            + (where === 'float' ? '' : '<button id="bk-float" title="Put it in the corner" style="cursor:pointer;border:none;background:transparent;color:#9fb3c8;font:700 12px Arial;line-height:1;padding:2px 6px;">corner</button>')
+            + (dock ? '' : '<button id="bk-min" title="Collapse" style="cursor:pointer;border:none;background:transparent;color:#9fb3c8;font:700 15px Arial;line-height:1;padding:2px 6px;">–</button>')
             + '<button id="bk-x" title="Hide" style="cursor:pointer;border:none;background:transparent;color:#9fb3c8;font:700 14px Arial;line-height:1;padding:2px 6px;">✕</button>';
 
         const body = document.createElement('div');
@@ -368,22 +377,31 @@ function (graph, layout, options) {
 
         if (dock) {
             let mount = null;
+            const card = {
+                wid: 'card',
+                data: {
+                    height: (where === 'window') ? '520px' : '380px',
+                    cards: [[
+                        {
+                            title: '', width: '100%',
+                            component: { wid: 'html', data: '<div id="' + DOCK_ID + '"></div>' }
+                        }
+                    ]]
+                }
+            };
             try {
-                showWidget({
-                    wid: 'card',
-                    componentRef: 'bottomPanel',
-                    data: {
-                        height: '380px',
-                        cards: [[
-                            {
-                                title: '', width: '100%',
-                                component: { wid: 'html', data: '<div id="' + DOCK_ID + '"></div>' }
-                            }
-                        ]]
-                    }
-                });
+                if (where === 'window') {
+                    // A MAIN WINDOW, which is what the old bookmark window was: the same card
+                    // shape with NO componentRef, through showModal with a size. It was asked
+                    // for alongside the docked control panel rather than instead of it, and
+                    // retiring it left nothing showing in a window at all.
+                    showModal(card, 520, 560);
+                } else {
+                    card.componentRef = 'bottomPanel';
+                    showWidget(card);
+                }
             } catch (e) {
-                moan('Could not open the bottom panel: ' + e);
+                moan('Could not open the ' + (where === 'window' ? 'window' : 'bottom panel') + ': ' + e);
             }
             // The widget layer fills in on its own schedule, so wait for the div rather than
             // assuming it. If it never arrives the panel still appears, in the corner, which
@@ -420,7 +438,8 @@ function (graph, layout, options) {
                             + 'color:#e8f0fb;border:1px solid rgba(255,255,255,0.16);border-radius:12px;'
                             + 'box-shadow:0 10px 34px rgba(0,0,0,0.45);font-family:Arial,Helvetica,sans-serif;overflow:hidden;';
                         try { document.body.appendChild(panel); } catch (e) { }
-                        moan('The bottom panel did not open, so the bookmarks are in the corner instead.');
+                        moan('The ' + (where === 'window' ? 'window' : 'bottom panel')
+                            + ' did not open, so the bookmarks are in the corner instead.');
                     }
                 };
             })();
@@ -453,16 +472,20 @@ function (graph, layout, options) {
         try {
             const min = header.querySelector('#bk-min');
             if (min) min.onclick = () => { collapsed = !collapsed; applyCollapsed(); };
-            const toDock = header.querySelector('#bk-dock');
-            if (toDock) toDock.onclick = () => {
-                try { exec('baja/manchester/menu/bookmark-panel.js', graph, layout, { where: 'bottom' }); }
-                catch (e) { moan('Could not dock the panel: ' + e); }
+            // Moving host is the same call that opened it, with another where. It takes the
+            // existing panel down first (the toggle above), so there is never a second panel
+            // listing the same design.
+            const moveTo = (host, sel) => {
+                const b = header.querySelector(sel);
+                if (!b) return;
+                b.onclick = () => {
+                    try { exec('baja/manchester/menu/bookmark-panel.js', graph, layout, { where: host }); }
+                    catch (e) { moan('Could not move the panel: ' + e); }
+                };
             };
-            const toFloat = header.querySelector('#bk-float');
-            if (toFloat) toFloat.onclick = () => {
-                try { exec('baja/manchester/menu/bookmark-panel.js', graph, layout, { where: 'float' }); }
-                catch (e) { moan('Could not move the panel: ' + e); }
-            };
+            moveTo('bottom', '#bk-dock');
+            moveTo('float', '#bk-float');
+            moveTo('window', '#bk-window');
             header.querySelector('#bk-x').onclick = () => close();
         } catch (e) { }
 

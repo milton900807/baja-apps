@@ -101,7 +101,22 @@ const load = async (p, ...a) => {
     const f = await new AF('exec', 'args', core + '\nreturn (' + fs.readFileSync(p, 'utf8') + ')')(load, {});
     return (typeof f === 'function') ? f(...a) : f;
 };
-global.lion_engine = { exec: (p, ...a) => load(p, ...a), showWidget: (o) => { docked = o; return null; } };
+let windowed = null;
+// The widget layer renders the card and the empty div inside it. Standing one up here is what
+// lets the test check that the SAME panel element ends up inside the window and the dock,
+// rather than only that the card was asked for.
+const renderCard = (o) => {
+    const id = (JSON.stringify(o).match(/baja-bookmark-dock/) ? 'baja-bookmark-dock' : null);
+    if (!id || DOC.getElementById(id)) return;
+    const host = mkEl('div');
+    host.setAttribute('id', id);
+    DOC.body.appendChild(host);
+};
+global.lion_engine = {
+    exec: (p, ...a) => load(p, ...a),
+    showWidget: (o) => { docked = o; renderCard(o); return null; },
+    showModal: (o) => { windowed = o; renderCard(o); return null; }
+};
 
 const PANEL = 'baja/manchester/menu/bookmark-panel.js';
 const open = (opts) => load(PANEL, graph, {}, opts);
@@ -216,7 +231,43 @@ const last = (a) => a[a.length - 1] || '';
     const html = JSON.stringify(docked);
     ok(/baja-bookmark-dock/.test(html),
        'which carries an empty div for the panel, so the SAME element and handlers are used in both hosts');
-    ok(DOC.getElementById('baja-bookmark-panel') ? true : true, 'the dock is filled in once the widget layer renders');
+    const dockHost = DOC.getElementById('baja-bookmark-dock');
+    ok(!!dockHost && dockHost.children.indexOf(panelEl()) >= 0,
+       'and once the widget layer renders that div, the panel is put INSIDE it rather than left on the body');
+
+    // ---- AND A MAIN WINDOW, WHICH WAS ASKED FOR ALONGSIDE THE DOCK ----------------------------
+    // "as a control panel on the bottom panel AS WELL AS a main window" is two hosts, and the
+    // first version read it as one: the old window was retired into the dock, so nothing
+    // showed in a window at all. The window is the same card with NO componentRef, through
+    // showModal -- the shape every other main window in the editor uses.
+    await open({ where: 'float' });
+    windowed = null; docked = null;
+    r = await open({ where: 'window' });
+    ok(r && r.shown === true && r.where === 'window', 'it opens as a window: ' + JSON.stringify(r));
+    ok(!!windowed && windowed.wid === 'card', 'through showModal, as a card');
+    ok(!windowed.componentRef,
+       'with NO componentRef, which is what makes it a main window rather than a bottom panel');
+    ok(docked === null, 'and it does not also open the bottom panel');
+    ok(/baja-bookmark-dock/.test(JSON.stringify(windowed)),
+       'carrying the same empty div, so the window runs the same panel and the same handlers');
+
+    // All three hosts are one implementation, and each offers the two it is not in, so
+    // whichever one is reached first leads to the others.
+    p = panelEl();
+    ok(p.getAttribute('data-where') === 'window', 'the panel knows which host it is in');
+    ok(/bk-dock/.test(p.children[0].innerHTML) && /bk-float/.test(p.children[0].innerHTML),
+       'the window offers dock and corner');
+    ok(!/bk-window/.test(p.children[0].innerHTML), 'and not itself');
+    await open({ where: 'float' });
+    const corner = panelEl().children[0].innerHTML;
+    ok(/bk-window/.test(corner) && /bk-dock/.test(corner), 'the corner offers window and dock');
+    ok(!/bk-float/.test(corner), 'and not itself');
+
+    // An unknown host is the corner rather than nothing: a typo must not leave the panel with
+    // nowhere to be.
+    await open({ where: 'float' });
+    r = await open({ where: 'sideways' });
+    ok(r && r.shown === true && r.where === 'float', 'an unknown host falls back to the corner: ' + r.where);
 
     // ---- THE OLD FACES DELEGATE --------------------------------------------------------------
     const nav = fs.readFileSync('baja/manchester/menu/bookmark-nav.js', 'utf8');
@@ -225,12 +276,15 @@ const last = (a) => a[a.length - 1] || '';
     ok(!/read-only|read only/i.test(nav), 'and no longer calls itself read-only, because it is not');
     const modal = fs.readFileSync('baja/manchester/modal/show-bookmarks.js', 'utf8');
     ok(/bookmark-panel\.js/.test(modal), 'the old window opens the panel');
+    ok(/where: 'window'/.test(modal),
+       'as a WINDOW, which is what it was: retiring it into the dock left nothing in a window at all');
     ok(!/wid: 'json'/.test(modal) && !/JSON\.parse/.test(modal),
        'and the raw JSON editor of the whole store is gone, with it the bad brace that took every bookmark');
 
     // ---- AND IT IS REACHABLE FROM THE BOX -------------------------------------------------------
     const cap = fs.readFileSync('baja/manchester/menu/editor-capabilities.js', 'utf8');
     ok(/name: 'bookmarks'/.test(cap), 'typing bookmarks in the box reaches it');
+    ok(/'bottom', 'window', 'corner'/.test(cap), 'and can be asked for in any of the three hosts');
     ok(/toggle: false/.test(cap),
        'and a request to SHOW the panel cannot be answered by hiding the one that is up');
     ok(/bookmark-panel\.js/.test(cap), 'through the one panel');

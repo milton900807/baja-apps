@@ -15,11 +15,16 @@ function (graph, layout) {
     // opens the one panel -- which lists the views, flies to one, and saves, renames and
     // deletes them with the graph methods instead of by text surgery.
     //
-    // It returns null on purpose. showModal(null) and showWidget(null) are guarded no-ops in
-    // lib/core.js, so any caller still written as `showModal(await exec(...))` is unharmed.
+    // It still opens a WINDOW, because a window is what was asked for alongside the docked
+    // control panel rather than instead of it. What changed is the contents: the list, with
+    // save, rename and delete on it, instead of the serialized store in a text box.
+    //
+    // It returns null on purpose. The panel shows itself through showModal, and showModal(null)
+    // is a guarded no-op in lib/core.js, so any caller still written as
+    // `showModal(await exec(...))` shows the window once rather than twice.
 
     return (async () => {
-        await exec('baja/manchester/menu/bookmark-panel.js', graph, layout, { where: 'bottom' });
+        await exec('baja/manchester/menu/bookmark-panel.js', graph, layout, { where: 'window' });
         return null;
     })();
 }

@@ -3261,10 +3261,18 @@ fi
 
   install_group "one bookmark panel, in the corner or docked in the bottom panel" \
     "baja/manchester/menu/bookmark-panel.js:THE ONE BOOKMARK PANEL" \
-    "baja/manchester/menu/bookmark-panel.js:Both hosts are the same DOM and the" \
+    "baja/manchester/menu/bookmark-panel.js:in any of THREE HOSTS" \
     "baja/manchester/menu/bookmark-nav.js:one face of baja/manchester/menu/bookmark-panel.js" \
     "baja/manchester/modal/show-bookmarks.js:THE OLD BOOKMARK WINDOW, RETIRED INTO THE PANEL" \
     "baja/manchester/menu/editor-capabilities.js:CAMERA POSITIONS kept with the design"
+
+  install_group "select the compounds whose target is the sequence under them" \
+    "baja/bio/compound-target-match.js:DOES THIS COMPOUND TARGET THE SEQUENCE THAT IS ACTUALLY UNDER IT" \
+    "baja/bio/compound-target-match.js:the orientation is MEASURED, not assumed" \
+    "baja/manchester/menu/select-compounds-on-reference.js:SELECT THE COMPOUNDS WHOSE TARGET IS THE SEQUENCE UNDER THEM" \
+    "baja/manchester/menu/select-compounds-on-reference.js:THIS IS NOT THE allele_only FILTER" \
+    "baja/manchester/menu/editor-capabilities.js:SELECT COMPOUNDS BY WHETHER THEIR TARGET SEQUENCE IS THE SEQUENCE" \
+    "baja/manchester/menu/compounds-editor.js:NOT ALLELE-SELECTIVE, DECIDED FROM THE SEQUENCES"
 
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
 #

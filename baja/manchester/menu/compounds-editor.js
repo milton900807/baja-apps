@@ -264,6 +264,23 @@ let screenActions = {
             })
         },
         {
+            // NOT ALLELE-SELECTIVE, DECIDED FROM THE SEQUENCES. A compound whose target is
+            // the reference under it binds the wild-type allele exactly as well as the
+            // mutant one. The allele_only tick on Select by criteria cannot answer this: it
+            // reads a record the allele-selective designer wrote, and a pasted or imported
+            // compound has none. This asks the two sequences instead.
+            label: 'Select the ones that do not discriminate\u2026',
+            ionfunction: createIonFunction(async () => {
+                await exec('baja/manchester/menu/select-compounds-on-reference.js', graph, { mode: 'same' });
+            })
+        },
+        {
+            label: 'Select the ones that do discriminate\u2026',
+            ionfunction: createIonFunction(async () => {
+                await exec('baja/manchester/menu/select-compounds-on-reference.js', graph, { mode: 'differ' });
+            })
+        },
+        {
             label: 'Clear all',
             ionfunction: createIonFunction(async () => {
                 let zoom_to = {
