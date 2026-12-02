@@ -284,7 +284,14 @@ const last = (a) => a[a.length - 1] || '';
     // ---- AND IT IS REACHABLE FROM THE BOX -------------------------------------------------------
     const cap = fs.readFileSync('baja/manchester/menu/editor-capabilities.js', 'utf8');
     ok(/name: 'bookmarks'/.test(cap), 'typing bookmarks in the box reaches it');
-    ok(/'bottom', 'window', 'corner'/.test(cap), 'and can be asked for in any of the three hosts');
+    ok(/'corner', 'bottom', 'window'/.test(cap), 'and can be asked for in any of the three hosts');
+    // A PLAIN "bookmarks" MEANS THE CORNER. This defaulted to the bottom panel, on the reading
+    // that the control panel was what "show the panel" meant. The panel IS the thing in the
+    // corner: it needs nothing else to open first and it leaves the canvas visible behind it.
+    ok(/default: 'corner'/.test(cap), 'and a plain request means the corner');
+    ok(/where: \(a && a\.where === 'bottom'\) \? 'bottom'/.test(cap)
+       && /: 'float'/.test(cap),
+       'so no argument falls through to the floating corner panel rather than to the dock');
     ok(/toggle: false/.test(cap),
        'and a request to SHOW the panel cannot be answered by hiding the one that is up');
     ok(/bookmark-panel\.js/.test(cap), 'through the one panel');

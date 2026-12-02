@@ -3002,11 +3002,19 @@ function (path, config) {
 {
                                                     // Bookmarks sits right after Navigate: the saved
                                                     // camera views belong with moving around. The
-                                                    // button TOGGLES the lower-left navigator window --
-                                                    // press once to show it, again to hide it. Saving
-                                                    // and editing views is in Navigate ▸ Bookmarks.
+                                                    // button TOGGLES the lower-left panel -- press once
+                                                    // to show it, again to hide it.
+                                                    //
+                                                    // THE PANEL SAVES NOW. This said saving and editing
+                                                    // views live in Navigate - Bookmarks, which was true
+                                                    // of the read-only list it used to open and is not
+                                                    // true of the panel: it saves the current view,
+                                                    // renames and deletes, and moves itself to the
+                                                    // bottom panel or a window from its own header. The
+                                                    // tooltip said window for the same reason and opened
+                                                    // something else.
                                                     label: 'Bookmarks', icon: 'bookmarks',
-                                                    tooltip: 'Show or hide the bookmarks window',
+                                                    tooltip: 'Show or hide the bookmarks panel',
                                                     ionFunction: createIonFunction(() => {
                                                         try { graph.hideMenu(); } catch (e) { }
                                                         try { exec('baja/manchester/menu/bookmark-nav.js', graph, genegraph_panel_layout); }

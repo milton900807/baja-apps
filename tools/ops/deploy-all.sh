@@ -3264,7 +3264,9 @@ fi
     "baja/manchester/menu/bookmark-panel.js:in any of THREE HOSTS" \
     "baja/manchester/menu/bookmark-nav.js:one face of baja/manchester/menu/bookmark-panel.js" \
     "baja/manchester/modal/show-bookmarks.js:THE OLD BOOKMARK WINDOW, RETIRED INTO THE PANEL" \
-    "baja/manchester/menu/editor-capabilities.js:CAMERA POSITIONS kept with the design"
+    "baja/manchester/menu/editor-capabilities.js:CAMERA POSITIONS kept with the design" \
+    "baja/manchester/menu/editor-capabilities.js:THE CORNER IS WHAT A PLAIN REQUEST MEANS" \
+    "manchester/editor.js:THE PANEL SAVES NOW"
 
   install_group "select the compounds whose target is the sequence under them" \
     "baja/bio/compound-target-match.js:DOES THIS COMPOUND TARGET THE SEQUENCE THAT IS ACTUALLY UNDER IT" \

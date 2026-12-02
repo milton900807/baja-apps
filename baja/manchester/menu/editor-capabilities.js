@@ -2661,23 +2661,30 @@ function (graph, genegraph_panel_layout) {
                     + 'looking and how far in.',
                 params: {
                     where: {
-                        type: 'enum', values: ['bottom', 'window', 'corner'], default: 'bottom',
-                        about: 'bottom docks it in the bottom panel as a control panel, which '
-                            + 'is what a plain request for the panel means; window opens it as '
-                            + 'a main window on its own, for "open the bookmarks window"; '
-                            + 'corner floats it in the lower-left over the canvas'
+                        type: 'enum', values: ['corner', 'bottom', 'window'], default: 'corner',
+                        about: 'corner floats it in the lower-left over the canvas, which is '
+                            + 'what a plain "bookmarks" means: it is the panel itself, it needs '
+                            + 'nothing else to open first, and it leaves the canvas visible '
+                            + 'behind it. bottom docks it in the bottom panel as a control '
+                            + 'panel, for "dock the bookmarks"; window opens it as a main '
+                            + 'window on its own, for "open the bookmarks window"'
                     }
                 },
+                // THE CORNER IS WHAT A PLAIN REQUEST MEANS. This defaulted to the bottom
+                // panel, on the reading that "show the panel" meant the control panel docked
+                // under the canvas. It does not: the panel IS the thing in the corner, and
+                // that is what typing bookmarks should put on the screen. The dock and the
+                // window are still a word away, and the panel header moves between all three.
                 run: async (a) => exec('baja/manchester/menu/bookmark-panel.js', graph,
                     genegraph_panel_layout,
                     {
-                        where: (a && a.where === 'corner') ? 'float'
-                            : ((a && a.where === 'window') ? 'window' : 'bottom'),
+                        where: (a && a.where === 'bottom') ? 'bottom'
+                            : ((a && a.where === 'window') ? 'window' : 'float'),
                         toggle: false
                     }),
                 preview: (a) => 'Show the bookmarks'
-                    + ((a && a.where === 'corner') ? ' in the corner'
-                        : ((a && a.where === 'window') ? ' as a window' : ' in the bottom panel'))
+                    + ((a && a.where === 'bottom') ? ' in the bottom panel'
+                        : ((a && a.where === 'window') ? ' as a window' : ' in the corner'))
             },
 
             {
