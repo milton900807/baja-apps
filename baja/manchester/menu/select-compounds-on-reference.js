@@ -120,7 +120,27 @@ function (graph, options) {
             const none = (mode === 'selective')
                 ? 'None of these compounds is allele-selective.'
                 : 'None of these compounds targets the reference.';
-            try { graph.setMessage(' ' + none + tail + ' '); } catch (e) { }
+            // SHOW THE WORKING WHEN THERE IS NOTHING TO SHOW. A bare "none" over 210 compounds
+            // is indistinguishable from a bug, and chasing that difference by guessing is how
+            // this feature took five attempts. One worked example -- the read that was
+            // compared, and what the two copies actually read across it -- turns the next
+            // question into data.
+            let eg = '';
+            try {
+                const first = (found.notSelective[0] || found.selective[0] || found.both[0]
+                    || found.neither[0] || found.noVariant[0] || found.unknown[0]);
+                const v = first && first.result;
+                if (v && v.reference && v.mutant) {
+                    eg = ' For example ' + v.name + ': it reads ' + v.target
+                        + ', the reference copy is ' + v.reference + ' and the mutant copy is '
+                        + v.mutant + ' (' + v.reading + ', '
+                        + v.refMismatches + ' off the reference and ' + v.mutMismatches
+                        + ' off the mutant).';
+                } else if (v && v.why) {
+                    eg = ' For example ' + v.name + ': ' + v.why + '.';
+                }
+            } catch (e) { eg = ''; }
+            try { graph.setMessage(' ' + none + tail + eg + ' '); } catch (e) { }
         }
 
         return {

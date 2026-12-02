@@ -108,13 +108,30 @@ function () {
         const r = targetReadsOf(o);
         return r.length ? r[0] : '';
     };
+    // EVERY FIELD THAT CARRIES A READ OF THE SITE, not the first one that is filled in.
+    //
+    // allele-selective-design.js writes THREE: targetSequence (genomic plus), targetDisplay
+    // (complemented on a minus-strand gene) and targetRead (reversed, 5'->3' along the
+    // transcript, which is what the canvas draws and the label shows). Other paths write
+    // targetSite or leave only sequence. Stopping at the first filled field meant the verdict
+    // depended on which one that happened to be: with the reference read in targetSequence and
+    // the mutant read only in targetRead, every compound came back not-allele-selective.
+    //
+    // The name is deliberately NOT read. It is prose on designed compounds -- "rs752351930
+    // gapmer P5 #3" -- and stripping it to bases yields junk that is not a read of anything.
+    // Reads shorter or longer than the compound are dropped by the caller for the same reason.
+    const TARGET_FIELDS = ['targetSequence', 'targetRead', 'targetDisplay', 'targetSite',
+        'target_site', 'target_site_input_alphabet', 'targetSiteRna', 'sequence',
+        'synthesisSequence'];
     const targetReadsOf = (o) => {
         if (!o) return [];
-        for (const f of [o.targetSequence, o.targetDisplay, o.sequence, o.synthesisSequence]) {
-            const r = splitReads(f);
-            if (r.length) return r;
+        const out = [];
+        for (const f of TARGET_FIELDS) {
+            for (const r of splitReads(o[f])) {
+                if (out.indexOf(r) < 0) out.push(r);
+            }
         }
-        return [];
+        return out;
     };
 
     const spanOf = (o) => (o && o.xi != null && o.xf != null) ? ((o.xf - o.xi) + 1) : null;
@@ -297,19 +314,48 @@ function () {
             };
         }
 
-        // ONE READING FOR BOTH WINDOWS. Whichever of the four fits the two copies best is the
-        // reading this compound is in; scoring the two in different readings would make the
-        // counts incomparable and the verdict arbitrary.
-        let best = null;
-        for (const mirror of [false, true]) {
-            for (const same of [false, true]) {
-                const r = score(target, w.ref, mirror, same);
-                const m = score(target, w.mut, mirror, same);
-                const fit = Math.min(r.length, m.length);
-                if (!best || fit < best.fit) {
-                    best = { fit: fit, mirror: mirror, same: same, ref: r, mut: m };
+        // EVERY READ THE COMPOUND CARRIES, NOT JUST THE FIRST.
+        //
+        // An allele-selective design records BOTH copies -- it is built against the mutant and
+        // scored against the reference -- so the compound carries two reads of its site that
+        // differ at the discriminating base. Which of them lands in targetSequence and which in
+        // the name, the label or targetRead is a storage convention, and it is not the same
+        // convention in every path that writes compounds. Taking the first read made the
+        // verdict depend on that order: a design whose reference read happened to be stored
+        // first came back not-allele-selective, which is the wrong answer for every compound on
+        // such a canvas and selects nothing when the selective ones are asked for.
+        //
+        // So the question asked of each read is whether it matches the MUTANT copy, and the
+        // compound is selective if ANY of its reads does. That is the thing being asked -- does
+        // this bind the mutant copy and not the wild-type one -- and it does not depend on
+        // which read got written down first.
+        //
+        // ONE READING FOR BOTH WINDOWS, per read. Whichever of the four fits the two copies
+        // best is the reading that read is in; scoring the two copies in different readings
+        // would make the counts incomparable and the verdict arbitrary.
+        const scoreRead = (seq) => {
+            let b = null;
+            for (const mirror of [false, true]) {
+                for (const same of [false, true]) {
+                    const r = score(seq, w.ref, mirror, same);
+                    const m = score(seq, w.mut, mirror, same);
+                    const fit = Math.min(r.length, m.length);
+                    if (!b || fit < b.fit) b = { fit: fit, mirror: mirror, same: same, ref: r, mut: m };
                 }
             }
+            return b;
+        };
+        // Only the reads that span the same window, so a read of another length is not
+        // compared against a window it does not line up with.
+        const usable = reads.filter((x) => x.length === n);
+        let best = scoreRead(target);
+        let matchedRead = 0;
+        for (let i = 0; i < usable.length; i++) {
+            const b = scoreRead(usable[i]);
+            // The read that lands on the mutant copy wins outright; failing that, the best fit.
+            const better = (b.mut.length === 0 && best.mut.length !== 0)
+                || (b.mut.length === best.mut.length && b.fit < best.fit);
+            if (better) { best = b; matchedRead = i; }
         }
 
         const onRef = best.ref.length === 0;
@@ -329,10 +375,11 @@ function () {
             mutMismatches: best.mut.length,
             n: n, oriented: oriented,
             reading: (best.same ? 'as written' : 'complemented') + (best.mirror ? ', reversed' : ''),
-            target: target, reference: w.ref, mutant: w.mut,
-            // How many sequences the field held, so one carrying something other than reads
-            // of this site is visible rather than silently halved.
-            reads: reads.length
+            target: usable[matchedRead] || target, reference: w.ref, mutant: w.mut,
+            // Which reads were considered and which one the verdict came from, so an answer
+            // can be checked against the compound rather than taken on trust.
+            reads: reads.length, readsUsed: usable.length, readMatched: matchedRead,
+            allReads: reads
         };
     };
 

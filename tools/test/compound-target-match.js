@@ -124,11 +124,41 @@ const MUT = REF.slice(0, 9) + 'A' + REF.slice(10);
     r = M.classify(pairTrack, pairOligo);
     ok(r.ok, 'it is no longer refused for spanning an indel it does not span: ' + (r.why || ''));
     ok(r.reads === 2, 'and the result records that the field held two sequences: ' + r.reads);
-    ok(r.verdict === 'not_selective',
-       'this one reads the reference copy, so it is not allele-selective: ' + r.verdict);
-    // The second read is the mutant copy, so a compound written that way round IS selective.
+    // A COMPOUND CARRYING BOTH READS IS SELECTIVE, WHICHEVER ORDER THEY ARE IN. An
+    // allele-selective design records both copies: it is built against the mutant and scored
+    // against the reference. Judging it by the FIRST read made the verdict depend on a storage
+    // convention that differs between the paths that write compounds, so a design whose
+    // reference read was stored first came back not-allele-selective and asking for the
+    // selective ones selected nothing.
+    ok(r.verdict === 'selective',
+       'a compound carrying both reads is selective, because one of them is the mutant copy: ' + r.verdict);
+    ok(r.readsUsed === 2, 'and both reads were compared: ' + r.readsUsed);
+    ok(/^ATGCATGATTCAGTT/.test(r.target || ''),
+       'the read the verdict came from is reported, so it can be checked: ' + r.target);
+
+    // One read only, and it is the reference copy: that binds the wild type, so it is not
+    // selective. This is the case the order-dependent rule got right by luck.
+    r = M.classify(pairTrack, mkOligo({ name: 'ASO-ref', targetSequence: 'ATGCATGATTCAGTTTATCA' }, XI, 20));
+    ok(r.ok && r.verdict === 'not_selective',
+       'a compound carrying only the reference read is not selective: ' + r.verdict);
+    // One read only, and it is the mutant copy.
     r = M.classify(pairTrack, mkOligo({ name: 'ASO-mut', targetSequence: 'ATGCATGATTCAGTTCATCA' }, XI, 20));
-    ok(r.ok && r.verdict === 'selective', 'and the other read of the same site is: ' + r.verdict);
+    ok(r.ok && r.verdict === 'selective', 'and one carrying only the mutant read is: ' + r.verdict);
+
+    // THE READ CAN BE IN ANY OF THE TARGET FIELDS. allele-selective-design.js writes three --
+    // targetSequence, targetDisplay and targetRead -- and the canvas draws targetRead. With the
+    // reference read in targetSequence and the mutant read only in targetRead, stopping at the
+    // first filled field answered not-selective for every compound on the canvas.
+    r = M.classify(pairTrack, mkOligo({
+        name: 'split across fields',
+        targetSequence: 'ATGCATGATTCAGTTTATCA',   // the reference read
+        targetRead: 'ATGCATGATTCAGTTCATCA'        // the mutant read, which the canvas draws
+    }, XI, 20));
+    ok(r.ok && r.verdict === 'selective',
+       'a mutant read in targetRead is found even with the reference read in targetSequence: ' + r.verdict);
+    // And the name is not mined for bases: it is prose, and stripping it yields junk.
+    ok(M.targetReadsOf({ name: 'rs752351930 gapmer P5 #3', targetSequence: 'ACGTACGTACGTACGTACGT' })
+        .length === 1, 'the name is not read as a sequence');
 
     // A field holding two sequences of DIFFERENT lengths still refuses, and says the field
     // held several rather than blaming an indel.
@@ -321,6 +351,10 @@ const MUT = REF.slice(0, 9) + 'A' + REF.slice(10);
     ok(/sit on no variant/.test(said.join(' ')),
        'the message says the question did not apply rather than implying the designs missed: '
        + said.join(' ').slice(-120));
+    // AND IT SHOWS ITS WORKING. A bare "none" over 210 compounds cannot be told apart from a
+    // bug, which is how this feature came to take five attempts.
+    ok(/For example/.test(said.join(' ')),
+       'a no-match message carries a worked example: ' + said.join(' ').slice(-200));
     ok(g2.sel[0] === 'kept', 'and the selection in hand is left alone');
 
     // ---- THE THREE PLACES THAT NAME THE MODES MUST AGREE --------------------------------------

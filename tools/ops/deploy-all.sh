@@ -3299,6 +3299,11 @@ fi
     "baja/bio/compound-sequences.js:ONE TARGET SITE, EVEN WHEN THE FIELD HOLDS TWO SEQUENCES" \
     "baja/manchester/menu/select-compounds-on-reference.js:The open tracks go in too, so a compound whose variants are on ANOTHER track"
 
+  install_group "allele-selectivity does not depend on which read was stored first" \
+    "baja/bio/compound-target-match.js:EVERY READ THE COMPOUND CARRIES, NOT JUST THE FIRST" \
+    "baja/bio/compound-target-match.js:EVERY FIELD THAT CARRIES A READ OF THE SITE, not the first one that is filled in" \
+    "baja/manchester/menu/select-compounds-on-reference.js:SHOW THE WORKING WHEN THERE IS NOTHING TO SHOW"
+
   install_group "non-allele-selective is askable, and the flag that cannot answer it says so" \
     "baja/manchester/menu/editor-capabilities.js:SELECT COMPOUNDS BY WHETHER THEY ARE ALLELE-SELECTIVE, decided from" \
     "baja/manchester/menu/editor-capabilities.js:IT DOES NOT NEGATE: false is ignored and" \
