@@ -3390,6 +3390,13 @@ fi
     "baja/manchester/menu/track-design-menu.js:THE TARGET IN THE REFERENCE GENOME FRAME, AND THE ORDERING" \
     "baja/manchester/menu/track-design-menu.js:sequence IS THE TARGET, in the REFERENCE GENOME frame"
 
+  install_group "fix all compounds is askable, and reports what it changed" \
+    "baja/chem/fix-compounds.js:BRING EVERY COMPOUND BACK INTO AGREEMENT WITH THE TRACK UNDER IT" \
+    "baja/chem/fix-compounds.js:A RECORD THE TRACK CANNOT CONFIRM IS NOT APPLIED" \
+    "baja/chem/fix-compounds.js:IT REPORTS WHAT IT CHANGED, PER COMPOUND" \
+    "baja/manchester/menu/editor-capabilities.js:FIX THE COMPOUNDS: rebuild every" \
+    "baja/manchester/menu/editor-capabilities.js:REPORTED FROM WHAT CHANGED, not from what was asked"
+
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
 #
 # A patch rather than a copy (manchester/karyotype.js is 20,000 lines and not otherwise part

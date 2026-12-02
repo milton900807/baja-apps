@@ -5384,6 +5384,83 @@ function (graph, genegraph_panel_layout) {
             },
 
             {
+                name: 'fix_compounds',
+                summary: 'FIX THE COMPOUNDS: rebuild every compound\u2019s target from the track as it '
+                    + 'currently reads, with the variants on it applied, then derive the strand to '
+                    + 'order from that target and the gene\u2019s strand, respell the HELM to match, '
+                    + 'and take the allele-selective verdict again from the result. This is what '
+                    + '"fix all compounds", "fix the compounds", "update the synthesis sequences", '
+                    + '"reapply the variants", "the sequences are wrong" and "make the oligos match '
+                    + 'the track" all mean. Use it when a design was tiled before a variant was '
+                    + 'loaded, or when the ordering strand and the target disagree. It reports what '
+                    + 'it changed per compound and what it could not read; a duplex is left alone, '
+                    + 'because neither of its strands is the antisense of the target the way a '
+                    + 'gapmer\u2019s is.',
+                needs: 'compounds',
+                params: {
+                    scope: {
+                        type: 'enum', values: ['selected', 'all'],
+                        about: 'omit to fix the selection when there is one and everything when '
+                            + 'there is not, which is what "fix all compounds" means'
+                    }
+                },
+                count: (a) => {
+                    const sel = selectedCompoundSet();
+                    const useSel = (a.scope === 'selected') || (a.scope !== 'all' && sel.size > 0);
+                    return useSel ? sel.size : crows().length;
+                },
+                run: async (a) => {
+                    let r = null;
+                    try { r = await exec('baja/chem/fix-compounds.js', graph, a); }
+                    catch (e) { result('Could not fix the compounds: ' + (e && e.message ? e.message : e)); return; }
+                    if (!r) { result('Nothing came back from the fix.'); return; }
+                    // REPORTED FROM WHAT CHANGED, not from what was asked. "Fixed 216
+                    // compounds" and "changed nothing at all" have to read differently, and
+                    // the numbers here are counted off the compounds afterwards.
+                    const bits = [];
+                    if (r.targetFixed) bits.push(r.targetFixed + ' target' + (r.targetFixed === 1 ? '' : 's') + ' rebuilt');
+                    if (r.synthesisFixed) bits.push(r.synthesisFixed + ' ordering strand' + (r.synthesisFixed === 1 ? '' : 's') + ' corrected');
+                    if (r.helmRespelled) bits.push(r.helmRespelled + ' chemistry string' + (r.helmRespelled === 1 ? '' : 's') + ' respelled');
+                    const tail = [];
+                    if (r.selective || r.notSelective || r.undecided) {
+                        tail.push(r.selective + ' of ' + (r.selective + r.notSelective + r.undecided)
+                            + ' are allele-selective now');
+                    }
+                    if (r.helmStale) tail.push(r.helmStale + ' chemistry string'
+                        + (r.helmStale === 1 ? ' is' : 's are') + ' a different length from the strand and '
+                        + 'were flagged rather than rewritten');
+                    if (r.duplex) tail.push(r.duplex + ' duplex' + (r.duplex === 1 ? '' : 'es') + ' left alone');
+                    if (r.unread) {
+                        const names = Object.keys(r.reasons || {}).map((k) => r.reasons[k] + ' ' + k).join('; ');
+                        tail.push(r.unread + ' could not be read' + (names ? (' (' + names + ')') : ''));
+                    }
+                    if (!bits.length) {
+                        result('Looked at ' + r.looked + ' compound' + (r.looked === 1 ? '' : 's')
+                            + ' and changed nothing: every target already matches the track and every '
+                            + 'ordering strand already follows from it.'
+                            + (tail.length ? (' ' + tail.join('. ') + '.') : ''));
+                        return;
+                    }
+                    result('Fixed ' + r.looked + ' compound' + (r.looked === 1 ? '' : 's') + ': '
+                        + bits.join(', ') + '.' + (tail.length ? (' ' + tail.join('. ') + '.') : ''));
+                    return r;
+                },
+                preview: (a) => {
+                    const sel = selectedCompoundSet();
+                    const useSel = (a.scope === 'selected') || (a.scope !== 'all' && sel.size > 0);
+                    const n = useSel ? sel.size : crows().length;
+                    return 'rebuild the target and the ordering strand of ' + n + ' '
+                        + (useSel ? 'selected ' : '') + 'compound' + (n === 1 ? '' : 's')
+                        + ' from the track as it currently reads';
+                },
+                argBlocker: (a) => {
+                    const sel = selectedCompoundSet();
+                    if ((a.scope === 'selected') && !sel.size) return 'no compounds are selected';
+                    return '';
+                }
+            },
+
+            {
                 name: 'export_compounds',
                 summary: 'Write the compounds to a file and download it: IDT order codes, the design '
                     + 'table as CSV, or plain FASTA sequences. Exports the SELECTED compounds when any '
