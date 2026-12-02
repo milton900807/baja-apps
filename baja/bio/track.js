@@ -4,6 +4,9 @@ return new Promise(async (resolve, reject) => {
   const Annotation = await exec("flexigraph/annotation.js");
   const RNASecondaryStructure = await exec("baja/structure/rna-secondary-structure-track.js");
   const Highlighter = await exec("baja/bio/highlighter.js");
+  // WHICH STRAND THE TRACK STRING IS IN, for the antisense check on paint. Loaded here
+  // because that check runs per compound per frame and cannot await anything.
+  const StrandOf = await exec("baja/bio/track-strand.js");
   const highlighters = new Highlighter().getTrackHighlighters();
   const TrackPlot = await exec("flexigraph/track-plot.js");
   const codon = await exec("baja/bio/aa/codons.js");
@@ -4647,8 +4650,21 @@ return new Promise(async (resolve, reject) => {
 
         const seq = ('' + o.synthesisSequence).toUpperCase().replace(/[^ACGTUN]/g, '').replace(/U/g, 'T');
         if (!seq) return;
-        const site = ('' + (o.__genomicSite || '')).toUpperCase()
-          .replace(/[^ACGTUN]/g, '').replace(/U/g, 'T').slice(0, seq.length);
+        // MEASURED AGAINST THE TRANSCRIPT, NOT AGAINST THE TRACK TEXT.
+        //
+        // __genomicSite is the string sliced straight out of this.sequence, and on a minus-
+        // strand gene held as the plus-strand slice -- which is what the loader produces --
+        // that text is the COMPLEMENT of what the compound hybridises to. Comparing against
+        // it inverted the verdict on every minus-strand gene: a correct antisense reads as
+        // the site, so this flipped it to its reverse complement and respelled the HELM to
+        // match, turning a right oligo into the sense strand with nothing on screen to show
+        // for it. The transcript over the compound span is the only thing worth measuring
+        // against, and track-strand.js is what knows how to read it.
+        let site = '';
+        try {
+          site = ('' + (StrandOf.transcriptRange(this, +o.xi, +o.xi + seq.length) || ''))
+            .toUpperCase().replace(/[^ACGTUN]/g, '').replace(/U/g, 'T');
+        } catch (e) { site = ''; }
         if (site.length !== seq.length) return;       // nothing to measure against
 
         // Cached on what was measured, so this is decided once per compound rather than per
@@ -4666,9 +4682,17 @@ return new Promise(async (resolve, reject) => {
         let rc = '';
         for (let i = seq.length - 1; i >= 0; i--) rc += (COMPL[seq[i]] || 'N');
 
-        const asTarget = off(seq, site);              // it reads as the site: it IS the target
-        const asAnti = off(rc, site);                 // its reverse complement reads as the site
-        if (asTarget >= asAnti) return;               // already the antisense, or too far to tell
+        const asTarget = off(seq, site);              // it reads as the transcript: the sense strand
+        const asAnti = off(rc, site);                 // its reverse complement does: it is the binder
+        if (asTarget >= asAnti) return;               // already the binder, or too far to tell
+        // AND IT HAS TO BE THIS SITE AT ALL. Comparing the two readings only asks which is
+        // CLOSER, and for a strand that is neither -- a compound dragged somewhere it was not
+        // designed against, a sequence typed in by hand -- one of them wins by a coin toss and
+        // the strand gets flipped on no evidence. A real reading is close: an allele-selective
+        // design differs from the reference by about one base, where its reverse complement
+        // differs by about twenty. So the winning reading must also be near the site, and a
+        // fifth of the strand is a generous ceiling on that.
+        if (asTarget > Math.floor(seq.length / 5)) return;
 
         o.__synthesisAsWritten = o.synthesisSequence;
         o.synthesisSequence = rc;

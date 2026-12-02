@@ -3351,6 +3351,14 @@ fi
     "baja/manchester/menu/editor-capabilities.js:THE EXPORT SCOPE, resolved by the same module the exporter itself uses" \
     "baja/manchester/menu/editor-capabilities.js:COUNTED FROM THE TRACK WHEN ONE IS NAMED, not from the selection"
 
+  install_group "the ordering strand takes the gene strand into account" \
+    "baja/bio/track-strand.js:A span of track x is a span of GENOMIC coordinates" \
+    "baja/bio/track-strand.js:THIS IS WHY IT CANNOT BE rc OF THE TRACK TEXT" \
+    "baja/bio/compound-sequences.js:WHAT ACTUALLY BINDS THE SITE, WITH THE STRAND TAKEN INTO ACCOUNT" \
+    "baja/bio/compound-sequences.js:MEASURED AGAINST THE DERIVED ANTISENSE, not against the track text" \
+    "baja/bio/track.js:MEASURED AGAINST THE TRANSCRIPT, NOT AGAINST THE TRACK TEXT" \
+    "baja/bio/track.js:AND IT HAS TO BE THIS SITE AT ALL"
+
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
 #
 # A patch rather than a copy (manchester/karyotype.js is 20,000 lines and not otherwise part

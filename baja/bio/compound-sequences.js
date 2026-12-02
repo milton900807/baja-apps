@@ -26,6 +26,13 @@ function () {
     // Empty strings rather than nulls: these go into CSVs and spreadsheets, and a compound
     // that has no duplex should leave a blank cell, not the word "null".
     return (async () => {
+        // THE STRAND IS NOT SOMETHING THIS CAN WORK OUT FROM THE TEXT. Whether the track
+        // string holds the transcript or the plus-strand slice of a minus-strand gene is
+        // settled by track-strand.js, from the annotations, and asking it is the only way
+        // to know which direction the ordering strand runs in.
+        let Strand = null;
+        try { Strand = await exec('baja/bio/track-strand.js'); } catch (e) { Strand = null; }
+
         const clean = (v) => ('' + (v == null ? '' : v)).trim();
         const first = (...vals) => { for (const v of vals) { const s = clean(v); if (s) return s; } return ''; };
 
@@ -143,7 +150,30 @@ function () {
                     problem = 'the stored synthesis sequence is not one sequence of bases: '
                         + JSON.stringify(('' + storedSingle).slice(0, 60));
                 }
-                if (t) {
+                // WHAT ACTUALLY BINDS THE SITE, WITH THE STRAND TAKEN INTO ACCOUNT.
+                //
+                // rc(target) is right only where the track string holds the transcript. The
+                // current loader stores the PLUS-STRAND GENOMIC SLICE, on a minus-strand gene
+                // too, and over such a span the track text ALREADY IS the oligo that binds
+                // there: reverse-complementing it returns the mRNA, the sense strand, which
+                // is the one molecule a knockdown oligo must not be. Nothing about the result
+                // looks wrong, and every base of it differs from the right answer rather than
+                // one, so there is no reading it off the screen.
+                //
+                // Derived from the coordinates when there are any, because that is what names
+                // the strand; a compound carrying only a stored target sequence has no track
+                // span to ask about and falls back to rc of it, which is all that string can
+                // support.
+                let derived = '';
+                try {
+                    if (Strand && track && isFinite(+o.xi) && isFinite(+o.xf)) {
+                        derived = norm(Strand.antisenseFor(track, +o.xi, +o.xf));
+                    }
+                } catch (e) { derived = ''; }
+                const fromSpan = !!derived;
+                if (!derived && t) derived = rc(t);
+
+                if (derived) {
                     // A STORED STRAND THAT READS AS AN ANTISENSE IS TRUSTED OVER THE DERIVED
                     // ONE, because the target this derives from may be the wrong ALLELE.
                     //
@@ -167,17 +197,21 @@ function () {
                         for (let i = 0; i < m; i++) if (a[i] !== b[i]) n++;
                         return n;
                     };
-                    const storedIsTarget = st ? (off(st, t) <= off(rc(st), t)) : true;
-                    if (st && !storedIsTarget) {
+                    // MEASURED AGAINST THE DERIVED ANTISENSE, not against the track text. On a
+                    // minus-strand gene those are opposite readings, so comparing with the text
+                    // called a correct stored oligo "the target" and replaced it with the sense
+                    // strand: right to wrong, by the step that exists to catch wrong ones.
+                    const storedIsAnti = st ? (off(st, derived) <= off(rc(st), derived)) : false;
+                    if (st && storedIsAnti) {
                         synthesis = st;
                         from = 'stored';
                         // Still reported when the two differ: they differ exactly where the
                         // design discriminates, which is the thing worth seeing.
-                        disagrees = (st !== rc(t));
+                        disagrees = (st !== derived);
                     } else {
-                        disagrees = !!(st && st !== rc(t));
-                        synthesis = rc(t);
-                        from = 'target';
+                        disagrees = !!(st && st !== derived);
+                        synthesis = derived;
+                        from = fromSpan ? 'track' : 'target';
                     }
                 } else if (st) {
                     synthesis = st;

@@ -70,6 +70,33 @@ function () {
     const complement = (s) => ('' + s).toUpperCase().split('').map((b) => COMP[b] || 'N').join('');
     const reverseComplement = (s) => complement(s).split('').reverse().join('');
 
+    // THE TRANSCRIPT OVER A SPAN, 5' TO 3', WHATEVER THE TRACK HOLDS.
+    //
+    // A span of track x is a span of GENOMIC coordinates. Reading the string across it gives
+    // the transcript only on a plus-strand gene; on a minus-strand one the transcript runs
+    // the other way along x and, when the track holds the plus-strand slice, on the other
+    // strand as well. codingBaseAt settles the strand per base, so this walks the span in
+    // transcript order and asks it for each one.
+    const transcriptRange = (track, lo, hi, orient) => {
+        const a = Math.floor(Math.min(+lo, +hi)), b = Math.ceil(Math.max(+lo, +hi));
+        if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a) return '';
+        const or = orient || orientation(track);
+        let out = '';
+        if (geneStrand(track) < 0) { for (let x = b - 1; x >= a; x--) out += codingBaseAt(track, x, or); }
+        else { for (let x = a; x < b; x++) out += codingBaseAt(track, x, or); }
+        return out;
+    };
+
+    // THE OLIGO THAT BINDS THAT SPAN: the reverse complement of the transcript over it.
+    //
+    // THIS IS WHY IT CANNOT BE rc OF THE TRACK TEXT. For a gene on the minus strand held as
+    // the plus-strand slice -- which is what the current loader produces -- the track text
+    // over a span ALREADY IS the oligo that binds there, and reverse-complementing it hands
+    // back the mRNA: the sense strand, the one molecule a knockdown oligo must not be. It is
+    // not detectable by looking at it, and the two derivations differ for every base rather
+    // than at one position, so there is no partial credit here.
+    const antisenseFor = (track, lo, hi, orient) => reverseComplement(transcriptRange(track, lo, hi, orient));
+
     // THE VARIANT'S ALLELES IN THE FRAME THE TRACK IS STORED IN.
     //
     // A variant record carries its change twice over: `reference`/`alternate` are the PLUS
@@ -152,5 +179,6 @@ function () {
         return { ref: tries[0].ref, alt: tries[0].alt, source: tries[0].source, checked: false, track_reads: have };
     };
 
-    return { orientation, codingBaseAt, complement, reverseComplement, geneStrand, allelesInFrame };
+    return { orientation, codingBaseAt, complement, reverseComplement, geneStrand, allelesInFrame,
+        transcriptRange, antisenseFor };
 }
