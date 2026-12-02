@@ -4682,7 +4682,37 @@ function (graph, genegraph_panel_layout) {
                     return objectHits(a).map((h) => ({ label: h.label, detail: h.detail, args: Object.assign({}, a, { __hit: h }) }));
                 },
                 choiceTitle: (a, ch) => ch.length + ' match \u201c' + a.query + '\u201d \u2014 zoom to which?',
-                argBlocker: (a) => objectHits(a).length ? '' : ('nothing on the canvas matches \u201c' + a.query + '\u201d')
+                argBlocker: (a) => objectHits(a).length ? '' : ('nothing on the canvas matches \u201c' + a.query + '\u201d'),
+                // NOTHING FOUND, SO OFFER TO ADD IT. Typing an rsID that is not on the canvas
+                // ended at "cannot run: nothing on the canvas matches rs752351930" over a lone
+                // Cancel button -- which answers a request to go to a variant by closing, when
+                // the obvious next move is to put the variant there. The editor has placed
+                // variants named in words all along (add_variant_from_description), and the
+                // refusal did not reach it.
+                //
+                // Offered ONLY when the query names a variant. A missing compound or a
+                // misspelled track name must not be answered with an offer to add a variant
+                // called ASO-14, so the shape is tested rather than assumed from the fact that
+                // the search came back empty -- see looksLikeVariant in variant-search.js.
+                whenStuck: (a, stuck) => {
+                    // Only when it is actually stuck. whenStuck is worked out for every
+                    // preview and the card only shows it when nothing can run, but depending
+                    // on the caller to gate it would mean this function means something
+                    // different from what it says.
+                    if (!stuck) return null;
+                    const q = ('' + ((a && a.query) || '')).trim();
+                    if (!q) return null;
+                    if (a && a.kind && a.kind !== 'any' && a.kind !== 'variants') return null;
+                    if (!VS || typeof VS.looksLikeVariant !== 'function') return null;
+                    if (!VS.looksLikeVariant(q)) return null;
+                    const t = selTracks().length ? selTracks() : tracks();
+                    if (!t.length) return null;              // nowhere to put it: no offer to make
+                    return {
+                        label: 'Add ' + q + (t.length === 1 ? (' to ' + (t[0].name || 'the track')) : ' to a track'),
+                        run: () => exec('baja/data/variant-from-prompt.js', server(), graph,
+                            genegraph_panel_layout, t, q)
+                    };
+                }
             },
             {
                 name: 'select_sequence_region',
@@ -5800,7 +5830,16 @@ function (graph, genegraph_panel_layout) {
                 // WHAT TO OFFER WHEN IT CANNOT RUN. A capability that has somewhere for the
                 // user to go when it is stuck says so here, and the card puts it beside
                 // Cancel rather than leaving a refusal as the whole answer.
-                whenStuck: c.whenStuck || null
+                //
+                // A FUNCTION WHEN THE OFFER DEPENDS ON WHAT WAS ASKED. The three model
+                // capabilities offer the same shelf however they got stuck, and a plain
+                // object still works for those. But a search that found nothing can only
+                // offer to ADD the thing when the query names something addable, so it is
+                // handed the arguments and the blocker and decides. Returning null is how it
+                // says there is nothing useful to offer, which is the old behaviour.
+                whenStuck: (typeof c.whenStuck === 'function'
+                    ? (() => { try { return c.whenStuck(v.args, b) || null; } catch (e) { return null; } })()
+                    : (c.whenStuck || null))
             };
         };
 

@@ -176,6 +176,34 @@ function (graph, options) {
 
     // The forms one written change can take, as a set of keys to compare. A change nobody can
     // parse still yields its own text, so an exact repeat is still recognised.
+    // DOES THIS TEXT NAME A VARIANT AT ALL?
+    //
+    // variantKeys answers what a name might ALSO be written as, and always returns at least
+    // the text it was given, so it cannot be used to decide whether the text is a variant
+    // name in the first place. This is that question, and it is asked where a search found
+    // nothing: a query that names a variant can be OFFERED as something to add to a track,
+    // while a query that names a missing compound or a misspelled track must not be, because
+    // offering to add a variant called ASO-14 is worse than the refusal it replaces.
+    //
+    // Deliberately narrow. It wants the notations the designers and the databases actually
+    // write, and nothing that a gene symbol, an oligo name or an ordinary word could satisfy:
+    // a trailing residue or base is required, so A1 and ASO-123 are not variants and R237W is.
+    const looksLikeVariant = (text) => {
+        const raw = ('' + (text || '')).trim();
+        if (!raw) return false;
+        if (/^rs\s*\d+$/i.test(raw)) return true;                               // rs752351930
+        const bare = raw.replace(/^\s*[pcgmnr]\.\s*/i, '').replace(/[()\s]/g, '');
+        if (/^[A-Za-z]\d+([A-Za-z]|\*|=)$/.test(bare)) return true;              // R237W, K27M, R237*
+        const three = /^([A-Za-z]{3})(\d+)([A-Za-z]{3}|\*|=)$/.exec(bare);
+        // Arg237Trp only counts when both ends are real residues, so Foo123Bar is not one.
+        if (three && AA3[three[1].toLowerCase()]
+            && (three[3] === '*' || three[3] === '=' || AA3[three[3].toLowerCase()])) return true;
+        if (/^\d+[ACGTU]+>[ACGTU]+$/i.test(bare)) return true;                   // 83A>T, from c.83A>T
+        if (/^\d+(del|dup|ins)[ACGTU]*$/i.test(bare)) return true;               // 83delA, 112dup
+        if (/^\d+_\d+(del|dup|ins|delins)[ACGTU]*$/i.test(bare)) return true;    // 83_85del
+        return false;
+    };
+
     const variantKeys = (text) => {
         const raw = ('' + (text || '')).trim();
         if (!raw) return [];
@@ -247,7 +275,7 @@ function (graph, options) {
     // Callers that only want the engine (a test, or another module) take it and stop here.
     if (o.engineOnly) {
         return { compileQuery: compileQuery, recordOf: recordOf, FIELDS: FIELDS, sideOf: sideOf,
-            variantKeys: variantKeys, findPlaced: findPlaced };
+            variantKeys: variantKeys, findPlaced: findPlaced, looksLikeVariant: looksLikeVariant };
     }
 
     return (async () => {

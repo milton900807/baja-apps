@@ -3259,7 +3259,7 @@ fi
     "project/slots.js:WHAT THE SYSTEM FILE PICKER SHOULD OFFER" \
     "project/console.js:WHAT THE SYSTEM PICKER OFFERS, AND WHAT TO SAY WHEN THE WRONG KIND IS"
 
-  install_group "one bookmark panel, in the corner or docked in the bottom panel" \
+  install_group "one bookmark panel: corner, bottom panel or a main window" \
     "baja/manchester/menu/bookmark-panel.js:THE ONE BOOKMARK PANEL" \
     "baja/manchester/menu/bookmark-panel.js:in any of THREE HOSTS" \
     "baja/manchester/menu/bookmark-nav.js:one face of baja/manchester/menu/bookmark-panel.js" \
@@ -3273,6 +3273,12 @@ fi
     "baja/manchester/menu/select-compounds-on-reference.js:THIS IS NOT THE allele_only FILTER" \
     "baja/manchester/menu/editor-capabilities.js:SELECT COMPOUNDS BY WHETHER THEIR TARGET SEQUENCE IS THE SEQUENCE" \
     "baja/manchester/menu/compounds-editor.js:NOT ALLELE-SELECTIVE, DECIDED FROM THE SEQUENCES"
+
+  install_group "nothing found offers to add it, when the query names a variant" \
+    "baja/data/variant-search.js:DOES THIS TEXT NAME A VARIANT AT ALL" \
+    "baja/data/variant-search.js:offering to add a variant called ASO-14 is worse than the refusal" \
+    "baja/manchester/menu/editor-capabilities.js:NOTHING FOUND, SO OFFER TO ADD IT" \
+    "baja/manchester/menu/editor-capabilities.js:A FUNCTION WHEN THE OFFER DEPENDS ON WHAT WAS ASKED"
 
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
 #
