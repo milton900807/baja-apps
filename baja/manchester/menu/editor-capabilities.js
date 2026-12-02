@@ -4132,6 +4132,47 @@ function (graph, genegraph_panel_layout) {
                 }
             },
 
+
+            {
+                // GETTING TO THE SELECTION, not just being told it exists.
+                //
+                // 43 compounds selected out of 210, zoomed out to a 110 KB gene: the panel says
+                // there is a selection and the canvas cannot show where, because out there a
+                // 20-mer is one or two pixels. Markers help, but the thing actually wanted is to
+                // GO there, and that needs no renderer path to cooperate.
+                //
+                // all frames every selected compound at once, which on a tiled design is most of
+                // the gene and so says where the clusters are rather than letting you read one.
+                // next steps through them in order, which is how you read them: each call frames
+                // the following cluster, wrapping at the end.
+                name: 'zoom_to_selected_compounds',
+                summary: 'ZOOM TO THE SELECTED COMPOUNDS, so a selection can be found on the '
+                    + 'canvas instead of only counted. The answer to "zoom to the selected '
+                    + 'compounds", "where are the selected compounds", "take me to the '
+                    + 'selection", "find the compounds I just selected", "show me where they '
+                    + 'are", and with how=next to "next selected compound" or "step through the '
+                    + 'selection". Reads the selection by BOTH routes the editor keeps -- a '
+                    + 'lasso and setSelectedCompounds -- so it finds whatever is selected '
+                    + 'however it was selected. Use this after a selection that reports a count '
+                    + 'the user then cannot locate.',
+                needs: 'compounds',
+                params: {
+                    how: {
+                        type: 'enum', values: ['all', 'next'], default: 'all',
+                        about: 'all frames every selected compound at once, which shows where the '
+                            + 'clusters are; next moves to the following one in order and wraps '
+                            + 'at the end, which is how you read them one at a time'
+                    }
+                },
+                // Through the one module, which the menu row also calls: two copies of a
+                // framing rule drift, and the version here had already started to.
+                run: async (a) => exec('baja/manchester/menu/zoom-to-selected-compounds.js', graph, {
+                    how: (a && a.how === 'next') ? 'next' : 'all'
+                }),
+                preview: (a) => ((a && a.how === 'next')
+                    ? 'Zoom to the next selected compound'
+                    : 'Zoom out to frame every selected compound')
+            },
             {
                 // ALLELE-SELECTIVITY IS DECIDED FROM THE SEQUENCES, BOTH WAYS ROUND. A
                 // compound is allele-selective when it sits ON a variant and its target is the

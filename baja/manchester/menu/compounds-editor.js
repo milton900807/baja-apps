@@ -293,6 +293,14 @@ let screenActions = {
             })
         },
         {
+            // GETTING TO THE SELECTION. A count in the panel does not say where, and zoomed
+            // out to a whole gene a compound is a pixel or two wide.
+            label: 'Zoom to the selected ones\u2026',
+            ionfunction: createIonFunction(async () => {
+                await exec('baja/manchester/menu/zoom-to-selected-compounds.js', graph);
+            })
+        },
+        {
             // The badge rather than the selection: on a canvas of 210 compounds, which ones
             // discriminate is a thing to SEE, and a selection only says how many.
             label: 'Mark the allele-selective ones (AS)\u2026',

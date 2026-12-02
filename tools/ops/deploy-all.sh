@@ -3315,6 +3315,10 @@ fi
     "baja/bio/compound-target-match.js:XF IS EXCLUSIVE ON AN OLIGO, and reading it as inclusive refused every compound" \
     "baja/bio/compound-target-match.js:each read is compared against a window of ITS length, and a compound is only" \
     "baja/bio/track-flexi.js:WHERE THE SELECTION IS, WHEN YOU CANNOT SEE THE COMPOUNDS" \
+    "baja/manchester/menu/zoom-to-selected-compounds.js:ZOOM TO THE SELECTED COMPOUNDS" \
+    "baja/manchester/menu/zoom-to-selected-compounds.js:Framed one TRACK at a time" \
+    "baja/manchester/menu/editor-capabilities.js:GETTING TO THE SELECTION, not just being told it exists" \
+    "baja/manchester/menu/compounds-editor.js:GETTING TO THE SELECTION. A count in the panel does not say where" \
     "baja/bio/track.js:ON EVERY OLIGO PAINT, MAKE SURE synthesisSequence IS THE ANTISENSE" \
     "baja/bio/track.js:AND THE HELM IS RESPELLED TO MATCH, so the chemistry string and the sequence are" \
     "baja/bio/compound-sequences.js:A STORED STRAND THAT READS AS AN ANTISENSE IS TRUSTED OVER THE DERIVED" \
