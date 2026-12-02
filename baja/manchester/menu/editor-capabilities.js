@@ -4123,41 +4123,50 @@ function (graph, genegraph_panel_layout) {
             },
 
             {
-                // ASKED FOR IN THOSE WORDS, and it came back as not-something-we-do: "find
-                // all compounds that are not allele selective". The allele_only filter on
-                // select_compounds could not answer it, because it reads a record the
-                // allele-selective designer writes and most compounds on a canvas were never
-                // through that designer. This asks the SEQUENCES instead, so it answers for
-                // pasted, imported and hand-placed compounds too.
+                // ALLELE-SELECTIVITY IS DECIDED FROM THE SEQUENCES, BOTH WAYS ROUND. A
+                // compound is allele-selective when it sits ON a variant and its target is the
+                // MUTANT reading of the sequence under it rather than the reference reading.
+                // The allele_only filter on select_compounds cannot answer either direction: it
+                // reads a record the allele-selective designer writes, and most compounds on a
+                // canvas were never through that designer.
+                //
+                // The first version of this compared the target against the plain track
+                // sequence. That answered only the negative case, and answered it WRONGLY for
+                // every compound with no variant under it, which on a real canvas is most of
+                // them. Those are now an answer of their own: the question does not apply.
                 name: 'compounds_on_reference',
-                summary: 'SELECT THE COMPOUNDS THAT ARE NOT ALLELE-SELECTIVE, by comparing '
-                    + 'their target sequence with the sequence under them on the track. THIS '
-                    + 'IS THE ONLY WAY TO SELECT NON-ALLELE-SELECTIVE COMPOUNDS; '
-                    + 'select_compounds cannot do it and its allele_only flag does not negate. '
-                    + 'A compound whose target is the reference binds the wild-type allele '
-                    + 'exactly as well as the mutant one, so it discriminates NOTHING: this is '
-                    + 'the answer to "select all compounds that are non-allele selective", '
-                    + '"find all compounds that are not allele selective", "select the '
-                    + 'non-selective oligos", "which compounds are not allele specific", '
-                    + '"which oligos match the reference", "select the compounds that target '
-                    + 'the wild-type", "which ones do not discriminate the variant", and with '
-                    + 'mode differ to "select the compounds that do discriminate" or "select '
-                    + 'the allele-selective compounds". The reading is MEASURED against the '
-                    + 'genome rather than assumed, so a minus-strand gene is not reported '
-                    + 'backwards, and U is read as T so an RNA target compares against a DNA '
-                    + 'track. This is NOT the allele_only filter on select_compounds, which '
-                    + 'keeps compounds the DESIGNER marked selective and cannot speak for the '
-                    + 'rest; where the two disagree this one reflects what is on the canvas '
-                    + 'now. Compounds that cannot be compared at all - no target sequence, or '
-                    + 'spanning an applied deletion - are named and left OUT of the selection '
-                    + 'rather than counted as either answer.',
+                summary: 'SELECT COMPOUNDS BY WHETHER THEY ARE ALLELE-SELECTIVE, decided from '
+                    + 'the sequences rather than from any design record. A compound is '
+                    + 'allele-selective when it sits ON a variant AND its target sequence is '
+                    + 'the MUTANT reading of the sequence under it: it binds the mutant copy '
+                    + 'and not the wild-type one. A compound whose target is the REFERENCE '
+                    + 'reading binds the wild-type allele just as well, so it discriminates '
+                    + 'nothing. THIS IS THE ONLY WAY TO SELECT EITHER GROUP; select_compounds '
+                    + 'cannot, and its allele_only flag does not negate. mode selective is the '
+                    + 'answer to "select all allele-selective compounds", "which oligos '
+                    + 'discriminate the mutation", "select the ones that only hit the mutant"; '
+                    + 'mode not_selective is the answer to "select all compounds that are '
+                    + 'non-allele selective", "find all compounds that are not allele '
+                    + 'selective", "which compounds are not allele specific", "which oligos '
+                    + 'match the reference", "select the compounds that target the wild-type". '
+                    + 'The variant alleles are read in the frame the TRACK agrees with, so a '
+                    + 'variant recorded by genomic coordinate on a minus-strand gene is not '
+                    + 'taken raw, and a track built from a sample, which already reads the '
+                    + 'mutant, still answers correctly. The compound orientation is MEASURED, '
+                    + 'so a minus-strand design is not reported backwards, and U is read as T '
+                    + 'so an RNA target compares against a DNA track. A compound with NO '
+                    + 'variant under it is in NEITHER group: the question does not apply, and '
+                    + 'it is reported separately rather than counted as non-selective. So are '
+                    + 'the ones that read the same on both copies, that match neither copy, '
+                    + 'and that cannot be compared at all.',
                 needs: 'compounds',
                 params: {
                     mode: {
-                        type: 'enum', values: ['same', 'differ'], default: 'same',
-                        about: 'same selects the compounds whose target IS the sequence under '
-                            + 'them, which is what not-allele-selective means; differ selects '
-                            + 'the ones that disagree with it somewhere and so discriminate'
+                        type: 'enum', values: ['not_selective', 'selective'], default: 'not_selective',
+                        about: 'selective selects the compounds whose target is the MUTANT '
+                            + 'reading of the sequence under them, so they bind the mutant copy '
+                            + 'only; not_selective selects the ones whose target is the '
+                            + 'REFERENCE reading, so they bind the wild-type allele as well'
                     },
                     track: {
                         type: 'string',
@@ -4169,12 +4178,12 @@ function (graph, genegraph_panel_layout) {
                     }
                 },
                 run: async (a) => exec('baja/manchester/menu/select-compounds-on-reference.js', graph, {
-                    mode: (a && a.mode === 'differ') ? 'differ' : 'same',
+                    mode: (a && a.mode === 'selective') ? 'selective' : 'not_selective',
                     track: a && a.track, add: !!(a && a.add)
                 }),
-                preview: (a) => ((a && a.mode === 'differ')
-                    ? 'Select the compounds whose target differs from the sequence under them'
-                    : 'Select the compounds whose target is the sequence under them, which do not discriminate the allele')
+                preview: (a) => ((a && a.mode === 'selective')
+                    ? 'Select the allele-selective compounds: the target is the mutant reading of the sequence under them'
+                    : 'Select the compounds that are NOT allele-selective: the target is the reference reading, so they bind the wild type too')
                     + ((a && a.track) ? (' on ' + a.track) : '')
             },
             {

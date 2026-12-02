@@ -3270,15 +3270,16 @@ fi
     "baja/manchester/menu/bookmark-panel.js:THERE ARE TWO BOOKMARK STORES"
 
   install_group "select the compounds whose target is the sequence under them" \
-    "baja/bio/compound-target-match.js:DOES THIS COMPOUND TARGET THE SEQUENCE THAT IS ACTUALLY UNDER IT" \
-    "baja/bio/compound-target-match.js:the orientation is MEASURED, not assumed" \
-    "baja/manchester/menu/select-compounds-on-reference.js:SELECT THE COMPOUNDS WHOSE TARGET IS THE SEQUENCE UNDER THEM" \
-    "baja/manchester/menu/select-compounds-on-reference.js:THIS IS NOT THE allele_only FILTER" \
-    "baja/manchester/menu/editor-capabilities.js:named and left OUT of the selection" \
+    "baja/bio/compound-target-match.js:IS THIS COMPOUND ALLELE-SELECTIVE?" \
+    "baja/bio/compound-target-match.js:THE QUESTION ONLY EXISTS WHERE THERE IS A MUTATION" \
+    "baja/bio/compound-target-match.js:THE ALLELE FRAME IS NOT A FIELD TO READ" \
+    "baja/manchester/menu/select-compounds-on-reference.js:SELECT THE COMPOUNDS BY WHETHER THEY ARE ALLELE-SELECTIVE" \
+    "baja/manchester/menu/select-compounds-on-reference.js:THIS IS NOT THE allele_only FILTER on select_compounds" \
+    "baja/manchester/menu/editor-capabilities.js:ALLELE-SELECTIVITY IS DECIDED FROM THE SEQUENCES, BOTH WAYS ROUND" \
     "baja/manchester/menu/compounds-editor.js:NOT ALLELE-SELECTIVE, DECIDED FROM THE SEQUENCES"
 
   install_group "non-allele-selective is askable, and the flag that cannot answer it says so" \
-    "baja/manchester/menu/editor-capabilities.js:SELECT THE COMPOUNDS THAT ARE NOT ALLELE-SELECTIVE, by comparing" \
+    "baja/manchester/menu/editor-capabilities.js:SELECT COMPOUNDS BY WHETHER THEY ARE ALLELE-SELECTIVE, decided from" \
     "baja/manchester/menu/editor-capabilities.js:IT DOES NOT NEGATE: false is ignored and" \
     "baja/manchester/menu/editor-capabilities.js:AND THE SAME GUARD, WHICH MATTERS MORE HERE"
 

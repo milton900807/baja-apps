@@ -1,185 +1,303 @@
 function () {
 
-    // DOES THIS COMPOUND TARGET THE SEQUENCE THAT IS ACTUALLY UNDER IT?
+    // IS THIS COMPOUND ALLELE-SELECTIVE?
     //
     //   const M = await exec('baja/bio/compound-target-match.js');
-    //   const r = M.compare(track, oligo);
-    //   r.same          // the target sequence and the track sequence are the SAME sequence
-    //   r.mismatches    // how many bases differ in the best reading
-    //   r.ok / r.why    // false when the question cannot be answered, and why
+    //   const r = M.classify(track, oligo);
+    //   r.verdict   'selective' | 'not_selective' | 'both' | 'neither' | 'no_variant'
+    //   r.ok/r.why  false when the question cannot be answered for this compound, and why
     //
-    // A compound whose target sequence is the reference sequence under it discriminates
-    // NOTHING: it binds the wild-type allele exactly as well as the mutant one. That is what
-    // not-allele-selective means, and it is a property of the two sequences rather than of
-    // anything the designer wrote down, so it can be answered for compounds that carry no
-    // design record at all -- pasted oligos, imported libraries, anything placed by hand.
+    // THE QUESTION ONLY EXISTS WHERE THERE IS A MUTATION. A compound is allele-selective when
+    // it sits on a variant AND its target sequence is the MUTANT reading of the sequence under
+    // it rather than the reference reading: that is what makes it bind the mutant copy and not
+    // the wild-type one. So three things have to be established, and an earlier version of this
+    // file established only the last of them:
     //
-    // NOT A STRING COMPARISON, and this is the whole difficulty. flexigraph/chem-draw.js has
-    // already had and fixed this bug, and says so in its own comment: targetSequence is not a
-    // fixed convention, it is whatever the designer was handed, and on a MINUS-STRAND gene
-    // that is the mRNA, which is the reverse complement of the genome. An oligo on a
-    // plus-strand gene is the complement of the reference while one on a minus-strand gene is
-    // the reference itself. Comparing the field against the track slice as written would call
-    // half the library mismatched and the other half identical by the accident of which
-    // strand its gene sits on.
+    //   1. which variants the compound actually covers -- with none, it is neither selective
+    //      nor non-selective, the question does not apply, and answering anyway labels most of
+    //      a library from a comparison that was never about alleles;
+    //   2. what the two copies READ across the compound, which is not "the track" and "the
+    //      track with the alt written in" (see the allele frame below);
+    //   3. which of the two the compound's target matches.
     //
-    // So the orientation is MEASURED, not assumed, exactly as the renderer measures it: four
-    // readings -- with the genome or against it, as the reference or as its complement -- and
-    // whichever fits best is the reading the compound is in. The same four readings as the
-    // drawing means the count here and the marks on the canvas cannot disagree.
+    // The first version compared the target against the plain track sequence and called a
+    // match not-allele-selective. For a compound nowhere near a variant that is a wrong
+    // answer rather than a missing one, and it could never find a selective compound at all:
+    // "differs from the reference" was reported as discrimination when it is equally the
+    // signature of an off-target oligo, a chemistry annotation or a design against another
+    // isoform.
     //
-    // U IS T. An siRNA target written in RNA and a track written in DNA are the same
-    // sequence, and saying otherwise would make every siRNA a perfect discriminator.
+    // THE ALLELE FRAME IS NOT A FIELD TO READ. baja/bio/track-strand.js settles which reading
+    // of a variant belongs to this track by comparing both readings of the reference allele
+    // with what the track actually reads there, because a variant that arrived by genomic
+    // coordinate carries only the plus-strand pair and a coding-orientation track would take
+    // it raw. It also reports carries:'alt' -- a track built from a sample already reads the
+    // mutant, so writing the alt in changes nothing and every compound would score as
+    // discriminating nothing. Both windows below are built by writing the settled ref and the
+    // settled alt in explicitly, which is right whichever copy the track happens to hold.
+    //
+    // When track-strand cannot settle it (checked:false) this refuses for that compound and
+    // says so. Its own comment is the reason: these sequences get synthesised.
+    //
+    // The ORIENTATION of the compound against the genome is measured, not assumed, in the same
+    // four readings flexigraph/chem-draw.js measures -- with the genome or against it, as the
+    // reference or as its complement. targetSequence is written in whatever frame the designer
+    // was handed, so on a minus-strand gene it is the reverse complement of the genome, and
+    // comparing it as written would call half a library mismatched by the accident of which
+    // strand its gene sits on. Both windows are then scored in THE SAME reading, because two
+    // counts taken in different readings are not comparable.
+
+    // The strand reader is loaded ONCE here rather than per call, so classify can stay
+    // synchronous: callers scan a few hundred compounds and an await per compound would turn
+    // one question into a few hundred round trips.
+    return (async () => {
+
+    const Strand = await exec('baja/bio/track-strand.js');
 
     const COMP = { A: 'T', C: 'G', G: 'C', T: 'A', U: 'A', N: 'N' };
-
-    // Anything that is not a base is not a disagreement: gaps, spaces and chemistry
-    // annotation are dropped rather than counted as mismatches.
     const bases = (s) => ('' + (s == null ? '' : s)).toUpperCase().replace(/[^ACGTUN]/g, '');
     const dna = (s) => bases(s).replace(/U/g, 'T');
+    const up = (s) => ('' + (s == null ? '' : s)).toUpperCase();
 
     // THE TARGET SEQUENCE AS THE DESIGNERS WRITE IT. place-oligo-compounds.js,
-    // track-design-menu.js and allele-selective-design.js all write targetSequence; a
-    // compound that has none is falling back to its own sequence, which for a steric or
-    // gapmer design is the synthesis strand -- still answerable, because the reading is
-    // measured rather than assumed.
-    //
-    // AND THAT IS WHY THE AMBIGUOUS FIELD CANNOT MISLEAD THIS. tools/test/compound-sequences.js
-    // records that o.sequence means two different things depending on which path wrote it:
-    // some store the target, some the antisense of it. A field meaning two things is a field
-    // that gets ordered wrongly, and it has been. Here it cannot be: the target and its
-    // antisense are related by reverse-complement, which is one of the four readings below,
-    // so both values give the same answer to whether this compound targets the reference.
+    // track-design-menu.js and allele-selective-design.js all write targetSequence; a compound
+    // with none falls back to its own sequence, which for a steric or gapmer design is the
+    // synthesis strand. tools/test/compound-sequences.js records that o.sequence means the
+    // target in some paths and the antisense of it in others, and that cannot mislead this:
+    // the two differ by reverse-complement, which is one of the four readings.
     const targetOf = (o) => {
         if (!o) return '';
-        const fields = [o.targetSequence, o.targetDisplay, o.sequence, o.synthesisSequence];
-        for (const f of fields) { const b = dna(f); if (b.length) return b; }
+        for (const f of [o.targetSequence, o.targetDisplay, o.sequence, o.synthesisSequence]) {
+            const b = dna(f);
+            if (b.length) return b;
+        }
         return '';
     };
 
-    // THE REFERENCE UNDER IT, from the track rather than from anything cached on the
-    // compound. getSequenceRange is end-exclusive and the compound end is stored inclusively,
-    // so the span is xf - xi + 1 bases starting at xi.
-    const refUnder = (track, o) => {
-        if (!track || !o) return '';
-        try { return dna(track.getSequenceRange(o.xi, o.xf + 1)); } catch (e) { return ''; }
+    const spanOf = (o) => (o && o.xi != null && o.xf != null) ? ((o.xf - o.xi) + 1) : null;
+    const vStart = (v) => (v && v.xi != null) ? v.xi : null;
+    const vEnd = (v) => {
+        if (!v) return null;
+        if (v.xf != null) return v.xf;
+        return (v.xi != null) ? v.xi : null;
     };
 
-    // How many bases of the track this compound covers. A compound built against a sequence
-    // with a deletion applied is SHORTER than its genomic footprint by exactly the bases that
-    // were removed, and comparing across that join straight puts everything past it out of
-    // register -- a block of disagreement that is the offset rather than a base the oligo
-    // discriminates. track.js keeps the same number under __genomicSpan for the renderer.
-    const footprint = (o) => (o && o.xi != null && o.xf != null) ? ((o.xf - o.xi) + 1) : null;
-
-    // ---- THE COMPARISON ------------------------------------------------------------------
-    // Four readings, best fit wins, and the mismatch positions come back from that reading so
-    // a caller can say WHICH base discriminates rather than only how many.
-    const compare = (track, o) => {
-        const target = targetOf(o);
-        const name = (o && (o.name || o.id)) || 'compound';
-        if (!target.length) {
-            return { ok: false, why: 'it carries no target sequence to compare', name: name };
+    // WHICH VARIANTS THIS COMPOUND SITS ON. Overlap, not containment: a variant under either
+    // end of the oligo is still a base the oligo has to read.
+    const variantsUnder = (track, o) => {
+        if (!track || !o || o.xi == null || o.xf == null) return [];
+        const all = [].concat(track.snpindels || []);
+        // A composite track keeps its variants on the tracks it is made of.
+        for (const sub of (track.tracks || [])) {
+            for (const s of (sub && sub.snpindels) || []) all.push(s);
         }
-        const n = target.length;
-        const refRaw = refUnder(track, o);
-        if (!refRaw.length) {
+        const lo = Math.min(o.xi, o.xf), hi = Math.max(o.xi, o.xf);
+        return all.filter((v) => {
+            const a = vStart(v), b = vEnd(v);
+            return a != null && b != null && Math.min(a, b) <= hi && Math.max(a, b) >= lo;
+        });
+    };
+
+    // ---- THE TWO COPIES, ACROSS THIS COMPOUND -------------------------------------------
+    // Returns { ok, ref, mut, at, why } where at is the offsets inside the window the variants
+    // cover. Both strings are the stored sequence with the SETTLED alleles written in, so the
+    // result is the same whether the track holds the reference or the sample.
+    const windows = (track, o, Strand) => {
+        const n = spanOf(o);
+        if (!n || n < 1) return { ok: false, why: 'it has no span on the track' };
+        let stored = '';
+        try { stored = dna(track.getSequenceRange(o.xi, o.xf + 1)); } catch (e) { stored = ''; }
+        if (stored.length < n) {
             return {
-                ok: false, name: name,
-                why: 'the track has no sequence under it, so there is nothing to compare against'
+                ok: false,
+                why: 'the track gave ' + stored.length + ' bases across its ' + n + '-base footprint'
             };
         }
-        const span = footprint(o);
-        // A COMPOUND THAT SPANS AN APPLIED DELETION IS NOT ANSWERED, it is reported. Lining it
-        // up would take the renderer's two-segment walk, and guessing instead would report
-        // disagreement for a compound that matches the reference perfectly either side of the
-        // join -- a wrong answer rather than a missing one.
+        const ref = stored.split('').slice(0, n);
+        const mut = stored.split('').slice(0, n);
+        const at = [];
+        const orient = (Strand && Strand.orientation) ? Strand.orientation(track) : 'plus';
+
+        for (const v of variantsUnder(track, o)) {
+            const vx = Math.min(vStart(v), vEnd(v));
+            // The track's own reading of this change, settled against what the track reads.
+            let f = null;
+            try {
+                f = Strand.allelesInFrame(v, track, orient, (k) => {
+                    try { return dna(track.getSequenceRange(vx + k, vx + k + 1)); } catch (e) { return ''; }
+                });
+            } catch (e) { f = null; }
+            const nm = (v && (v.name || v.id)) || ('the variant at ' + vx);
+            if (!f || !f.ref || !f.alt) {
+                return { ok: false, why: 'the alleles of ' + nm + ' could not be read' };
+            }
+            // track-strand says plainly when the track could not settle which reading belongs
+            // to it. Designing on an unsettled frame is the thing its own comment warns about.
+            if (f.checked === false) {
+                return {
+                    ok: false,
+                    why: 'the track does not read either allele of ' + nm + ' where it is recorded'
+                        + (f.track_reads ? (' (it reads ' + f.track_reads + ')') : '')
+                        + ', so which copy is which cannot be settled'
+                };
+            }
+            // AN INDEL MAKES THE TWO COPIES DIFFERENT LENGTHS, so there is no base-for-base
+            // window to compare. Refused rather than lined up by a guess.
+            if (up(f.ref).length !== up(f.alt).length) {
+                return {
+                    ok: false,
+                    why: nm + ' changes the length of the sequence, so the two copies cannot be '
+                        + 'compared base for base across this compound'
+                };
+            }
+            for (let k = 0; k < up(f.ref).length; k++) {
+                const i = (vx + k) - o.xi;
+                if (i < 0 || i >= n) continue;          // the part of it outside the oligo
+                ref[i] = up(f.ref)[k];
+                mut[i] = up(f.alt)[k];
+                if (ref[i] !== mut[i]) at.push(i);
+            }
+        }
+        return { ok: true, ref: ref.join(''), mut: mut.join(''), at: at };
+    };
+
+    // ---- SCORING ONE WINDOW IN ONE READING ------------------------------------------------
+    const score = (target, win, mirror, same) => {
+        const n = target.length;
+        const at = [];
+        for (let i = 0; i < n; i++) {
+            const b = target[mirror ? (n - 1 - i) : i];
+            const r = win[i];
+            if (!b || !r) continue;
+            if (b === 'N' || r === 'N') continue;          // unknown is not a disagreement
+            if (!(same ? (b === r) : (COMP[b] === r))) at.push(i);
+        }
+        return at;
+    };
+
+    // ---- THE ANSWER -----------------------------------------------------------------------
+    const classify = (track, o) => {
+        const name = (o && (o.name || o.id)) || 'compound';
+        const target = targetOf(o);
+        if (!target.length) return { ok: false, name: name, why: 'it carries no target sequence to compare' };
+
+        const n = target.length;
+        const span = spanOf(o);
         if (span != null && span !== n) {
             return {
                 ok: false, name: name,
                 why: 'it covers ' + span + ' bases of the track but is ' + n + ' long, so it spans '
-                    + 'an applied insertion or deletion and the two cannot be lined up base for base'
+                    + 'an applied insertion or deletion and cannot be lined up base for base'
             };
         }
-        if (refRaw.length < n) {
+
+        const vs = variantsUnder(track, o);
+        // THE QUESTION DOES NOT APPLY. Not an error and not an answer: a compound with no
+        // variant under it is neither selective nor non-selective, and calling it either
+        // would label most of a library from a comparison that was never about alleles.
+        if (!vs.length) {
             return {
-                ok: false, name: name,
-                why: 'the track gave ' + refRaw.length + ' bases for a ' + n + '-base compound'
+                ok: true, name: name, verdict: 'no_variant', variants: [],
+                why: 'no variant under it, so allele-selectivity does not apply'
             };
         }
-        const ref = refRaw.slice(0, n);
 
-        const read = (mirror, same) => {
-            const at = [];
-            for (let i = 0; i < n; i++) {
-                const b = target[mirror ? (n - 1 - i) : i];
-                const r = ref[i];
-                if (!b || !r) continue;
-                if (b === 'N' || r === 'N') continue;      // unknown is not a disagreement
-                const hit = same ? (b === r) : (COMP[b] === r);
-                if (!hit) at.push(i);
-            }
-            return at;
-        };
+        if (!Strand || typeof Strand.allelesInFrame !== 'function') {
+            return { ok: false, name: name, why: 'the strand reader was not available' };
+        }
 
+        const w = windows(track, o, Strand);
+        if (!w.ok) return { ok: false, name: name, why: w.why };
+        if (!w.at.length) {
+            // The variants are all outside the compared window, or change nothing there.
+            return {
+                ok: true, name: name, verdict: 'both', variants: vs.map(vName), at: [],
+                why: 'the variants under it do not change the sequence it reads, so it cannot '
+                    + 'tell the two copies apart'
+            };
+        }
+
+        // ONE READING FOR BOTH WINDOWS. Whichever of the four fits the two copies best is the
+        // reading this compound is in; scoring the two in different readings would make the
+        // counts incomparable and the verdict arbitrary.
         let best = null;
         for (const mirror of [false, true]) {
             for (const same of [false, true]) {
-                const at = read(mirror, same);
-                if (!best || at.length < best.at.length) best = { at: at, mirror: mirror, same: same };
+                const r = score(target, w.ref, mirror, same);
+                const m = score(target, w.mut, mirror, same);
+                const fit = Math.min(r.length, m.length);
+                if (!best || fit < best.fit) {
+                    best = { fit: fit, mirror: mirror, same: same, ref: r, mut: m };
+                }
             }
         }
 
-        const fit = n - best.at.length;
-        // Below three quarters, none of the four readings is the right one, so the ORIENTATION
-        // is not established and the count is a floor rather than a figure. The boolean is
-        // still safe either way: if no reading is perfect the two sequences are not the same.
-        const oriented = (n > 1) ? (fit >= Math.ceil(n * 0.75)) : true;
+        const onRef = best.ref.length === 0;
+        const onMut = best.mut.length === 0;
+        const oriented = (n > 1) ? ((n - best.fit) >= Math.ceil(n * 0.75)) : true;
+        let verdict;
+        if (onMut && !onRef) verdict = 'selective';
+        else if (onRef && !onMut) verdict = 'not_selective';
+        else if (onRef && onMut) verdict = 'both';
+        else verdict = 'neither';
+
         return {
-            ok: true, name: name,
-            same: best.at.length === 0,
-            mismatches: best.at.length,
-            at: best.at,
-            n: n,
-            oriented: oriented,
-            // Which of the four readings it was found in, in words, so a report can say it.
-            reading: (best.same ? 'as written' : 'complemented')
-                + (best.mirror ? ', reversed' : ''),
-            target: target,
-            reference: ref
+            ok: true, name: name, verdict: verdict,
+            variants: vs.map(vName),
+            at: w.at,
+            refMismatches: best.ref.length,
+            mutMismatches: best.mut.length,
+            n: n, oriented: oriented,
+            reading: (best.same ? 'as written' : 'complemented') + (best.mirror ? ', reversed' : ''),
+            target: target, reference: w.ref, mutant: w.mut
         };
     };
 
-    // The plain question, for a caller that wants a boolean and nothing else. A compound the
-    // question cannot be answered for is NOT a match: a maybe must never be swept into a
-    // selection as though it were a finding.
-    const matchesTrack = (track, o) => {
-        const r = compare(track, o);
-        return !!(r.ok && r.same);
+    const vName = (v) => (v && (v.name || v.id)) || 'a variant';
+
+    // The plain booleans. A compound the question cannot be answered for, or does not apply
+    // to, is NOT a match either way: a maybe must never be swept into a selection as a finding.
+    const isSelective = (track, o) => {
+        const r = classify(track, o);
+        return !!(r.ok && r.verdict === 'selective');
+    };
+    const isNotSelective = (track, o) => {
+        const r = classify(track, o);
+        return !!(r.ok && r.verdict === 'not_selective');
     };
 
-    // ---- OVER A WHOLE SET -----------------------------------------------------------------
-    // rows are [{o, t}], the shape the compound filter and the selection both use. The ones
-    // that could not be answered come back SEPARATELY rather than being dropped into the
-    // no-match pile, because a compound nobody could read is a different fact from a compound
-    // that discriminates, and quietly filing it as the second is how a selection comes to be
-    // trusted when it should not be.
+    // ---- OVER A WHOLE SET -------------------------------------------------------------------
+    // rows are [{o, t}]. Every outcome gets its own pile, because they are different facts and
+    // folding any of them together is how a selection comes to be trusted when it should not be:
+    //
+    //   selective       target is the mutant reading, not the reference one
+    //   notSelective    target is the reference reading, so it binds the wild-type too
+    //   both            the variant does not change what it reads: discriminates nothing
+    //   neither         matches neither copy: not this site, or another isoform
+    //   noVariant       nothing under it to be selective about
+    //   unknown         could not be answered, with the reason kept
     const scan = (rows) => {
-        const same = [], differ = [], unknown = [];
+        const out = { selective: [], notSelective: [], both: [], neither: [], noVariant: [], unknown: [] };
         for (const r of (rows || [])) {
             if (!r || !r.o) continue;
-            const v = compare(r.t, r.o);
-            const entry = { o: r.o, t: r.t, result: v };
-            if (!v.ok) unknown.push(entry);
-            else if (v.same) same.push(entry);
-            else differ.push(entry);
+            const v = classify(r.t, r.o);
+            const e = { o: r.o, t: r.t, result: v };
+            if (!v.ok) out.unknown.push(e);
+            else if (v.verdict === 'selective') out.selective.push(e);
+            else if (v.verdict === 'not_selective') out.notSelective.push(e);
+            else if (v.verdict === 'both') out.both.push(e);
+            else if (v.verdict === 'no_variant') out.noVariant.push(e);
+            else out.neither.push(e);
         }
-        return { same: same, differ: differ, unknown: unknown };
+        return out;
     };
 
     return {
-        COMP: COMP, bases: bases, dna: dna,
-        targetOf: targetOf, refUnder: refUnder, footprint: footprint,
-        compare: compare, matchesTrack: matchesTrack, scan: scan
+        COMP: COMP, bases: bases, dna: dna, Strand: Strand,
+        targetOf: targetOf, variantsUnder: variantsUnder,
+        windows: (track, o) => windows(track, o, Strand),
+        classify: classify, isSelective: isSelective, isNotSelective: isNotSelective, scan: scan
     };
+
+    })();
 }

@@ -269,15 +269,15 @@ let screenActions = {
             // mutant one. The allele_only tick on Select by criteria cannot answer this: it
             // reads a record the allele-selective designer wrote, and a pasted or imported
             // compound has none. This asks the two sequences instead.
-            label: 'Select the ones that do not discriminate\u2026',
+            label: 'Select the ones that are not allele-selective\u2026',
             ionfunction: createIonFunction(async () => {
-                await exec('baja/manchester/menu/select-compounds-on-reference.js', graph, { mode: 'same' });
+                await exec('baja/manchester/menu/select-compounds-on-reference.js', graph, { mode: 'not_selective' });
             })
         },
         {
-            label: 'Select the ones that do discriminate\u2026',
+            label: 'Select the allele-selective ones\u2026',
             ionfunction: createIonFunction(async () => {
-                await exec('baja/manchester/menu/select-compounds-on-reference.js', graph, { mode: 'differ' });
+                await exec('baja/manchester/menu/select-compounds-on-reference.js', graph, { mode: 'selective' });
             })
         },
         {

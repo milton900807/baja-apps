@@ -1,33 +1,30 @@
 function (graph, options) {
 
-    // SELECT THE COMPOUNDS WHOSE TARGET IS THE SEQUENCE UNDER THEM.
+    // SELECT THE COMPOUNDS BY WHETHER THEY ARE ALLELE-SELECTIVE.
     //
-    //   exec('baja/manchester/menu/select-compounds-on-reference.js', graph, { mode: 'same' })
+    //   exec('.../select-compounds-on-reference.js', graph, { mode: 'selective' })
     //
-    //   mode   'same'    the target sequence IS the track sequence -- these discriminate
-    //                    nothing and are the answer to "find all compounds that are not
-    //                    allele selective" (the default)
-    //          'differ'  the target differs from the track somewhere, so there is at least
-    //                    one base of discrimination
+    //   mode   'selective'      the target is the MUTANT reading of the sequence under it and
+    //                           not the reference reading, so it binds the mutant copy and
+    //                           not the wild-type one
+    //          'not_selective'  the target is the REFERENCE reading, so it binds the wild-type
+    //                           allele exactly as well as the mutant one (the default)
     //   track  a track name to limit it to; omit for every open track
     //   add    true to add to the current selection rather than replace it
     //
-    // A compound that targets the reference binds the wild-type allele exactly as well as the
-    // mutant one, so it is not allele-selective whatever the design was meant to be. That is
-    // decided from the two sequences by baja/bio/compound-target-match.js, which measures the
-    // reading rather than assuming it -- see the comment there, and chem-draw.js, for why a
-    // plain string comparison gets every minus-strand gene backwards.
+    // The verdict comes from baja/bio/compound-target-match.js, which reads the compound's
+    // target sequence, finds the variants it sits on, builds what the two copies read across
+    // it, and says which one the target matches. A compound with NO variant under it is
+    // neither: the question does not apply, and an earlier version of this answered it anyway.
     //
-    // THIS IS NOT THE allele_only FILTER. That one reads cmp.alleleSelective, a record the
-    // allele-selective designer wrote, and keeps compounds it marked selective. This asks the
-    // sequences and so also answers for compounds that were pasted, imported or placed by
-    // hand and carry no design record at all. The two can disagree -- a design intended to be
-    // selective whose discriminating base was later edited away still carries the record --
-    // and when they do, this one is the one that reflects what is on the canvas now.
+    // THIS IS NOT THE allele_only FILTER on select_compounds. That one keeps compounds the
+    // allele-selective designer MARKED selective, so it cannot speak for a compound that was
+    // pasted, imported or placed by hand. This asks the sequences, so it answers for all of
+    // them, and where the two disagree this one reflects what is on the canvas now.
 
     return (async () => {
         const o = options || {};
-        const mode = (o.mode === 'differ') ? 'differ' : 'same';
+        const mode = (o.mode === 'selective') ? 'selective' : 'not_selective';
         const M = await exec('baja/bio/compound-target-match.js');
 
         const want = ('' + (o.track || '')).trim().toLowerCase();
@@ -45,11 +42,8 @@ function (graph, options) {
         }
 
         const found = M.scan(rows);
-        const hits = (mode === 'same') ? found.same : found.differ;
+        const hits = (mode === 'selective') ? found.selective : found.notSelective;
 
-        // SELECTED FIRST, COUNTED FROM WHAT WAS SELECTED. Reporting a number worked out
-        // before the call is the shape that has bitten this editor in four places; the count
-        // said is the length of the list actually handed over.
         let picked = 0;
         if (hits.length) {
             try {
@@ -65,64 +59,72 @@ function (graph, options) {
             } catch (e) {
                 const why = 'Could not change the selection: ' + e;
                 try { graph.setMessage(' ' + why + ' '); } catch (e2) { }
-                return { ok: false, why: why, selected: 0, same: found.same.length, differ: found.differ.length };
+                return { ok: false, why: why, selected: 0 };
             }
-        } else if (found.same.length || found.differ.length) {
-            // Nothing matched is a FINDING, and saying it that way is the difference between
-            // an answer and a failure. The old selection is left alone rather than cleared,
-            // so a search that found nothing does not also lose what was in hand.
-            //
-            // Said only when something was actually COMPARED. With every compound unreadable
-            // this used to announce that they all differ from the sequence under them, which
-            // is not a finding about the sequences at all -- nothing was read, so nothing
-            // differs. The report below says that instead.
-            try {
-                graph.setMessage(' ' + (mode === 'same'
-                    ? 'Every compound that could be compared differs from the sequence under it, so none of them targets the reference: there is nothing that is not allele-selective here. '
-                    : 'Every compound that could be compared targets the sequence under it exactly, so none of them discriminates. '));
-            } catch (e) { }
         }
 
-        // THE ONES NOBODY COULD READ ARE NAMED, not folded into the other answer. A compound
-        // with no target sequence, or one spanning an applied deletion, is a different fact
-        // from a compound that discriminates, and a selection that quietly swallowed the
-        // difference would be trusted when it should not be.
+        // ---- WHAT THE REST OF THEM WERE ----------------------------------------------------
+        // Every outcome is named rather than folded into "the others", because they are
+        // different facts about a library and a count that hides them invites the wrong
+        // conclusion: a canvas where nothing is selective because nothing sits on a variant
+        // reads identically to one where nothing is selective because every design missed.
+        const rest = [];
+        const other = (mode === 'selective') ? found.notSelective.length : found.selective.length;
+        if (other) {
+            rest.push(other + ' ' + (mode === 'selective'
+                ? 'target the reference instead'
+                : 'are allele-selective'));
+        }
+        if (found.noVariant.length) {
+            rest.push(found.noVariant.length + ' sit on no variant, so the question does not apply to '
+                + (found.noVariant.length === 1 ? 'it' : 'them'));
+        }
+        if (found.both.length) {
+            rest.push(found.both.length + ' read the same on both copies, so '
+                + (found.both.length === 1 ? 'it discriminates' : 'they discriminate') + ' nothing');
+        }
+        if (found.neither.length) {
+            rest.push(found.neither.length + ' match neither copy');
+        }
+        if (found.unknown.length) {
+            rest.push(found.unknown.length + ' could not be compared ('
+                + found.unknown.slice(0, 2).map((u) => u.result.name + ': ' + u.result.why).join('; ')
+                + (found.unknown.length > 2 ? '; and others' : '') + ')');
+        }
+        const tail = rest.length ? (' Of the rest, ' + rest.join('; ') + '.') : '';
+
         if (picked) {
-            let msg = 'Selected ' + picked + ' of ' + rows.length + ' compound'
-                + (rows.length === 1 ? '' : 's') + ': '
-                + (mode === 'same'
-                    ? 'the target sequence is the sequence under them, so they do not discriminate the allele.'
-                    : 'the target differs from the sequence under them.');
-            if (found.unknown.length) {
-                msg += ' ' + found.unknown.length + ' could not be compared and '
-                    + (found.unknown.length === 1 ? 'is' : 'are') + ' not in the selection ('
-                    + found.unknown.slice(0, 3).map((u) => u.result.name + ': ' + u.result.why).join('; ')
-                    + (found.unknown.length > 3 ? '; and others' : '') + ').';
-            }
-            try { graph.setMessage(' ' + msg + ' '); } catch (e) { }
+            try {
+                graph.setMessage(' Selected ' + picked + ' of ' + rows.length + ' compound'
+                    + (rows.length === 1 ? '' : 's') + ': '
+                    + (mode === 'selective'
+                        ? 'the target is the mutant reading of the sequence under them and not the reference one, so they bind the mutant copy only.'
+                        : 'the target is the reference reading, so they bind the wild-type allele as well as the mutant one.')
+                    + tail + ' ');
+            } catch (e) { }
         } else if (hits.length) {
-            // FOUND BUT NOT SELECTED. add mode goes compound by compound and swallows a
-            // throw per compound, so every one of them failing left hits.length set, picked
-            // at zero, and NOTHING SAID -- the search succeeded and the selection silently
-            // did not happen. That is the same shape as reporting a delete that did not
-            // delete, and it is reported rather than left to be noticed.
+            // Found but not selected. add mode swallows a throw per compound, so all of them
+            // failing left the search succeeding and the selection quietly unchanged.
             try {
                 graph.setMessage(' Found ' + hits.length + ' compound' + (hits.length === 1 ? '' : 's')
                     + ' but could not add ' + (hits.length === 1 ? 'it' : 'them')
                     + ' to the selection, so the selection is unchanged. ');
             } catch (e) { }
-        } else if (found.unknown.length) {
-            try {
-                graph.setMessage(' None could be compared: ' + found.unknown[0].result.why
-                    + (found.unknown.length > 1 ? ' (and ' + (found.unknown.length - 1) + ' more). ' : '. '));
-            } catch (e) { }
+        } else {
+            // NOTHING MATCHED IS A FINDING, and which finding depends on why. The old selection
+            // is left alone rather than cleared, so a search that found nothing does not also
+            // lose what was in hand.
+            const none = (mode === 'selective')
+                ? 'None of these compounds is allele-selective.'
+                : 'None of these compounds targets the reference.';
+            try { graph.setMessage(' ' + none + tail + ' '); } catch (e) { }
         }
 
         return {
             ok: true, mode: mode, selected: picked, scanned: rows.length,
-            same: found.same.length, differ: found.differ.length,
-            unanswered: found.unknown.length,
-            // Named rather than counted, so a caller can report WHICH and why.
+            selective: found.selective.length, notSelective: found.notSelective.length,
+            both: found.both.length, neither: found.neither.length,
+            noVariant: found.noVariant.length, unanswered: found.unknown.length,
             unknown: found.unknown.map((u) => ({ name: u.result.name, why: u.result.why }))
         };
     })();

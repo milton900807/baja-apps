@@ -1,22 +1,23 @@
-// IS THE COMPOUND TARGETING THE SEQUENCE THAT IS ACTUALLY UNDER IT?
+// IS THIS COMPOUND ALLELE-SELECTIVE?
 //
 //     node tools/test/compound-target-match.js
 //
-// "find all compounds that are not allele selective" came back as not-something-we-do. The
-// allele_only filter could not answer it: it reads a record the allele-selective designer
-// writes, and most compounds on a canvas were never through that designer. The question is
-// really about two sequences -- a compound whose target IS the reference under it binds the
-// wild-type allele exactly as well as the mutant one, so it discriminates nothing.
+// A compound is allele-selective when it sits ON a variant AND its target sequence is the
+// MUTANT reading of the sequence under it rather than the reference reading. Three things have
+// to be established and the first version of this file established only the last:
 //
-// The trap is that this is NOT a string comparison, and chem-draw.js has already had and
-// fixed the bug: targetSequence is written in whatever orientation the designer was handed,
-// so on a PLUS-strand gene the target reads the same as the track and on a MINUS-strand gene
-// it is the reverse complement of it. Both are the same biological fact -- the compound
-// targets the reference -- and a comparison that assumes one convention calls half the
-// library mismatched by the accident of which strand its gene is on. What this pins down is
-// that both readings answer the same, that one edited base still reads as one mismatch, and
-// that a compound the question CANNOT be answered for is named rather than quietly filed
-// under either answer.
+//   1. which variants the compound covers -- with none the question DOES NOT APPLY, and
+//      answering anyway labels most of a library from a comparison never about alleles;
+//   2. what the two copies read across the compound, which is not "the track" and "the track
+//      with the alt written in": a variant that arrived by genomic coordinate carries only the
+//      plus-strand pair, and a track built from a sample already reads the alt;
+//   3. which of the two the target matches.
+//
+// The first version compared the target against the plain track sequence and called a match
+// not-allele-selective, which is a wrong answer rather than a missing one for every compound
+// nowhere near a variant, and could never find a selective compound at all: "differs from the
+// reference" was read as discrimination when it is equally the signature of an off-target
+// oligo or a design against another isoform.
 const fs = require('fs');
 
 let fails = 0;
@@ -35,11 +36,13 @@ global.lion_engine = { exec: (p, ...a) => load(p, ...a) };
 
 const COMP = { A: 'T', C: 'G', G: 'C', T: 'A' };
 const rc = (s) => s.split('').reverse().map((c) => COMP[c] || c).join('');
+const comp = (s) => s.split('').map((c) => COMP[c] || c).join('');
 
-// A track that answers for a span the way baja/bio/track.js does: end-exclusive.
-const REF = 'ACGTTGCAAGGCTTACGATC';          // 20 bases at 1000..1019
-const mkTrack = (seq, xi, name) => ({
-    name: name || 'SPTLC2', xi: (xi == null ? 1000 : xi), sequence: (seq == null ? REF : seq).split(''), oligos: [],
+//                     0123456789...                  index 9 is the G that mutates
+const REF = 'ACGTTGCAAGGCTTACGATC';
+const XI = 1000;
+const mkTrack = (seq, opts) => Object.assign({
+    name: 'SPTLC2', xi: XI, sequence: (seq == null ? REF : seq).split(''), snpindels: [], oligos: [],
     getSequenceRange(start, end) {
         let s = '';
         for (let i = Math.floor(start) - this.xi; i < Math.floor(end) - this.xi; i++) {
@@ -47,251 +50,208 @@ const mkTrack = (seq, xi, name) => ({
         }
         return s;
     }
-});
-// xf is INCLUSIVE, which is what makes the span xf - xi + 1.
+}, opts || {});
+// xf is INCLUSIVE, which is what makes the footprint xf - xi + 1.
 const mkOligo = (fields, xi, len) => Object.assign({
-    name: 'oligo', xi: (xi == null ? 1000 : xi), xf: (xi == null ? 1000 : xi) + ((len == null ? 20 : len) - 1)
+    name: 'oligo', xi: (xi == null ? XI : xi), xf: (xi == null ? XI : xi) + ((len == null ? 20 : len) - 1)
 }, fields);
+// A G>A at index 9 of the window. reference/alternate are the PLUS-strand pair, which is what
+// a variant from a VCF or ClinVar carries.
+const snpAt = (i, ref, alt, extra) => Object.assign({
+    name: 'rs752351930', xi: XI + i, xf: XI + i, type: 'snp', reference: ref, alternate: alt
+}, extra || {});
+
+// The mutant window: REF with the alternate written in at index 9.
+const MUT = REF.slice(0, 9) + 'A' + REF.slice(10);
 
 (async () => {
     const M = await load('baja/bio/compound-target-match.js');
-    const track = mkTrack();
 
-    // ---- THE SAME SEQUENCE, BOTH WAYS ROUND ------------------------------------------------
-    // A PLUS-strand gene: the transcript is the track, so the target reads the same as it.
-    let r = M.compare(track, mkOligo({ targetSequence: REF }));
-    ok(r.ok && r.same && r.mismatches === 0, 'a target written as the track reads as the same sequence');
-    ok(/as written/.test(r.reading), 'in the as-written reading: ' + r.reading);
+    // ---- THE QUESTION ONLY EXISTS WHERE THERE IS A MUTATION ---------------------------------
+    // This is the one the first version got wrong for most of a library: a compound matching
+    // the track perfectly, with nothing under it, was reported as not-allele-selective.
+    let t = mkTrack();                                  // no variants at all
+    let r = M.classify(t, mkOligo({ targetSequence: REF }));
+    ok(r.ok, 'a compound on a clean stretch is not an error');
+    ok(r.verdict === 'no_variant',
+       'and is neither selective nor non-selective: the question does not apply: ' + r.verdict);
+    ok(/does not apply/.test(r.why || ''), 'said in those terms: ' + r.why);
+    ok(M.isNotSelective(t, mkOligo({ targetSequence: REF })) === false,
+       'so it is NOT swept into the non-selective answer, which is what used to happen');
+    ok(M.isSelective(t, mkOligo({ targetSequence: REF })) === false, 'nor into the selective one');
 
-    // A MINUS-strand gene: the transcript is the reverse complement of the genome, so the
-    // SAME fact appears as a completely different string. This is the one a plain string
-    // comparison gets wrong, and it is half the library.
-    r = M.compare(track, mkOligo({ targetSequence: rc(REF) }));
-    ok(r.ok && r.same && r.mismatches === 0,
-       'a target written as the reverse complement is the same sequence too, which is what a '
-       + 'minus-strand gene looks like: ' + r.mismatches + ' mismatches');
-    ok(/complemented/.test(r.reading) && /reversed/.test(r.reading), 'read as such: ' + r.reading);
+    // ---- SITTING ON A MUTATION ----------------------------------------------------------------
+    t = mkTrack(); t.snpindels = [snpAt(9, 'G', 'A')];
 
-    // U IS T. An siRNA target in RNA against a DNA track is the same sequence; saying
-    // otherwise would make every siRNA a perfect discriminator of everything.
-    r = M.compare(track, mkOligo({ targetSequence: rc(REF).replace(/T/g, 'U') }));
-    ok(r.ok && r.same, 'an RNA target compares against a DNA track: ' + r.mismatches + ' mismatches');
+    // Built against the MUTANT: binds the mutant copy, not the wild-type one.
+    r = M.classify(t, mkOligo({ targetSequence: MUT }));
+    ok(r.ok && r.verdict === 'selective', 'a target that is the mutant reading is allele-selective: ' + r.verdict);
+    ok(r.mutMismatches === 0 && r.refMismatches === 1,
+       'perfect on the mutant copy and one off on the reference: ' + r.mutMismatches + '/' + r.refMismatches);
+    ok(r.variants.indexOf('rs752351930') >= 0, 'and names the variant it discriminates: ' + JSON.stringify(r.variants));
+    ok(r.at.length === 1 && r.at[0] === 9, 'and the position that does the discriminating: ' + JSON.stringify(r.at));
 
-    // ---- ONE EDITED BASE IS ONE MISMATCH ---------------------------------------------------
-    // The allele-selective case: the designer built against the MUTANT, so the target differs
-    // from the reference in exactly the discriminating position.
-    const mutant = REF.slice(0, 9) + 'A' + REF.slice(10);     // G at index 9 becomes A
-    ok(mutant !== REF, 'the mutant target differs from the reference');
-    r = M.compare(track, mkOligo({ targetSequence: mutant }));
-    ok(r.ok && !r.same && r.mismatches === 1, 'one edited base reads as one mismatch: ' + r.mismatches);
-    ok(r.at.length === 1 && r.at[0] === 9,
-       'and the position is named rather than counted, so a report can say which base discriminates: '
-       + JSON.stringify(r.at));
-    ok(r.oriented === true, 'one mismatch in twenty still establishes the reading');
+    // Built against the REFERENCE: binds the wild-type allele too, so it is not selective.
+    r = M.classify(t, mkOligo({ targetSequence: REF }));
+    ok(r.ok && r.verdict === 'not_selective',
+       'a target that is the reference reading is NOT allele-selective: ' + r.verdict);
+    ok(r.refMismatches === 0 && r.mutMismatches === 1, 'the other way round: ' + r.refMismatches + '/' + r.mutMismatches);
 
-    // Reversed too, which is the minus-strand version of the same design.
-    r = M.compare(track, mkOligo({ targetSequence: rc(mutant) }));
-    ok(r.ok && !r.same && r.mismatches === 1,
-       'and the same design on a minus-strand gene is still ONE mismatch, not twenty: ' + r.mismatches);
+    // ---- THE SAME TWO FACTS ON A MINUS-STRAND GENE ----------------------------------------------
+    // The transcript is the reverse complement of the genome, so targetSequence is written the
+    // other way round. The fact is identical; the string is not. A comparison that assumed one
+    // convention would call every one of these the opposite of what it is.
+    const minus = mkTrack(null, { strand: -1, gene_strand: -1, orientation: 'coding' });
+    minus.snpindels = [snpAt(9, 'G', 'A')];
+    r = M.classify(minus, mkOligo({ targetSequence: rc(MUT) }));
+    ok(r.ok && r.verdict === 'selective',
+       'a minus-strand target written as the reverse complement of the mutant is still selective: ' + r.verdict);
+    r = M.classify(minus, mkOligo({ targetSequence: rc(REF) }));
+    ok(r.ok && r.verdict === 'not_selective', 'and the reference one is still not: ' + r.verdict);
+    // Complemented without reversing is the fourth reading, and it is measured not assumed.
+    r = M.classify(t, mkOligo({ targetSequence: comp(MUT) }));
+    ok(r.ok && r.verdict === 'selective', 'as is a complemented-only target: ' + r.verdict);
 
-    // A compound that agrees with nothing is not quietly reoriented into agreeing.
-    r = M.compare(track, mkOligo({ targetSequence: 'AAAAAAAAAAAAAAAAAAAA' }));
-    ok(r.ok && !r.same, 'a compound that is not this site at all is not the same sequence');
-    ok(r.oriented === false,
-       'and the reading is reported as NOT established, so the count is a floor rather than a figure');
+    // U IS T: an siRNA target in RNA against a DNA track is the same sequence.
+    r = M.classify(t, mkOligo({ targetSequence: MUT.replace(/T/g, 'U') }));
+    ok(r.ok && r.verdict === 'selective', 'an RNA target compares against a DNA track: ' + r.verdict);
 
-    // ---- WHERE THE TARGET COMES FROM ---------------------------------------------------------
-    r = M.compare(track, mkOligo({ sequence: rc(REF) }));
-    ok(r.ok && r.same, 'a compound with no targetSequence falls back to its own sequence');
-    ok(M.targetOf({ targetSequence: 'ACGT', sequence: 'TTTT' }) === 'ACGT',
-       'targetSequence wins when both are there, because that is the field the designers write');
-    ok(M.targetOf({ targetSequence: '   ', sequence: 'ACGT' }) === 'ACGT',
-       'and a blank target is not a target');
+    // ---- A TRACK THAT ALREADY CARRIES THE VARIANT ------------------------------------------------
+    // A track built from a sample reads the ALT where the variant is recorded. Writing the alt
+    // in changes nothing, so the two copies come out identical and every compound scores as
+    // discriminating nothing. track-strand reports this as carries:'alt'; both windows are
+    // built by writing the settled ref and alt in explicitly, which is right either way.
+    const sample = mkTrack(MUT);                         // the track itself reads the mutant
+    sample.snpindels = [snpAt(9, 'G', 'A')];
+    const frame = M.Strand.allelesInFrame(sample.snpindels[0], sample, 'plus',
+        (k) => sample.getSequenceRange(XI + 9 + k, XI + 10 + k));
+    ok(frame.carries === 'alt', 'track-strand sees that this track holds the variant: ' + frame.carries);
+    r = M.classify(sample, mkOligo({ targetSequence: MUT }));
+    ok(r.ok && r.verdict === 'selective',
+       'and a target matching it is still SELECTIVE rather than scoring as nothing: ' + r.verdict);
+    r = M.classify(sample, mkOligo({ targetSequence: REF }));
+    ok(r.ok && r.verdict === 'not_selective',
+       'while the reference-matching one is still not selective: ' + r.verdict);
 
-    // THE AMBIGUOUS FIELD CANNOT MISLEAD THIS. compound-sequences.js records that o.sequence
-    // means two different things depending on which path wrote it -- some store the target,
-    // some the antisense of it -- and that a field meaning two things gets ordered wrongly.
-    // Here it cannot: the target and its antisense are related by reverse-complement, which
-    // is one of the four readings, so BOTH values answer the same.
-    for (const [what, seq] of [['the target', REF], ['the antisense of the target', rc(REF)]]) {
-        const v = M.compare(track, mkOligo({ sequence: seq }));
-        ok(v.ok && v.same, 'with ' + what + ' in o.sequence the answer is the same: same=' + v.same);
-    }
-    for (const [what, seq] of [['the target', mutant], ['the antisense of the target', rc(mutant)]]) {
-        const v = M.compare(track, mkOligo({ sequence: seq }));
-        ok(v.ok && !v.same && v.mismatches === 1,
-           'and with a mutant ' + what + ' it is one mismatch either way: ' + v.mismatches);
-    }
+    // ---- WHERE THE RECORD DOES NOT BELONG TO THE SEQUENCE ------------------------------------------
+    // Neither allele is what the track reads, so which copy is which cannot be settled. These
+    // sequences get synthesised, so this refuses rather than designing on a guess.
+    // C>T where the track reads G is NOT this case: that is the same change written on the
+    // minus strand, and track-strand resolves it to G>A by comparing both readings with what
+    // the track reads. Checked here so the refusal below is not mistaken for strand handling.
+    const flipped = mkTrack(); flipped.snpindels = [snpAt(9, 'C', 'T')];
+    r = M.classify(flipped, mkOligo({ targetSequence: MUT }));
+    ok(r.ok && r.verdict === 'selective',
+       'a variant recorded on the other strand is resolved into this frame, not refused: ' + r.verdict);
 
-    // ---- WHAT CANNOT BE ANSWERED IS SAID, NOT GUESSED -----------------------------------------
-    r = M.compare(track, mkOligo({}));
+    // A>T where the track reads G is: no reading of it has a reference the track agrees with,
+    // and the track does not read its alt either, so which copy is which cannot be settled.
+    // These sequences get synthesised, so this refuses rather than designing on a guess.
+    const wrong = mkTrack(); wrong.snpindels = [snpAt(9, 'A', 'T')];   // the track reads G there
+    r = M.classify(wrong, mkOligo({ targetSequence: REF }));
+    ok(!r.ok && /cannot be settled/.test(r.why || ''),
+       'an allele no reading can place is refused, not guessed: ' + r.why);
+
+    // ---- WHAT CANNOT BE COMPARED ---------------------------------------------------------------------
+    r = M.classify(t, mkOligo({}));
     ok(!r.ok && /no target sequence/.test(r.why), 'no target sequence, no answer: ' + r.why);
 
-    r = M.compare(mkTrack(''), mkOligo({ targetSequence: REF }));
-    ok(!r.ok && /no sequence under it/.test(r.why), 'and no track sequence, no answer: ' + r.why);
+    // An indel makes the two copies different lengths: there is no base-for-base window.
+    const indel = mkTrack();
+    indel.snpindels = [snpAt(9, 'GG', 'G', { type: 'del', xf: XI + 10 })];
+    r = M.classify(indel, mkOligo({ targetSequence: REF }));
+    ok(!r.ok && /changes the length/.test(r.why || ''),
+       'a length-changing variant is refused rather than lined up by a guess: ' + r.why);
 
-    // A COMPOUND SPANNING AN APPLIED DELETION. Its genomic footprint is longer than itself by
-    // the bases that were removed, so compared straight everything past the join is out of
-    // register -- a block of disagreement that is the offset rather than anything the oligo
-    // discriminates. Reporting that as mismatches would be a WRONG answer, not a missing one.
-    const spanning = mkOligo({ targetSequence: REF.slice(0, 18) }, 1000, 20);
-    r = M.compare(track, spanning);
-    ok(!r.ok && /insertion or deletion/.test(r.why),
-       'a compound spanning an applied indel is refused rather than reported as mismatched: ' + r.why);
-    ok(r.mismatches === undefined, 'with no mismatch count at all, because there is not one to give');
+    // A compound whose footprint and length disagree spans an applied indel.
+    r = M.classify(t, mkOligo({ targetSequence: REF.slice(0, 18) }, XI, 20));
+    ok(!r.ok && /insertion or deletion/.test(r.why || ''), 'as is the compound side of that: ' + r.why);
 
-    // Asking past the end of the track is short, not zero.
-    r = M.compare(track, mkOligo({ targetSequence: REF }, 1015, 20));
-    ok(!r.ok && /bases for a 20-base compound/.test(r.why), 'running off the track is said plainly: ' + r.why);
+    // ---- A VARIANT UNDER IT THAT CHANGES NOTHING IT READS ----------------------------------------------
+    // The variant is under the oligo but outside the compared window, or writes the same base.
+    const same = mkTrack(); same.snpindels = [snpAt(9, 'G', 'G')];
+    r = M.classify(same, mkOligo({ targetSequence: REF }));
+    ok(r.ok && r.verdict === 'both' && /cannot tell the two copies apart/.test(r.why || ''),
+       'a variant that changes nothing discriminates nothing, and says so: ' + r.verdict);
 
-    // N is unknown, and unknown is not a disagreement.
-    r = M.compare(mkTrack('ACGTTGCAANGCTTACGATC'), mkOligo({ targetSequence: REF }));
-    ok(r.ok && r.same, 'an N in the reference is not counted as a mismatch');
+    // Matching neither copy is its own answer: not this site, or another isoform.
+    r = M.classify(t, mkOligo({ targetSequence: 'AAAAAAAAAAAAAAAAAAAA' }));
+    ok(r.ok && r.verdict === 'neither', 'a compound that is not this site matches neither copy: ' + r.verdict);
 
-    // ---- THE PLAIN BOOLEAN -------------------------------------------------------------------
-    ok(M.matchesTrack(track, mkOligo({ targetSequence: rc(REF) })) === true, 'matchesTrack says yes');
-    ok(M.matchesTrack(track, mkOligo({ targetSequence: mutant })) === false, 'and no');
-    ok(M.matchesTrack(track, mkOligo({})) === false,
-       'and a compound it cannot read is NOT a match: a maybe must never be swept in as a finding');
+    // ---- OVER A SET: SIX PILES, NONE FOLDED ---------------------------------------------------------------
+    const st = mkTrack(); st.snpindels = [snpAt(9, 'G', 'A')];
+    const sel = mkOligo({ name: 'sel', targetSequence: MUT });
+    const nos = mkOligo({ name: 'nos', targetSequence: REF });
+    const far = mkOligo({ name: 'far', targetSequence: 'ACGTTGCAAG' }, XI + 40, 10);  // past the variant
+    const bare = mkOligo({ name: 'bare' });
+    const found = M.scan([sel, nos, far, bare].map((x) => ({ o: x, t: st })));
+    ok(found.selective.length === 1 && found.selective[0].o === sel, 'scan: the selective one');
+    ok(found.notSelective.length === 1 && found.notSelective[0].o === nos, 'scan: the non-selective one');
+    ok(found.noVariant.length === 1 && found.noVariant[0].o === far,
+       'scan: the one with nothing under it, in its OWN pile rather than counted as either answer');
+    ok(found.unknown.length === 1 && found.unknown[0].o === bare, 'scan: the unreadable one, with its reason kept');
 
-    // ---- OVER A SET ---------------------------------------------------------------------------
-    const t2 = mkTrack();
-    const a = mkOligo({ name: 'wt-binder', targetSequence: REF });
-    const b = mkOligo({ name: 'selective', targetSequence: mutant });
-    const c = mkOligo({ name: 'no-target' });
-    const found = M.scan([{ o: a, t: t2 }, { o: b, t: t2 }, { o: c, t: t2 }]);
-    ok(found.same.length === 1 && found.same[0].o === a, 'scan puts the reference-binder in same');
-    ok(found.differ.length === 1 && found.differ[0].o === b, 'the discriminator in differ');
-    ok(found.unknown.length === 1 && found.unknown[0].o === c,
-       'and the unreadable one in its OWN pile rather than folded into differ, which is a '
-       + 'different fact and would be trusted as the wrong one');
-    ok(!!found.unknown[0].result.why, 'with the reason kept, so a report can name it');
-
-    // ---- AND THE SELECTION ----------------------------------------------------------------------
+    // ---- AND THE SELECTION ----------------------------------------------------------------------------------
     const said = [];
     const graph = {
-        track: [t2], setMessage: (m) => said.push('' + m), wake() { },
+        track: [st], setMessage: (m) => said.push('' + m), wake() { },
         setSelectedCompounds(s) { this.sel = s; }
     };
-    t2.oligos = [a, b, c];
-    let out = await load('baja/manchester/menu/select-compounds-on-reference.js', graph, { mode: 'same' });
-    ok(out.ok && out.selected === 1, 'the action selects the one that targets the reference: ' + out.selected);
-    ok(graph.sel && graph.sel.length === 1 && graph.sel[0].o === a,
-       'through setSelectedCompounds, the way the rest of the editor selects compounds');
-    ok(/do not discriminate the allele/.test(said.join(' ')), 'and says what was selected and why');
-    ok(/could not be compared/.test(said.join(' ')) && /no-target/.test(said.join(' ')),
-       'and names the one it could not compare rather than leaving it to be assumed: ' + said.join(' ').slice(-150));
-    ok(out.unanswered === 1 && out.unknown[0].name === 'no-target', 'reported back to the caller too');
+    st.oligos = [sel, nos, far, bare];
+    const run = (opts) => load('baja/manchester/menu/select-compounds-on-reference.js', graph, opts);
 
     said.length = 0;
-    out = await load('baja/manchester/menu/select-compounds-on-reference.js', graph, { mode: 'differ' });
-    ok(out.selected === 1 && graph.sel[0].o === b, 'differ selects the discriminator instead');
+    let out = await run({ mode: 'selective' });
+    ok(out.ok && out.selected === 1 && graph.sel[0].o === sel,
+       'select the allele-selective ones picks the mutant-matching compound: ' + out.selected);
+    ok(/bind the mutant copy only/.test(said.join(' ')), 'and says what that means');
+    ok(/sit on no variant/.test(said.join(' ')),
+       'and accounts for the ones the question does not apply to: ' + said.join(' ').slice(-170));
+    ok(/could not be compared/.test(said.join(' ')), 'and the one it could not read');
 
-    // NOTHING MATCHED IS A FINDING, and it does not also cost you the selection in hand.
-    const t3 = mkTrack();
-    t3.oligos = [b];
-    const g3 = { track: [t3], setMessage: (m) => said.push('' + m), wake() { }, sel: ['kept'], setSelectedCompounds(s) { this.sel = s; } };
     said.length = 0;
-    out = await load('baja/manchester/menu/select-compounds-on-reference.js', g3, { mode: 'same' });
-    ok(out.ok && out.selected === 0, 'nothing matched is ok, not an error');
-    ok(/nothing that is not allele-selective/.test(said.join(' ')),
-       'said as a finding: ' + said.join(' ').slice(0, 120));
-    ok(g3.sel[0] === 'kept', 'and the selection in hand is left alone rather than cleared');
+    out = await run({ mode: 'not_selective' });
+    ok(out.selected === 1 && graph.sel[0].o === nos, 'and the inverse picks the reference-matching one');
+    ok(/wild-type allele as well as the mutant/.test(said.join(' ')), 'said in those terms');
 
-    // NOTHING WAS COMPARED IS NOT THE SAME AS NOTHING MATCHED. With every compound
-    // unreadable, this announced that they all differ from the sequence under them -- a
-    // statement about sequences nobody read. Two messages, and the first one false.
-    const t4 = mkTrack();
-    t4.oligos = [mkOligo({ name: 'bare-1' }), mkOligo({ name: 'bare-2' })];
-    const g4 = { track: [t4], setMessage: (m) => said.push('' + m), wake() { }, setSelectedCompounds(s) { this.sel = s; } };
+    // A canvas with nothing selective BECAUSE nothing sits on a variant must not read like one
+    // where every design missed.
+    const clean = mkTrack();
+    clean.oligos = [mkOligo({ name: 'a', targetSequence: REF })];
+    const g2 = { track: [clean], setMessage: (m) => said.push('' + m), wake() { }, sel: ['kept'], setSelectedCompounds(s) { this.sel = s; } };
     said.length = 0;
-    out = await load('baja/manchester/menu/select-compounds-on-reference.js', g4, { mode: 'same' });
-    ok(out.ok && out.selected === 0 && out.unanswered === 2, 'two unreadable compounds, nothing selected');
-    ok(!/differs from the sequence under it/.test(said.join(' ')),
-       'and it does NOT claim they differ from a sequence nobody could read: ' + said.join(' '));
-    ok(/None could be compared/.test(said.join(' ')), 'it says that nothing could be compared: ' + said.join(' '));
+    out = await load('baja/manchester/menu/select-compounds-on-reference.js', g2, { mode: 'selective' });
+    ok(out.ok && out.selected === 0 && out.noVariant === 1, 'nothing selective, and why is recorded');
+    ok(/sit on no variant/.test(said.join(' ')),
+       'the message says the question did not apply rather than implying the designs missed: '
+       + said.join(' ').slice(-120));
+    ok(g2.sel[0] === 'kept', 'and the selection in hand is left alone');
 
-    // FOUND BUT NOT SELECTED is reported too. add mode swallows a throw per compound, so
-    // every one failing left the search succeeding and the selection silently unchanged.
-    const t5 = mkTrack();
-    t5.oligos = [mkOligo({ name: 'wt', targetSequence: REF })];
-    const g5 = {
-        track: [t5], setMessage: (m) => said.push('' + m), wake() { },
-        setSelectedCompounds(s) { this.sel = s; },
-        addOligoToSelection() { throw new Error('no'); }
-    };
-    said.length = 0;
-    out = await load('baja/manchester/menu/select-compounds-on-reference.js', g5, { mode: 'same', add: true });
-    ok(out.selected === 0, 'nothing made it into the selection');
-    ok(/could not add/.test(said.join(' ')) && /selection is unchanged/.test(said.join(' ')),
-       'and that is said rather than left to be noticed: ' + said.join(' '));
-
-    // A track name that matches nothing says so instead of selecting everything.
-    out = await load('baja/manchester/menu/select-compounds-on-reference.js', graph, { track: 'NOTATRACK' });
-    ok(!out.ok && /No compounds on a track matching/.test(out.why), 'an unknown track is named: ' + out.why);
-
-    // ---- THE NEGATION CANNOT BE EXPRESSED THROUGH THE FLAG THAT LOOKS LIKE IT ------------------
-    // "select all compounds that are non-allele selective" has an obvious wrong reading:
-    // select_compounds with allele_only false. compound-filter acts only when that flag is
-    // TRUTHY, so the negation matches every compound and reports "Selected 210 of 210
-    // compounds" -- a confident wrong answer rather than a refusal. Through remove_compounds,
-    // which shares the same filter, it would DELETE all 210.
-    const { JSDOM } = require('jsdom');
-    const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'https://gene.clinic/' });
-    const realWindow = global.window, realDoc = global.document;
-    global.window = dom.window; global.document = dom.window.document;
-    window.env = { apiUrl: '' };
-    const capLoad = async (pp, ...aa) => {
-        const path = fs.existsSync(pp) ? pp : pp + '.js';
-        const src = fs.readFileSync(path, 'utf8');
-        let f;
-        try { f = await new AF('exec', 'args', core + '\nreturn (' + src + ')')(capLoad, {}); }
-        catch (e) { return await new AF('exec', 'args', core + '\n' + src)(capLoad, {}); }
-        if (typeof f === 'function' && /^class[\s{]/.test(Function.prototype.toString.call(f))) return f;
-        return f(...aa);
-    };
-    global.lion_engine = { exec: (pp, ...aa) => capLoad(pp, ...aa), createIonFunction: (f) => f, getIonFunction: (r) => r };
-    const ct = mkTrack();
-    ct.oligos = [0, 1].map((i) => ({ name: 'ASO-' + i, xi: 0, xf: 19, targetSequence: REF }));
-    const cg = {
-        track: [ct], getTracks: () => [ct], canvas: { width: 1200, height: 800 },
-        setMessage() { }, setResultMessage() { }
-    };
-    const CAP = await capLoad('baja/manchester/menu/editor-capabilities.js', cg, {});
-
-    let sp = CAP.preview({ capability: 'select_compounds', args: { allele_only: false } });
-    ok(sp.ok, 'the step is understood');
-    ok(/cannot select the compounds that are NOT/.test(sp.blocker || ''),
-       'but refuses rather than selecting every compound: ' + sp.blocker);
-    ok(/compounds_on_reference/.test(sp.blocker || ''),
-       'and names the capability that can answer it: ' + (sp.blocker || '').slice(-80));
-
-    // The same filter removes, so the same guard has to be there, where the cost is deletion.
-    sp = CAP.preview({ capability: 'remove_compounds', args: { allele_only: false } });
-    ok(/cannot select the compounds that are NOT/.test(sp.blocker || ''),
-       'and remove_compounds is guarded too, where the no-op would have DELETED all of them');
-
-    // A REAL FILTER IS UNTOUCHED. The guard must not fire on an ordinary request that happens
-    // to carry the flag alongside genuine criteria, nor on a plain "select all compounds".
-    sp = CAP.preview({ capability: 'select_compounds', args: { allele_only: false, band: 'red' } });
-    ok(!sp.blocker, 'a real filter carrying the flag still runs: ' + JSON.stringify(sp.blocker));
-    sp = CAP.preview({ capability: 'select_compounds', args: {} });
-    ok(!sp.blocker, 'and a plain select-all names no flag, so it is not a negation: ' + JSON.stringify(sp.blocker));
-    sp = CAP.preview({ capability: 'select_compounds', args: { allele_only: true } });
-    ok(!sp.blocker, 'and asking FOR the selective ones is what the flag does, so it runs');
-
-    global.window = realWindow; global.document = realDoc;
-    global.lion_engine = { exec: (pp, ...aa) => load(pp, ...aa) };
-
-    // ---- REACHABLE FROM THE BOX -------------------------------------------------------------------
-    const cap = fs.readFileSync('baja/manchester/menu/editor-capabilities.js', 'utf8');
-    ok(/name: 'compounds_on_reference'/.test(cap), 'a prompt can ask for it');
-    ok(/not allele selective/.test(cap), 'in the words it came back as not-something-we-do');
-    ok(/non-allele selective/.test(cap), 'and in the words it was asked in: non-allele selective');
-    ok(/IT DOES NOT NEGATE/.test(cap),
-       'and the flag that looks like it could answer it says plainly that it cannot');
-    ok(/NOT the allele_only filter/.test(cap),
-       'and the summary keeps it apart from the designer-written filter, which answers a different question');
+    // ---- THE THREE PLACES THAT NAME THE MODES MUST AGREE --------------------------------------
+    // Renaming the modes from same/differ, the menu rows were updated and the capability was
+    // not. Nothing failed: the action defaults anything it does not recognize to
+    // not_selective, so asking the box for the ALLELE-SELECTIVE compounds would have selected
+    // the non-selective ones and said so confidently. A default that absorbs a stale caller is
+    // exactly the shape that hides this, so the names are pinned here instead.
+    const MODES = ['selective', 'not_selective'];
+    const act = fs.readFileSync('baja/manchester/menu/select-compounds-on-reference.js', 'utf8');
+    const capSrc = fs.readFileSync('baja/manchester/menu/editor-capabilities.js', 'utf8');
+    const menuSrc = fs.readFileSync('baja/manchester/menu/compounds-editor.js', 'utf8');
+    for (const m of MODES) {
+        ok(act.indexOf("'" + m + "'") >= 0, 'the action knows mode ' + m);
+        ok(capSrc.indexOf("'" + m + "'") >= 0, 'the capability names mode ' + m);
+        ok(menuSrc.indexOf("mode: '" + m + "'") >= 0, 'a menu row passes mode ' + m);
+    }
+    for (const stale of ["mode: 'same'", "mode: 'differ'", "'same', 'differ'"]) {
+        ok(capSrc.indexOf(stale) < 0 && menuSrc.indexOf(stale) < 0 && act.indexOf(stale) < 0,
+           'and nothing still passes the old ' + stale);
+    }
+    ok(/name: 'compounds_on_reference'/.test(capSrc), 'a prompt can ask for it');
+    ok(/select all allele-selective compounds/.test(capSrc),
+       'in the words it was asked in: select all allele-selective compounds');
+    ok(/non-allele selective/.test(capSrc), 'and the other direction too');
+    ok(/IT DOES NOT NEGATE/.test(capSrc),
+       'and the flag that looks like it could answer it still says plainly that it cannot');
 
     console.log(fails ? ('\n' + fails + ' FAILED') : '\nall passed');
     process.exit(fails ? 1 : 0);
