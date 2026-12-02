@@ -29,6 +29,22 @@ function (graph, options) {
 
     return (async () => {
         const o = options || {};
+        // WHERE THE ANSWER GOES. setResultMessage puts it in the result area, which stays;
+        // setMessage is a toast that fades. This file reports a six-way breakdown of a library
+        // -- how many discriminate, how many sit on no variant, how many could not be compared
+        // and why -- and all of it was going to the toast, so a selection that came back empty
+        // looked like nothing happening at all and the reason was gone before it could be read.
+        // Every message here now goes to the place that keeps it, falling back to the toast on
+        // an older graph that has no result area.
+        const say = (m) => {
+            try { (graph.setResultMessage || graph.setMessage).call(graph, ' ' + m + ' '); }
+            catch (e) { }
+        };
+        // The same destination for the calls that already build their own padded string.
+        const say__raw = (m) => {
+            try { (graph.setResultMessage || graph.setMessage).call(graph, m); } catch (e) { }
+        };
+
         const MODES = ['selective', 'not_selective', 'targets_reference'];
         const mode = (MODES.indexOf(o.mode) >= 0) ? o.mode : 'not_selective';
 
@@ -78,7 +94,7 @@ function (graph, options) {
             const why = want
                 ? ('No compounds on a track matching "' + o.track + '".')
                 : 'There are no compounds on the open tracks.';
-            try { graph.setMessage(' ' + why + ' '); } catch (e) { }
+            try { say__raw(' ' + why + ' '); } catch (e) { }
             return { ok: false, why: why, selected: 0 };
         }
 
@@ -92,7 +108,7 @@ function (graph, options) {
         if (o.markOnly) {
             const n = found.selective.length;
             try {
-                graph.setMessage(' ' + (n
+                say__raw(' ' + (n
                     ? (n + ' of ' + rows.length + ' compound' + (rows.length === 1 ? '' : 's')
                         + ' marked AS: the target is the mutant reading of the sequence under them.')
                     : 'None of these compounds is allele-selective, so no AS badge was drawn.')
@@ -148,7 +164,7 @@ function (graph, options) {
                     hits.map((h) => ({ o: h.o, t: h.t })), { add: !!o.add });
             } catch (e) {
                 const why = 'Could not change the selection: ' + e;
-                try { graph.setMessage(' ' + why + ' '); } catch (e2) { }
+                try { say__raw(' ' + why + ' '); } catch (e2) { }
                 return { ok: false, why: why, selected: 0 };
             }
             // The count said is the number that actually took the selection, not the number
@@ -178,15 +194,13 @@ function (graph, options) {
                 what = 'none of them discriminates an allele'
                     + (bits.length ? (' \u2014 ' + bits.join(', ') + '.') : '.');
             }
-            try {
-                graph.setMessage(' Selected ' + picked + ' of ' + rows.length + ' compound'
-                    + (rows.length === 1 ? '' : 's') + ': ' + what + tail + ' ');
-            } catch (e) { }
+            say('Selected ' + picked + ' of ' + rows.length + ' compound'
+                + (rows.length === 1 ? '' : 's') + ': ' + what + tail);
         } else if (hits.length) {
             // Found but not selected. add mode swallows a throw per compound, so all of them
             // failing left the search succeeding and the selection quietly unchanged.
             try {
-                graph.setMessage(' Found ' + hits.length + ' compound' + (hits.length === 1 ? '' : 's')
+                say__raw(' Found ' + hits.length + ' compound' + (hits.length === 1 ? '' : 's')
                     + ' but could not add ' + (hits.length === 1 ? 'it' : 'them')
                     + ' to the selection, so the selection is unchanged. ');
             } catch (e) { }
@@ -217,7 +231,7 @@ function (graph, options) {
                     eg = ' For example ' + v.name + ': ' + v.why + '.';
                 }
             } catch (e) { eg = ''; }
-            try { graph.setMessage(' ' + none + tail + eg + ' '); } catch (e) { }
+            try { say__raw(' ' + none + tail + eg + ' '); } catch (e) { }
         }
 
         return {

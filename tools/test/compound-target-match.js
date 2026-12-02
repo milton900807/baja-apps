@@ -443,6 +443,37 @@ const MUT = REF.slice(0, 9) + 'A' + REF.slice(10);
        'a no-match message carries a worked example: ' + said.join(' ').slice(-200));
     ok(g2.sel[0] === 'kept', 'and the selection in hand is left alone');
 
+    // ---- THE ANSWER HAS TO LAND WHERE IT CAN BE READ ----------------------------------------------
+    // setResultMessage puts a message in the result area, which stays; setMessage is a toast
+    // that fades. This file reports a six-way breakdown of a library -- how many discriminate,
+    // how many sit on no variant, how many could not be compared and why -- and every word of
+    // it was going to the toast. A selection that came back empty therefore looked like nothing
+    // happening at all, with the reason gone before it could be read, which is most of why this
+    // took as many rounds as it did.
+    {
+        const rt2 = mkTrack(); rt2.snpindels = [snpAt(9, 'G', 'A')];
+        rt2.oligos = [mkOligo({ name: 'a', targetSequence: MUT }), mkOligo({ name: 'b', targetSequence: REF })];
+        const toast = [], kept = [];
+        const g = {
+            track: [rt2], wake() { }, setSelectedCompounds(x) { this.sel = x; },
+            setMessage: (m) => toast.push('' + m),
+            setResultMessage: (m) => kept.push('' + m)
+        };
+        await load('baja/manchester/menu/select-compounds-on-reference.js', g, { mode: 'selective' });
+        ok(kept.length >= 1, 'the answer goes to the result area, which keeps it: ' + kept.length);
+        ok(toast.length === 0, 'and not to the toast, which loses it: ' + toast.length);
+        ok(/Selected 1 of 2/.test(kept.join(' ')), 'with the count: ' + kept.join(' ').slice(0, 70));
+
+        // An older graph with no result area still gets told, through the toast.
+        const old = {
+            track: [rt2], wake() { }, setSelectedCompounds(x) { this.sel = x; },
+            setMessage: (m) => toast.push('' + m)
+        };
+        toast.length = 0;
+        await load('baja/manchester/menu/select-compounds-on-reference.js', old, { mode: 'selective' });
+        ok(toast.length >= 1, 'a graph with no result area falls back to the toast rather than going silent');
+    }
+
     // ---- THE ARITHMETIC HAS TO ADD UP ------------------------------------------------------------
     // From the canvas: "select all compounds" gives 210, "select all allele-selective
     // compounds" gives 155, so 55 are not allele-selective -- and asking for those selected

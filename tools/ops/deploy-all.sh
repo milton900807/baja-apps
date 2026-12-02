@@ -3306,6 +3306,7 @@ fi
 
   install_group "not allele-selective means the complement, so the counts add up" \
     "baja/manchester/menu/select-compounds-on-reference.js:NOT ALLELE-SELECTIVE MEANS NOT ALLELE-SELECTIVE" \
+    "baja/manchester/menu/select-compounds-on-reference.js:WHERE THE ANSWER GOES. setResultMessage puts it in the result area, which stays" \
     "baja/manchester/menu/editor-capabilities.js:is the COMPLEMENT of selective: every compound that could be answered"
 
   install_group "an AS badge on every allele-selective compound" \
