@@ -357,6 +357,78 @@ const MUT = REF.slice(0, 9) + 'A' + REF.slice(10);
        'a no-match message carries a worked example: ' + said.join(' ').slice(-200));
     ok(g2.sel[0] === 'kept', 'and the selection in hand is left alone');
 
+    // ---- THE AS BADGE ---------------------------------------------------------------------------
+    // Which compounds discriminate is a thing to SEE on a canvas of 210 of them; a selection
+    // only says how many. The verdict is settled here and left on the compound as
+    // __alleleSelective, and flexigraph/oligo.js draws the badge from that flag -- the
+    // comparison reads sequences, walks the variants and resolves an allele frame per variant,
+    // which is not something to redo sixty times a second.
+    const bt = mkTrack(); bt.snpindels = [snpAt(9, 'G', 'A')];
+    const selA = mkOligo({ name: 'sel', targetSequence: MUT });
+    const notA = mkOligo({ name: 'not', targetSequence: REF });
+    const bareA = mkOligo({ name: 'bare' });                       // cannot be answered
+    const farA = mkOligo({ name: 'far', targetSequence: 'ACGTTGCAAG' }, XI + 60, 10);
+    M.scan([selA, notA, bareA, farA].map((x) => ({ o: x, t: bt })), [bt]);
+    ok(selA.__alleleSelective === true, 'the selective one is marked');
+    ok(/mutant reading/.test(selA.__alleleSelectiveWhy || ''),
+       'with why, so the badge can be explained: ' + selA.__alleleSelectiveWhy);
+    ok(notA.__alleleSelective === false, 'the non-selective one is marked false, so it gets no badge');
+    // A compound the question could not be answered for carries NO flag, rather than false:
+    // a badge is read as a finding, and "we could not tell" is not the finding "it does not
+    // discriminate".
+    ok(!('__alleleSelective' in bareA), 'the unreadable one carries no flag at all');
+    ok(farA.__alleleSelective === false || !('__alleleSelective' in farA),
+       'and one with nothing under it is never marked selective');
+
+    // Re-running must be able to take a badge AWAY, or a compound stays marked after the
+    // variant under it is deleted.
+    bt.snpindels = [];
+    M.scan([selA].map((x) => ({ o: x, t: bt })), [bt]);
+    ok(selA.__alleleSelective !== true,
+       'with the variant gone the badge goes too: ' + selA.__alleleSelective);
+
+    // The badge is drawn from the flag and only when TRUE, at the compound's end, and dropped
+    // when the compound is too narrow to carry it.
+    const oligoSrc = fs.readFileSync('flexigraph/oligo.js', 'utf8');
+    ok(/__alleleSelective === true/.test(oligoSrc),
+       'the renderer draws it only when the verdict was true, never on a maybe');
+    ok(/__flagWidth >= 34/.test(oligoSrc), 'and drops it when the compound is too narrow');
+    // It names the module in a comment, which is wanted; what it must not do is CALL it, since
+    // that would run a sequence comparison per compound per frame.
+    ok(!/exec\(['"]baja\/bio\/compound-target-match/.test(oligoSrc),
+       'and the renderer does NOT run the comparison itself, which would be per frame');
+
+    // Marking changes no selection: the badge and the selection are different questions.
+    {
+        const mt = mkTrack(); mt.snpindels = [snpAt(9, 'G', 'A')];
+        mt.oligos = [mkOligo({ name: 'a', targetSequence: MUT }), mkOligo({ name: 'b', targetSequence: REF })];
+        const said2 = [];
+        const mg = { track: [mt], setMessage: (m) => said2.push('' + m), wake() { },
+            sel: ['untouched'], setSelectedCompounds(x) { this.sel = x; } };
+        const out2 = await load('baja/manchester/menu/select-compounds-on-reference.js', mg, { markOnly: true });
+        ok(out2.ok && out2.marked === 1, 'marking reports how many got the badge: ' + out2.marked);
+        ok(mt.oligos[0].__alleleSelective === true, 'and the badge is on the right one');
+        ok(mg.sel[0] === 'untouched', 'while the selection is left exactly as it was');
+        ok(/marked AS/.test(said2.join(' ')), 'said plainly: ' + said2.join(' ').slice(0, 90));
+        ok(/target the reference instead/.test(said2.join(' ')),
+           'with the same breakdown the selecting path gives, built once for both');
+    }
+
+    // And it is reachable both ways.
+    {
+        const capSrc2 = fs.readFileSync('baja/manchester/menu/editor-capabilities.js', 'utf8');
+        // The summary is assembled from concatenated string literals, so the phrasing is
+        // matched with the line breaks collapsed rather than across them.
+        const flat = capSrc2.replace(/'\s*\+\s*'/g, '').replace(/\s+/g, ' ');
+        ok(/mark the allele-selective compounds/.test(flat), 'a prompt can ask for the badges');
+        ok(/markOnly: !!\(a && a\.mark\)/.test(capSrc2), 'and it routes to the marking path');
+        const menuSrc2 = fs.readFileSync('baja/manchester/menu/compounds-editor.js', 'utf8');
+        ok(/markOnly: true/.test(menuSrc2), 'and a menu row does it too');
+        const designSrc = fs.readFileSync('baja/manchester/menu/allele-selective-design.js', 'utf8');
+        ok(/__alleleSelective = true/.test(designSrc),
+           'and a freshly designed compound is marked at birth, since the designer built it against the mutant');
+    }
+
     // ---- THE THREE PLACES THAT NAME THE MODES MUST AGREE --------------------------------------
     // Renaming the modes from same/differ, the menu rows were updated and the capability was
     // not. Nothing failed: the action defaults anything it does not recognize to

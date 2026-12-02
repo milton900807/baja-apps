@@ -293,6 +293,14 @@ let screenActions = {
             })
         },
         {
+            // The badge rather than the selection: on a canvas of 210 compounds, which ones
+            // discriminate is a thing to SEE, and a selection only says how many.
+            label: 'Mark the allele-selective ones (AS)\u2026',
+            ionfunction: createIonFunction(async () => {
+                await exec('baja/manchester/menu/select-compounds-on-reference.js', graph, { markOnly: true });
+            })
+        },
+        {
             label: 'Clear all',
             ionfunction: createIonFunction(async () => {
                 let zoom_to = {

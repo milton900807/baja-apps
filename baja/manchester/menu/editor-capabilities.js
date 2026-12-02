@@ -4185,15 +4185,24 @@ function (graph, genegraph_panel_layout) {
                     add: {
                         type: 'boolean',
                         about: 'add to the current selection instead of replacing it'
+                    },
+                    mark: {
+                        type: 'boolean',
+                        about: 'draw an AS badge beside every allele-selective compound on the '
+                            + 'canvas and change no selection. The answer to "mark the '
+                            + 'allele-selective compounds", "label which ones are allele '
+                            + 'selective", "show me on the canvas which compounds discriminate"'
                     }
                 },
                 run: async (a) => exec('baja/manchester/menu/select-compounds-on-reference.js', graph, {
                     mode: (a && a.mode === 'selective') ? 'selective' : 'not_selective',
-                    track: a && a.track, add: !!(a && a.add)
+                    track: a && a.track, add: !!(a && a.add), markOnly: !!(a && a.mark)
                 }),
-                preview: (a) => ((a && a.mode === 'selective')
-                    ? 'Select the allele-selective compounds: the target is the mutant reading of the sequence under them'
-                    : 'Select the compounds that are NOT allele-selective: the target is the reference reading, so they bind the wild type too')
+                preview: (a) => ((a && a.mark)
+                    ? 'Mark every allele-selective compound with an AS badge on the canvas'
+                    : ((a && a.mode === 'selective')
+                        ? 'Select the allele-selective compounds: the target is the mutant reading of the sequence under them'
+                        : 'Select the compounds that are NOT allele-selective: the target is the reference reading, so they bind the wild type too'))
                     + ((a && a.track) ? (' on ' + a.track) : '')
             },
             {

@@ -794,6 +794,14 @@ function (server, graph, genegraph_panel_layout, presetTrack) {
                     cmp.gapSize = c.gap_size; cmp.gapStart = c.gap_start_1based; cmp.gapEnd = c.gap_end_1based;
                     cmp.leftWingSize = c.left_wing_size; cmp.rightWingSize = c.right_wing_size;
                 }
+                // ALLELE-SELECTIVE BY CONSTRUCTION. Everything above builds this compound
+                // against the MUTANT copy and scores it against the one that must survive, so
+                // the verdict is known here and does not need re-deriving from the sequences.
+                // The canvas reads this flag to draw the AS badge (flexigraph/oligo.js), so a
+                // design shows what it is the moment it lands rather than after a scan.
+                cmp.__alleleSelective = true;
+                cmp.__alleleSelectiveWhy = 'designed against the mutant copy of '
+                    + (snp.name || 'the variant');
                 cmp.name = nm;
                 cmp.rank = c.rank;
                 cmp.chemistryLayout = c.chemistry_layout || [];

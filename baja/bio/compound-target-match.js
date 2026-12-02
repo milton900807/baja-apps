@@ -406,11 +406,35 @@ function () {
     //   neither         matches neither copy: not this site, or another isoform
     //   noVariant       nothing under it to be selective about
     //   unknown         could not be answered, with the reason kept
+    // MARK THE COMPOUND WITH ITS VERDICT, so the canvas can draw an AS badge without redoing
+    // this comparison every frame: it reads sequences, walks the variants and settles an allele
+    // frame per compound, which is nothing to do sixty times a second. The flag is set only
+    // where the question was actually answered -- a compound that could not be compared keeps
+    // no flag rather than being marked not-selective, since those are different facts and a
+    // badge is read as a finding.
+    const markOn = (o, v) => {
+        try {
+            if (!v || !v.ok) { delete o.__alleleSelective; delete o.__alleleSelectiveWhy; return; }
+            if (v.verdict === 'selective') {
+                o.__alleleSelective = true;
+                o.__alleleSelectiveWhy = 'its target is the mutant reading of '
+                    + (v.variants || []).join(' and ') + ', not the reference one';
+            } else if (v.verdict === 'not_selective' || v.verdict === 'both' || v.verdict === 'neither') {
+                o.__alleleSelective = false;
+                o.__alleleSelectiveWhy = v.why || '';
+            } else {
+                delete o.__alleleSelective;
+                delete o.__alleleSelectiveWhy;
+            }
+        } catch (e) { }
+    };
+
     const scan = (rows, tracks) => {
         const out = { selective: [], notSelective: [], both: [], neither: [], noVariant: [], unknown: [] };
         for (const r of (rows || [])) {
             if (!r || !r.o) continue;
             const v = classify(r.t, r.o, tracks);
+            markOn(r.o, v);
             const e = { o: r.o, t: r.t, result: v };
             if (!v.ok) out.unknown.push(e);
             else if (v.verdict === 'selective') out.selective.push(e);
@@ -427,7 +451,8 @@ function () {
         splitReads: splitReads, targetOf: targetOf, targetReadsOf: targetReadsOf,
         variantsUnder: variantsUnder,
         windows: (track, o) => windows(track, o, Strand),
-        classify: classify, isSelective: isSelective, isNotSelective: isNotSelective, scan: scan
+        classify: classify, isSelective: isSelective, isNotSelective: isNotSelective,
+        scan: scan, markOn: markOn
     };
 
     })();

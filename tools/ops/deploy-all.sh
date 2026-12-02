@@ -3304,6 +3304,14 @@ fi
     "baja/bio/compound-target-match.js:EVERY FIELD THAT CARRIES A READ OF THE SITE, not the first one that is filled in" \
     "baja/manchester/menu/select-compounds-on-reference.js:SHOW THE WORKING WHEN THERE IS NOTHING TO SHOW"
 
+  install_group "an AS badge on every allele-selective compound" \
+    "flexigraph/oligo.js:---- THE AS BADGE ----" \
+    "baja/bio/compound-target-match.js:MARK THE COMPOUND WITH ITS VERDICT, so the canvas can draw an AS badge" \
+    "baja/manchester/menu/select-compounds-on-reference.js:MARK ONLY: work out every verdict and draw the AS badges" \
+    "baja/manchester/menu/compounds-editor.js:The badge rather than the selection" \
+    "baja/manchester/menu/allele-selective-design.js:ALLELE-SELECTIVE BY CONSTRUCTION" \
+    "baja/manchester/menu/editor-capabilities.js:draw an AS badge beside every allele-selective compound"
+
   install_group "non-allele-selective is askable, and the flag that cannot answer it says so" \
     "baja/manchester/menu/editor-capabilities.js:SELECT COMPOUNDS BY WHETHER THEY ARE ALLELE-SELECTIVE, decided from" \
     "baja/manchester/menu/editor-capabilities.js:IT DOES NOT NEGATE: false is ignored and" \

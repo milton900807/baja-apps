@@ -11,6 +11,7 @@ function (graph, options) {
     //                           allele exactly as well as the mutant one (the default)
     //   track  a track name to limit it to; omit for every open track
     //   add    true to add to the current selection rather than replace it
+    //   markOnly  work out every verdict and draw the AS badges, changing no selection
     //
     // The verdict comes from baja/bio/compound-target-match.js, which reads the compound's
     // target sequence, finds the variants it sits on, builds what the two copies read across
@@ -25,6 +26,38 @@ function (graph, options) {
     return (async () => {
         const o = options || {};
         const mode = (o.mode === 'selective') ? 'selective' : 'not_selective';
+
+        // WHAT THE REST OF THEM WERE, built once for both the marking and the selecting paths.
+        // Every outcome is named rather than folded into "the others", because they are
+        // different facts about a library and a count that hides them invites the wrong
+        // conclusion: a canvas where nothing is selective because nothing sits on a variant
+        // reads identically to one where nothing is selective because every design missed.
+        const tailOf = (found, forMode) => {
+            const rest = [];
+            const other = (forMode === 'selective') ? found.notSelective.length : found.selective.length;
+            if (other) {
+                rest.push(other + ' ' + (forMode === 'selective'
+                    ? 'target the reference instead'
+                    : 'are allele-selective'));
+            }
+            if (found.noVariant.length) {
+                rest.push(found.noVariant.length + ' sit on no variant, so the question does not apply to '
+                    + (found.noVariant.length === 1 ? 'it' : 'them'));
+            }
+            if (found.both.length) {
+                rest.push(found.both.length + ' read the same on both copies, so '
+                    + (found.both.length === 1 ? 'it discriminates' : 'they discriminate') + ' nothing');
+            }
+            if (found.neither.length) {
+                rest.push(found.neither.length + ' match neither copy');
+            }
+            if (found.unknown.length) {
+                rest.push(found.unknown.length + ' could not be compared ('
+                    + found.unknown.slice(0, 2).map((u) => u.result.name + ': ' + u.result.why).join('; ')
+                    + (found.unknown.length > 2 ? '; and others' : '') + ')');
+            }
+            return rest.length ? (' Of the rest, ' + rest.join('; ') + '.') : '';
+        };
         const M = await exec('baja/bio/compound-target-match.js');
 
         const want = ('' + (o.track || '')).trim().toLowerCase();
@@ -44,6 +77,28 @@ function (graph, options) {
         // The open tracks go in too, so a compound whose variants are on ANOTHER track is
         // reported as that rather than as having no variant under it.
         const found = M.scan(rows, graph.track || []);
+
+        // MARK ONLY: work out every verdict and draw the AS badges, without touching the
+        // selection. On a canvas of 210 compounds the badge is the useful part -- it says
+        // which ones discriminate at a glance, where a selection says how many.
+        if (o.markOnly) {
+            const n = found.selective.length;
+            try {
+                graph.setMessage(' ' + (n
+                    ? (n + ' of ' + rows.length + ' compound' + (rows.length === 1 ? '' : 's')
+                        + ' marked AS: the target is the mutant reading of the sequence under them.')
+                    : 'None of these compounds is allele-selective, so no AS badge was drawn.')
+                    + tailOf(found, 'selective') + ' ');
+            } catch (e) { }
+            try { if (graph.wake) graph.wake(); } catch (e) { }
+            return {
+                ok: true, marked: n, scanned: rows.length,
+                selective: found.selective.length, notSelective: found.notSelective.length,
+                both: found.both.length, neither: found.neither.length,
+                noVariant: found.noVariant.length, unanswered: found.unknown.length
+            };
+        }
+
         const hits = (mode === 'selective') ? found.selective : found.notSelective;
 
         // THROUGH THE ONE SELECTOR. setSelectedCompounds only assigns the array: what makes a
@@ -66,35 +121,7 @@ function (graph, options) {
             picked = (did && did.drawn) || 0;
         }
 
-        // ---- WHAT THE REST OF THEM WERE ----------------------------------------------------
-        // Every outcome is named rather than folded into "the others", because they are
-        // different facts about a library and a count that hides them invites the wrong
-        // conclusion: a canvas where nothing is selective because nothing sits on a variant
-        // reads identically to one where nothing is selective because every design missed.
-        const rest = [];
-        const other = (mode === 'selective') ? found.notSelective.length : found.selective.length;
-        if (other) {
-            rest.push(other + ' ' + (mode === 'selective'
-                ? 'target the reference instead'
-                : 'are allele-selective'));
-        }
-        if (found.noVariant.length) {
-            rest.push(found.noVariant.length + ' sit on no variant, so the question does not apply to '
-                + (found.noVariant.length === 1 ? 'it' : 'them'));
-        }
-        if (found.both.length) {
-            rest.push(found.both.length + ' read the same on both copies, so '
-                + (found.both.length === 1 ? 'it discriminates' : 'they discriminate') + ' nothing');
-        }
-        if (found.neither.length) {
-            rest.push(found.neither.length + ' match neither copy');
-        }
-        if (found.unknown.length) {
-            rest.push(found.unknown.length + ' could not be compared ('
-                + found.unknown.slice(0, 2).map((u) => u.result.name + ': ' + u.result.why).join('; ')
-                + (found.unknown.length > 2 ? '; and others' : '') + ')');
-        }
-        const tail = rest.length ? (' Of the rest, ' + rest.join('; ') + '.') : '';
+        const tail = tailOf(found, mode);
 
         if (picked) {
             try {
