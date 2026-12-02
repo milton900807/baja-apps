@@ -295,7 +295,16 @@ function (opts) {
         // parsed is exactly the one somebody needs to get at.
         const rows = await Promise.all(found.map(async (f) => {
             let doc = null;
-            try { doc = docOf(await read(f.path)); } catch (e) { doc = null; }
+            // A REFUSAL IS NOT A CORRUPT FILE. /load-file answers a refusal with
+            // { msg: 'You do not have access to this resource.' }, which docOf correctly reads
+            // as "no document" -- and the row then said "could not be read", the same words it
+            // uses for a file that will not parse. Those are different faults with different
+            // fixes, and saying the wrong one sent somebody looking at the file.
+            let rs = null;
+            try { rs = await read(f.path); } catch (e) { rs = null; }
+            doc = docOf(rs);
+            const refused = !doc && !!(rs && typeof rs === 'object'
+                && /do not have access|access denied|protected/i.test('' + (rs.msg || rs.error || '')));
             const ok = !!(doc && doc.kind === 'project');
             return {
                 path: f.path,
@@ -313,7 +322,8 @@ function (opts) {
                 // read and parsed to get the name and the file count; keeping it costs nothing
                 // and saves reading every project a second time to summarize it.
                 doc: ok ? doc : null,
-                broken: !ok
+                broken: !ok,
+                refused: refused
             };
         }));
 
@@ -416,7 +426,7 @@ function (opts) {
                     + 'border:1px solid ' + t.edge + ';color:' + t.ink + ';">' + esc(st) + '</span>';
             })())
             + (r.broken ? ('<span style="font:600 10.5px system-ui;color:' + S.C.bad
-                + ';">could not be read</span>') : '')
+                + ';">' + (r.refused ? 'no access' : 'could not be read') + '</span>') : '')
             + '<span style="margin-left:auto;font:12px system-ui;color:' + S.C.dim + ';">'
             + esc(when(r.updated) || 'never saved') + '</span></div>'
             + '<div style="margin-top:4px;font:12px system-ui;color:' + S.C.dim + ';">'

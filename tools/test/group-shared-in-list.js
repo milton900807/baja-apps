@@ -117,6 +117,20 @@ const paths = (rows) => rows.map((r) => r.path).sort();
     ok('a group with only a slug still names itself on the row', rows[0].viaGroup === 'vri');
 }
 
+// ---- and a refusal does not masquerade as a corrupt file ------------------------------
+//
+// Both rendered as "could not be read", which is what made this take two rounds to find: the
+// files were perfectly good and the server was refusing them. Different faults, different
+// fixes, and the row now says which one it is.
+{
+    ok('the row distinguishes a refusal from an unreadable file',
+        /r\.refused \? 'no access' : 'could not be read'/.test(src));
+    ok('a refusal is recognised from what the server actually answers',
+        src.indexOf('do not have access|access denied|protected') >= 0);
+    ok('and it is only a refusal when no document came back',
+        /const refused = !doc &&/.test(src));
+}
+
 console.log('');
 if (bad) { console.log(bad + ' failed'); process.exit(1); }
 console.log('all passed');

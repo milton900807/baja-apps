@@ -3454,7 +3454,8 @@ fi
   # cannot open would have turned one fault into a row that fails when pressed.
   install_group "a project shared with a group is in the member's list" \
     "project/projects-screen.js:A PROJECT SHARED WITH A GROUP IS IN THE LIST, WHOEVER OWNS THE FOLDER IT LIVES IN" \
-    "project/projects-screen.js:THE GROUPS FIRST, because they are part of WHERE the list comes from"
+    "project/projects-screen.js:THE GROUPS FIRST, because they are part of WHERE the list comes from" \
+    "project/projects-screen.js:A REFUSAL IS NOT A CORRUPT FILE"
 
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
 #

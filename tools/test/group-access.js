@@ -77,5 +77,51 @@ GROUPS.push({ slug: 'dom', name: 'Dom', members: ['boss@violetresearch.org'],
 ok(fn('/boss%40violetresearch.org/X/x.project', 'jeffmilto@gmail.com') === false,
    'and another group at the same domain admits nobody by domain');
 
+
+// ---- and the rule stays in ONE place ---------------------------------------------------
+//
+// This is what the bug actually was. collabUserMayAccess was correct and /load-file never
+// called it: the route had its own copy of the same rule, written out longhand, and the two
+// had drifted -- that copy matched the address with includes(userId), so a .share naming
+// Jeff@... refused jeff@..., and neither copy knew about groups. Fixing the shared check
+// changed nothing anybody could see, because the route projects are actually read through
+// never asked it. The projects listed, and every row said "could not be read".
+//
+// So the read routes must ASK the shared check, and must not grow a second copy of it.
+{
+    // SRV is resolved at the top of this file, the way the rest of it finds the server.
+    if (!fs.existsSync(SRV)) {
+        console.log('skip baja-server is not beside this checkout');
+    } else {
+        const src = fs.readFileSync(SRV, 'utf8');
+
+        ok(src.indexOf('if (!collabUserMayAccess(c, user)) {') >= 0,
+           'POST /load-file asks the shared check');
+        ok(src.indexOf('if (!collabUserMayAccess(filePath, user)) {') >= 0,
+           '/download-user-file asks the shared check');
+
+        // The copies that were there, named by the lines that were uniquely theirs.
+        ok(src.indexOf('const isSharedWithUser = lines.includes(userId);') < 0,
+           'POST /load-file no longer keeps its own copy of the rule');
+        ok(src.indexOf('let allowed = false;') < 0,
+           '/download-user-file no longer keeps its own copy');
+
+        ok(/collabUserMayAccess\(filePath, user\)[\s\S]{0,120}Access denied\./.test(src),
+           '/load-pdf asks the shared check');
+        ok(src.indexOf('const isPublic = lines.includes("public");') < 0,
+           '/load-pdf no longer keeps its own copy');
+
+        // A COUNT, so a copy appearing somewhere new is noticed rather than discovered the way
+        // this one was: four routes had written this rule out, and the fourth only turned up
+        // because the count did not come down. Nothing outside the shared check reads a .share.
+        const reads = (src.match(/readFileSync\([^;]{0,200}?\.share/g) || []).length;
+        ok(reads === 1, 'exactly one .share read in the file, the shared check (found ' + reads + ')');
+
+        // The two spellings the old copies disagreed about, settled in the one place.
+        ok(/lines\.includes\('\/public'\) \|\| lines\.includes\('public'\)/.test(src),
+           'the shared check honours both spellings of public, so no route lost one');
+    }
+}
+
 console.log(fails ? ('\n' + fails + ' FAILED') : '\nall passed');
 process.exit(fails ? 1 : 0);
