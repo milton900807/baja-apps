@@ -59,6 +59,34 @@ function () {
     const dna = (s) => bases(s).replace(/U/g, 'T');
     const up = (s) => ('' + (s == null ? '' : s)).toUpperCase();
 
+    // ONE FIELD CAN HOLD MORE THAN ONE SEQUENCE, and dropping the separator welds them into
+    // one. A duplex is stored as two sequences in a single field, tab or space apart, and a
+    // single-stranded oligo stored the same way carries two reads of its target site -- the
+    // two copies, differing at the one base that discriminates:
+    //
+    //     ATGCATGATTCAGTTTATCA<TAB>ATGCATGATTCAGTTCATCA
+    //
+    // bases() strips everything that is not a base, which is right INSIDE a sequence, where
+    // gaps and chemistry annotation are not disagreements. Across a separator it is wrong: it
+    // made that field a 40-base sequence, which then failed the footprint check against a
+    // 20-base compound and was refused as spanning an indel. Every compound on the canvas came
+    // back refused, for a reason that had nothing to do with the field.
+    //
+    // So the field is SPLIT first and cleaned per sequence. The first read is the one used:
+    // for a single-stranded oligo there is one target, and the rest of this file measures the
+    // reading and compares against both copies, so which of the two was written first does not
+    // decide the verdict. How many there were is reported, so a field that holds something
+    // other than reads of one site is visible rather than silently halved.
+    const splitReads = (v) => {
+        const parts = ('' + (v == null ? '' : v)).split(/[\s,;|/]+/);
+        const out = [];
+        for (const t of parts) {
+            const b = dna(t);
+            if (b.length) out.push(b);
+        }
+        return out;
+    };
+
     // THE TARGET SEQUENCE AS THE DESIGNERS WRITE IT. place-oligo-compounds.js,
     // track-design-menu.js and allele-selective-design.js all write targetSequence; a compound
     // with none falls back to its own sequence, which for a steric or gapmer design is the
@@ -66,12 +94,16 @@ function () {
     // target in some paths and the antisense of it in others, and that cannot mislead this:
     // the two differ by reverse-complement, which is one of the four readings.
     const targetOf = (o) => {
-        if (!o) return '';
+        const r = targetReadsOf(o);
+        return r.length ? r[0] : '';
+    };
+    const targetReadsOf = (o) => {
+        if (!o) return [];
         for (const f of [o.targetSequence, o.targetDisplay, o.sequence, o.synthesisSequence]) {
-            const b = dna(f);
-            if (b.length) return b;
+            const r = splitReads(f);
+            if (r.length) return r;
         }
-        return '';
+        return [];
     };
 
     const spanOf = (o) => (o && o.xi != null && o.xf != null) ? ((o.xf - o.xi) + 1) : null;
@@ -199,16 +231,20 @@ function () {
 
     const classify = (track, o, tracks) => {
         const name = (o && (o.name || o.id)) || 'compound';
-        const target = targetOf(o);
+        const reads = targetReadsOf(o);
+        const target = reads.length ? reads[0] : '';
         if (!target.length) return { ok: false, name: name, why: 'it carries no target sequence to compare' };
 
         const n = target.length;
         const span = spanOf(o);
         if (span != null && span !== n) {
             return {
-                ok: false, name: name,
-                why: 'it covers ' + span + ' bases of the track but is ' + n + ' long, so it spans '
-                    + 'an applied insertion or deletion and cannot be lined up base for base'
+                ok: false, name: name, reads: reads.length,
+                why: 'it covers ' + span + ' bases of the track but its target read is ' + n
+                    + ' long' + (reads.length > 1
+                        ? (', from a field holding ' + reads.length + ' sequences')
+                        : ', so it spans an applied insertion or deletion')
+                    + ' and cannot be lined up base for base'
             };
         }
 
@@ -282,7 +318,10 @@ function () {
             mutMismatches: best.mut.length,
             n: n, oriented: oriented,
             reading: (best.same ? 'as written' : 'complemented') + (best.mirror ? ', reversed' : ''),
-            target: target, reference: w.ref, mutant: w.mut
+            target: target, reference: w.ref, mutant: w.mut,
+            // How many sequences the field held, so one carrying something other than reads
+            // of this site is visible rather than silently halved.
+            reads: reads.length
         };
     };
 
@@ -327,7 +366,8 @@ function () {
 
     return {
         COMP: COMP, bases: bases, dna: dna, Strand: Strand,
-        targetOf: targetOf, variantsUnder: variantsUnder,
+        splitReads: splitReads, targetOf: targetOf, targetReadsOf: targetReadsOf,
+        variantsUnder: variantsUnder,
         windows: (track, o) => windows(track, o, Strand),
         classify: classify, isSelective: isSelective, isNotSelective: isNotSelective, scan: scan
     };

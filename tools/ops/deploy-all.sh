@@ -3294,6 +3294,7 @@ fi
 
   install_group "say when the compounds and the variants are on different tracks" \
     "baja/bio/compound-target-match.js:IS THERE A VARIANT OVER THIS SPAN ON SOME OTHER TRACK" \
+    "baja/bio/compound-target-match.js:ONE FIELD CAN HOLD MORE THAN ONE SEQUENCE, and dropping the separator welds them into" \
     "baja/manchester/menu/select-compounds-on-reference.js:The open tracks go in too, so a compound whose variants are on ANOTHER track"
 
   install_group "non-allele-selective is askable, and the flag that cannot answer it says so" \

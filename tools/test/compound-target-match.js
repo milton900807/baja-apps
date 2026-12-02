@@ -80,6 +80,62 @@ const MUT = REF.slice(0, 9) + 'A' + REF.slice(10);
        'so it is NOT swept into the non-selective answer, which is what used to happen');
     ok(M.isSelective(t, mkOligo({ targetSequence: REF })) === false, 'nor into the selective one');
 
+    // ---- A FIELD THAT HOLDS TWO SEQUENCES -------------------------------------------------------
+    // A duplex is stored as two sequences in one field, tab apart, and a single-stranded oligo
+    // stored the same way carries two READS of its target site: the two copies, differing at
+    // the one base that discriminates. From the canvas:
+    //
+    //     ATGCATGATTCAGTTTATCA<TAB>ATGCATGATTCAGTTCATCA
+    //
+    // bases() strips everything that is not a base, which is right inside a sequence and wrong
+    // across a separator: it made that a 40-base target, which then failed the footprint check
+    // against a 20-base compound and was refused as spanning an indel. Every compound on the
+    // canvas was refused, for a reason that had nothing to do with the field. Nothing was
+    // selected and the message blamed an indel.
+    const PAIR = 'ATGCATGATTCAGTTTATCA\tATGCATGATTCAGTTCATCA';
+    ok(M.dna(PAIR).length === 40, 'stripping the separator welds them into one 40-base string');
+    let reads = M.splitReads(PAIR);
+    ok(reads.length === 2, 'split, the field holds two sequences: ' + reads.length);
+    ok(reads[0] === 'ATGCATGATTCAGTTTATCA', 'and the first read is the first one written: ' + reads[0]);
+    ok(reads[0].length === 20 && reads[1].length === 20, 'each a 20-base read of one 20-base site');
+    let diff = 0;
+    for (let i = 0; i < 20; i++) if (reads[0][i] !== reads[1][i]) diff++;
+    ok(diff === 1, 'differing at exactly one base, which is what two reads of one site look like: ' + diff);
+
+    // targetOf takes the first read, which is what a single-stranded oligo has one of.
+    ok(M.targetOf({ targetSequence: PAIR }) === 'ATGCATGATTCAGTTTATCA',
+       'so the target is the first read, not the two welded together');
+    ok(M.targetReadsOf({ targetSequence: PAIR }).length === 2, 'with both kept for reporting');
+
+    // Separators of every shape the field has turned up with.
+    for (const sep of ['\t', ' ', '  ', ',', ';', '|', '/', '\n']) {
+        ok(M.splitReads('ACGT' + sep + 'TGCA').length === 2, 'split on ' + JSON.stringify(sep));
+    }
+    // And a sequence with gaps or annotation INSIDE it is still one sequence: dropping those
+    // is right, which is why the cleanup stays, per sequence.
+    ok(M.splitReads('AC-GT')[0] === 'ACGT' && M.splitReads('AC-GT').length === 1,
+       'a gap inside a sequence is dropped, not treated as a separator');
+
+    // END TO END: the compound from the canvas now gets an answer instead of a refusal.
+    let pairTrack = mkTrack('ATGCATGATTCAGTTTATCA');
+    pairTrack.xi = XI;
+    pairTrack.snpindels = [Object.assign(snpAt(15, 'T', 'C'), { name: 'the discriminating base' })];
+    let pairOligo = mkOligo({ name: 'ASO-pair', targetSequence: PAIR }, XI, 20);
+    r = M.classify(pairTrack, pairOligo);
+    ok(r.ok, 'it is no longer refused for spanning an indel it does not span: ' + (r.why || ''));
+    ok(r.reads === 2, 'and the result records that the field held two sequences: ' + r.reads);
+    ok(r.verdict === 'not_selective',
+       'this one reads the reference copy, so it is not allele-selective: ' + r.verdict);
+    // The second read is the mutant copy, so a compound written that way round IS selective.
+    r = M.classify(pairTrack, mkOligo({ name: 'ASO-mut', targetSequence: 'ATGCATGATTCAGTTCATCA' }, XI, 20));
+    ok(r.ok && r.verdict === 'selective', 'and the other read of the same site is: ' + r.verdict);
+
+    // A field holding two sequences of DIFFERENT lengths still refuses, and says the field
+    // held several rather than blaming an indel.
+    r = M.classify(pairTrack, mkOligo({ name: 'odd', targetSequence: 'ACGTACG\tACGTACGTACGTACGTACGT' }, XI, 20));
+    ok(!r.ok && /field holding 2 sequences/.test(r.why || ''),
+       'a first read that does not fit the footprint names the field, not an indel: ' + r.why);
+
     // ---- SITTING ON A MUTATION ----------------------------------------------------------------
     t = mkTrack(); t.snpindels = [snpAt(9, 'G', 'A')];
 
