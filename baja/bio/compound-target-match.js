@@ -57,6 +57,10 @@ function () {
     // the copy, the spreadsheet and this verdict cannot disagree about where one sequence ends.
     let Seqs = null;
     try { Seqs = await exec('baja/bio/compound-sequences.js'); } catch (e) { Seqs = null; }
+    // The mutant copy of a window, spliced rather than written in place, so a variant that
+    // changes the length of the sequence has a second copy to compare against at all.
+    let MW = null;
+    try { MW = await exec('baja/bio/mutant-window.js'); } catch (e) { MW = null; }
 
     const COMP = { A: 'T', C: 'G', G: 'C', T: 'A', U: 'A', N: 'N' };
     const bases = (s) => ('' + (s == null ? '' : s)).toUpperCase().replace(/[^ACGTUN]/g, '');
@@ -214,14 +218,48 @@ function () {
                         + ', so which copy is which cannot be settled'
                 };
             }
-            // AN INDEL MAKES THE TWO COPIES DIFFERENT LENGTHS, so there is no base-for-base
-            // window to compare. Refused rather than lined up by a guess.
+            // AN INDEL MAKES THE TWO COPIES DIFFERENT LENGTHS, AND THAT IS NOT A REASON TO
+            // REFUSE.
+            //
+            // This gave up here: "changes the length of the sequence, so the two copies cannot
+            // be compared base for base". True of writing one allele over another in place,
+            // which is what the loop below does, and false of the question being asked. The
+            // mutant copy is built by SPLICING -- the reference bases the allele covers are
+            // replaced by the alternate, however many of each there are -- and the compound is
+            // then compared with as many bases of each copy as it has residues.
+            //
+            // Refusing made every compound across a deletion come back undecided, so the AS
+            // badge never appeared on one and "select the allele-selective compounds" left all
+            // of them out. Those are the designs most likely to work: an oligo spanning a
+            // deletion junction has no perfect match anywhere on the reference copy, where a
+            // substitution gives it a single mismatch.
             if (up(f.ref).length !== up(f.alt).length) {
-                return {
-                    ok: false,
-                    why: nm + ' changes the length of the sequence, so the two copies cannot be '
-                        + 'compared base for base across this compound'
-                };
+                if (!MW) {
+                    return { ok: false, why: nm + ' changes the length of the sequence and the '
+                        + 'window builder could not be loaded to splice it in' };
+                }
+                // Enough window either side for the compound plus whatever the allele adds.
+                const pad = n + up(f.alt).length + up(f.ref).length + 4;
+                const w = MW.build({
+                    lo: o.xi, hi: o.xi + pad, vX: vx, ref: up(f.ref), alt: up(f.alt),
+                    minus: false, orient: 'plus',
+                    baseAt: (x) => { try { return dna(track.getSequenceRange(x, x + 1)) || 'N'; } catch (e) { return 'N'; } }
+                });
+                if (!w || w.mutTrack.length < n) {
+                    return { ok: false, why: nm + ' does not sit cleanly inside the sequence '
+                        + 'around this compound, so the mutant copy could not be built' };
+                }
+                // The mutant over this compound's own residue count. ref stays as the track
+                // reads it: that IS the other copy, and across the junction the two diverge
+                // from the variant onward rather than at one column, which is the whole reason
+                // this design discriminates.
+                const mTrack = w.mutTrack.slice(0, n).split('');
+                const from = Math.max(0, vx - o.xi);
+                for (let i = 0; i < n; i++) {
+                    mut[i] = mTrack[i] || mut[i];
+                    if (i >= from && ref[i] !== mut[i] && at.indexOf(i) < 0) at.push(i);
+                }
+                continue;
             }
             for (let k = 0; k < up(f.ref).length; k++) {
                 const i = (vx + k) - o.xi;

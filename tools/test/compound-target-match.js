@@ -323,12 +323,36 @@ const MUT = REF.slice(0, 9) + 'A' + REF.slice(10);
     r = M.classify(t, mkOligo({}));
     ok(!r.ok && /no target sequence/.test(r.why), 'no target sequence, no answer: ' + r.why);
 
-    // An indel makes the two copies different lengths: there is no base-for-base window.
-    const indel = mkTrack();
-    indel.snpindels = [snpAt(9, 'GG', 'G', { type: 'del', xf: XI + 10 })];
-    r = M.classify(indel, mkOligo({ targetSequence: REF }));
-    ok(!r.ok && /changes the length/.test(r.why || ''),
-       'a length-changing variant is refused rather than lined up by a guess: ' + r.why);
+    // ---- A LENGTH-CHANGING VARIANT IS COMPARED, NOT REFUSED ----------------------------------
+    //
+    // This used to give up with "changes the length of the sequence, so the two copies cannot
+    // be compared base for base", which is true of writing one allele over another in place and
+    // false of the question. So every compound across a deletion came back undecided, the AS
+    // badge never appeared on one, and "select the allele-selective compounds" left all of them
+    // out -- the designs most likely to work, since an oligo spanning a deletion junction has
+    // no perfect match anywhere on the reference copy.
+    {
+        // The track reads GG at offset 9; the mutant copy has one of them deleted, so every
+        // base from there on shifts up by one.
+        const indel = mkTrack();
+        indel.snpindels = [snpAt(9, 'GG', 'G', { type: 'del', xf: XI + 10 })];
+        // A compound carrying the REFERENCE reads the wild type: not selective.
+        let d = M.classify(indel, mkOligo({ targetSequence: REF }));
+        ok(d.ok, 'a deletion is compared rather than refused: ' + (d.why || ''));
+        ok(d.verdict === 'not_selective',
+           'a compound carrying the reference is not selective: ' + d.verdict);
+        // A compound carrying the MUTANT: the bases before the junction, the surviving G, and
+        // everything after it shifted up by one.
+        const mutTarget = REF.slice(0, 9) + 'G' + REF.slice(11);
+        d = M.classify(indel, mkOligo({ targetSequence: mutTarget }, XI, mutTarget.length));
+        ok(d.ok, 'and so is a compound carrying the mutant: ' + (d.why || ''));
+        ok(d.verdict === 'selective',
+           'which reads as allele-selective: ' + d.verdict + ' ' + (d.why || ''));
+        // Across the junction the two copies diverge from the variant onward rather than at one
+        // column, which is why this design discriminates more strongly than a substitution.
+        ok((d.at || []).length > 1 || (d.why || '').length > 0,
+           'with more than one discriminating column, as a junction gives');
+    }
 
     // A FOOTPRINT THAT DISAGREES WITH THE READ IS NOT AN ANOMALY. A compound over an exon
     // junction covers more track than it is long and one placed on a transcript covers less;

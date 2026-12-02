@@ -192,6 +192,51 @@ const ent = (email) => L.fileEntitlement(email, root);
             'the injected block uses no bare path, which a compiled module has not');
         ok(/license_status_1\.fileEntitlement/.test(sc),
             'and calls it through the emitted require name rather than a bare one');
+        // THE CREDIT METER IS PATCHED IN THE SAME WRITE. The two gates are independent answers
+        // to one question, and a server holding one of them tells the app and the meter
+        // different things about the same account.
+        ok(/IDX2_ANCHOR = /.test(sc) && /stripeEntitlement\(email\)/.test(sc),
+            'the script also patches the route the credit meter asks');
+        ok(/if idx_todo or idx2_todo:/.test(sc), 'writing both places at once');
+        ok(/isrc\.count\(IDX2_ANCHOR\) != 1/.test(sc),
+            'and refusing unless there is exactly one place to put it');
+        // tsc emits that parameter on its own line with its doc comment above it, so the
+        // literal string this used to look for is not in a current build.
+        ok(/function loadSubscriptionForUser\\\(email, configPath,/.test(sc),
+            'and its loadSubscriptionForUser guard matches across what the compiler put between');
+    }
+
+    // ---- AND THE AI CREDIT METER ASKS IT TOO --------------------------------------------
+    //
+    // THE THIRD NOTION OF SUBSCRIBED. /stripe/subscription-status is what
+    // py/ion-lib/claude_usage.py asks, once per user, to decide whether to meter the $10 of AI
+    // credits on the free plan. subscriptionSource was taught to read these files and that
+    // route was not, so a domain-wide grant licensed the apps, cleared the FREE PLAN badge --
+    // and everybody at the domain still hit "you have used the $10 of AI credits that come
+    // with the free plan", with a subscription on file the whole time. Three places asked
+    // whether somebody is subscribed and this was the last one still asking Stripe alone.
+    {
+        const srv = '/home/claude/baja-server/src/index.ts';
+        if (fs.existsSync(srv)) {
+            const ix = fs.readFileSync(srv, 'utf8');
+            const at = ix.indexOf("app.get(['/stripe/subscription-status'");
+            const route = at >= 0 ? ix.slice(at, at + 4000) : '';
+            ok(!!route, 'the credit meter route is where it was expected');
+            ok(/fileEntitlement\(email\.trim\(\)\.toLowerCase\(\), configPath\)/.test(route),
+                'it asks the files, with the address keyed the same way they are written');
+            // Before the Stripe call: an administrator who has just granted one is watching.
+            ok(route.indexOf('fileEntitlement(') < route.indexOf('await stripeEntitlement('),
+                'and asks them before Stripe, so a fresh grant is not waiting on a cache');
+            ok(/via: 'file'/.test(route) && /status: 'granted'/.test(route),
+                'reporting it as a grant rather than as a payment');
+            ok(!/status: 'active'/.test(route.split('fileEntitlement(')[1].split('}')[0] || ''),
+                'never as active, which is what would overstate revenue');
+            // A file that cannot be read must not refuse somebody Stripe would entitle.
+            ok(/could not read the subscription files for/.test(route),
+                'and an unreadable file falls through to Stripe rather than answering no');
+        } else {
+            console.log('ok   (baja-server not in this checkout; the route assertions are skipped)');
+        }
     }
 
     fs.rmSync(root, { recursive: true, force: true });

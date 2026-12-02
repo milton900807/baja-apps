@@ -3401,6 +3401,10 @@ fi
     "baja/bio/track-strand.js:AS MANY BASES AS THE REFERENCE IS LONG, NOT AS MANY AS THE ALTERNATE" \
     "baja/bio/track-strand.js:The same correction here: the ALT is compared over the alternate"
 
+  install_group "a compound across a deletion gets a verdict instead of a refusal" \
+    "baja/bio/compound-target-match.js:AN INDEL MAKES THE TWO COPIES DIFFERENT LENGTHS, AND THAT IS NOT A REASON TO" \
+    "baja/bio/compound-target-match.js:Enough window either side for the compound plus whatever the allele adds"
+
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
 #
 # A patch rather than a copy (manchester/karyotype.js is 20,000 lines and not otherwise part

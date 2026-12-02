@@ -37,7 +37,7 @@ THE BLOCKS ARE THE COMPILER'S OWN OUTPUT. A hand-written patch of this kind call
 which a compiled module does not have, and threw on every call for a day behind a caught fallback
 that kept everything looking normal.
 """
-import os, shutil, subprocess, sys, time
+import os, re, shutil, subprocess, sys, time
 
 MARK = '// >>> baja file entitlement'
 
@@ -71,6 +71,40 @@ IDX_ADD = """    // A SUBSCRIPTION WRITTEN BY AN ADMINISTRATOR, INCLUDING ONE FO
     catch (e) {
         console.error('[subscription] could not read the subscription files for', key, e);
     }
+"""
+
+
+# index.js, SECOND PLACE: the route the AI credit meter asks.
+#
+# THE THIRD NOTION OF SUBSCRIBED. /stripe/subscription-status is what py/ion-lib/claude_usage.py
+# asks, once per user, to decide whether to meter the $10 of AI credits on the free plan. It asked
+# Stripe and the comped list and nothing else, so a domain-wide grant licensed the apps, cleared
+# the FREE PLAN badge -- and everybody at the domain still hit "you have used the $10 of AI credits
+# that come with the free plan", with a subscription sitting on file the whole time.
+#
+# Anchored on the call rather than on a comment, because a build may strip comments.
+# stripeEntitlement(key) is the other caller, so (email) is this route and only this route.
+IDX2_MARK = '// >>> baja file entitlement: credit meter'
+IDX2_ANCHOR = "        const ent = await stripeEntitlement(email);"
+IDX2_ADD = """        // A SUBSCRIPTION WRITTEN BY AN ADMINISTRATOR COUNTS HERE TOO, INCLUDING A WHOLE DOMAIN.
+        // Asked before the Stripe call: an administrator who has just granted one is watching the
+        // screen, and reading two small files costs less than the call it saves. Reported as via
+        // 'file' and status 'granted' rather than as a payment, because saying 'active' for
+        // something somebody wrote by hand overstates revenue.
+        try {
+            const onFile = (0, license_status_1.fileEntitlement)(email.trim().toLowerCase(), configPath);
+            if (onFile.active) {
+                __logSubscriptionCheck('file', email, true, 'via=file ' + onFile.detail);
+                return res.json({
+                    active: true, status: 'granted', via: 'file', detail: onFile.detail,
+                    currentPeriodEnd: null, customerId: null, customers: 0,
+                });
+            }
+        }
+        catch (e) {
+            // A file that cannot be read is not a reason to refuse somebody Stripe would entitle.
+            console.error('[subscription] could not read the subscription files for', email, e);
+        }
 """
 
 
@@ -127,7 +161,13 @@ def plan_license(path_):
                             ' by something else')
     if CREATE_OLD in s:
         todo.append('create')
-    elif 'configPath, create = true' not in s:
+    elif not re.search(r'function loadSubscriptionForUser\(email, configPath,[\s\S]{0,600}?'
+                       r'create = true\)', s):
+        # MATCHED ACROSS WHATEVER THE COMPILER PUT BETWEEN. This looked for the literal
+        # 'configPath, create = true', and tsc emits the parameter on its own line with the
+        # doc comment above it, so a dist built from the current source read as "does not take
+        # the arguments this expects" and the whole script refused -- including the parts that
+        # had nothing to do with that parameter.
         return None, crlf, 'loadSubscriptionForUser does not take the arguments this expects'
     return todo, crlf, ''
 
@@ -164,6 +204,11 @@ def main():
         die('license-status.js ' + why + '. Nothing was changed.')
     _, icrlf, isrc = read(idx)
     idx_todo = MARK not in isrc
+    idx2_todo = IDX2_MARK not in isrc
+    if idx2_todo and isrc.count(IDX2_ANCHOR) != 1:
+        die('index.js has ' + str(isrc.count(IDX2_ANCHOR)) + ' places where the subscription-status'
+            ' route calls stripeEntitlement(email), not one, so there is nowhere unambiguous to put'
+            ' the credit-meter check. Nothing was changed.')
     if idx_todo and IDX_ANCHOR not in isrc:
         die('index.js has no __subCache lookup in subscriptionSource, which is where this goes.'
             ' Nothing was changed.')
@@ -171,7 +216,7 @@ def main():
         die('index.js does not require license-status, so fileEntitlement would be undefined.'
             ' Nothing was changed.')
 
-    if not todo and not idx_todo:
+    if not todo and not idx_todo and not idx2_todo:
         say('')
         say('Nothing to do: it was already installed.')
         return
@@ -181,20 +226,34 @@ def main():
     else:
         say('license-status.js already has it; left alone.')
 
-    if idx_todo:
-        s2 = isrc.replace(IDX_ANCHOR, MARK + '\n' + IDX_ADD + '// <<< baja file entitlement\n'
-                          + IDX_ANCHOR, 1)
+    if idx_todo or idx2_todo:
+        s2 = isrc
+        if idx_todo:
+            s2 = s2.replace(IDX_ANCHOR, MARK + '\n' + IDX_ADD + '// <<< baja file entitlement\n'
+                            + IDX_ANCHOR, 1)
+        # BOTH PLACES IN ONE WRITE, so index.js is never left with one of them. They are
+        # independent answers to the same question and a server holding one of them tells the
+        # app and the credit meter different things about the same account.
+        if idx2_todo:
+            s2 = s2.replace(IDX2_ANCHOR, IDX2_MARK + '\n' + IDX2_ADD
+                            + '        // <<< baja file entitlement: credit meter\n'
+                            + IDX2_ANCHOR, 1)
         if not parses(idx, s2):
             die('the patched index.js does not parse, so it was NOT written. license-status.js'
                 ' was already patched -- restore it from the .before-fileent- copy beside it.')
         write(idx, s2, icrlf)
+        if idx_todo:
+            say('index.js: the app gate now reads the subscription files.')
+        if idx2_todo:
+            say('index.js: the AI credit meter now reads them too.')
     else:
-        say('index.js already has it; left alone.')
+        say('index.js already has both; left alone.')
 
     say('')
     say('Restart the server, then check it:')
     say('  sudo systemctl restart baja-server')
     say('  curl -s "localhost:8080/free-quota?user=jeff@violetresearch.org"')
+    say('  curl -s "localhost:8080/stripe/subscription-status?email=jeff@violetresearch.org"')
     say('')
     say('"subscribed":true is the answer. The log line for it says via=file(domain ...), which')
     say('is how a grant somebody wrote is told apart from a payment.')
