@@ -3343,6 +3343,14 @@ fi
     "baja/manchester/menu/floating-menu.js:CENTRED, FOR A MENU THAT IS NOT COMING FROM A POINTER" \
     "flexigraph/gene.js:can ask for the menu to be centred instead of put in a corner"
 
+  install_group "export the compounds on one named track, counted the same way it writes" \
+    "baja/bio/compound-export-scope.js:ONE RESOLVER BECAUSE THE PREVIEW AND THE FILE MUST AGREE" \
+    "baja/bio/compound-export-scope.js:A NAME MAY FIT MORE THAN ONE TRACK" \
+    "baja/manchester/menu/export-compounds.js:SCOPED IN ONE PLACE, shared with the Ask box" \
+    "baja/manchester/menu/export-compounds.js:NAMED AFTER THE TRACK IT CAME FROM" \
+    "baja/manchester/menu/editor-capabilities.js:THE EXPORT SCOPE, resolved by the same module the exporter itself uses" \
+    "baja/manchester/menu/editor-capabilities.js:COUNTED FROM THE TRACK WHEN ONE IS NAMED, not from the selection"
+
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
 #
 # A patch rather than a copy (manchester/karyotype.js is 20,000 lines and not otherwise part

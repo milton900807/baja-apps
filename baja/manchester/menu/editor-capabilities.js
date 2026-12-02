@@ -684,6 +684,13 @@ function (graph, genegraph_panel_layout) {
         // The two engines the selection verbs are built on, loaded once.
         const VS = await exec('baja/data/variant-search.js', graph, { engineOnly: true });
         const F = await exec('baja/bio/compound-filter.js');
+        // THE EXPORT SCOPE, resolved by the same module the exporter itself uses, so the
+        // count previewed in the box and the rows written to the file cannot disagree.
+        const XS = await exec('baja/bio/compound-export-scope.js');
+        const __exportScope = (a) => XS.resolve(graph, a || {});
+        const __exportRows = (a) => __exportScope(a).rows;
+        const __exportTracks = (a) => __exportScope(a).tracks || [];
+        const __exportUsesSelection = (a) => __exportScope(a).usesSelection;
         // Named places on the canvas, saved in localStorage. Created once; list() re-reads the
         // store on every call, so preview() and choices() see bookmarks made since.
         const BM = await exec('baja/lib/bookmarks.js', graph, genegraph_panel_layout);
@@ -5302,7 +5309,10 @@ function (graph, genegraph_panel_layout) {
                 name: 'export_compounds',
                 summary: 'Write the compounds to a file and download it: IDT order codes, the design '
                     + 'table as CSV, or plain FASTA sequences. Exports the SELECTED compounds when any '
-                    + 'are selected, otherwise all of them.',
+                    + 'are selected, otherwise all of them -- unless a track is named, which exports '
+                    + 'the compounds on that track. This is what "export IDT codes for SPTLC2", '
+                    + '"export the oligos on DNM1 as CSV" and "download FASTA for the mRNA track" '
+                    + 'all mean.',
                 needs: 'compounds',
                 params: {
                     format: {
@@ -5315,13 +5325,19 @@ function (graph, genegraph_panel_layout) {
                         type: 'enum', values: ['selected', 'all'],
                         about: 'omit to export the selection when there is one and everything when '
                             + 'there is not, which is what a bare "export the compounds" means'
+                    },
+                    track: {
+                        type: 'string',
+                        about: 'a track name, to export only the compounds on it: the gene or track '
+                            + 'named in "export IDT codes for SPTLC2". A name that fits several '
+                            + 'tracks (SPTLC2 against SPTLC2_mRNA and SPTLC2) takes them all. Omit '
+                            + 'when the request names no track'
                     }
                 },
-                count: (a) => {
-                    const sel = selectedCompoundSet();
-                    const useSel = (a.scope === 'selected') || (a.scope !== 'all' && sel.size > 0);
-                    return useSel ? sel.size : crows().length;
-                },
+                // COUNTED FROM THE TRACK WHEN ONE IS NAMED, not from the selection. "Export
+                // IDT codes for SPTLC2" with one compound lassoed earlier was previewing and
+                // reporting 1, which is the request misread rather than refused.
+                count: (a) => __exportRows(a).length,
                 run: async (a) => {
                     let r = null;
                     try { r = await exec('baja/manchester/menu/export-compounds.js', graph, a); }
@@ -5339,20 +5355,34 @@ function (graph, genegraph_panel_layout) {
                             + (why ? (': ' + why + '.') : (r && r.note ? (': ' + r.note) : '.')));
                         return;
                     }
-                    result('Wrote ' + r.wrote + ' compound' + (r.wrote === 1 ? '' : 's') + ' to ' + r.file
+                    result('Wrote ' + r.wrote + ' compound' + (r.wrote === 1 ? '' : 's')
+                        + (r.tracks && r.tracks.length ? (' on ' + r.tracks.join(' and ')) : '')
+                        + ' to ' + r.file
                         + (r.skipped ? ('. ' + r.skipped + ' left out: ' + why + '.') : '.'));
                 },
                 preview: (a) => {
-                    const sel = selectedCompoundSet();
-                    const useSel = (a.scope === 'selected') || (a.scope !== 'all' && sel.size > 0);
-                    const n = useSel ? sel.size : crows().length;
+                    const hit = __exportTracks(a);
+                    const useSel = __exportUsesSelection(a);
+                    const n = __exportRows(a).length;
                     const F2 = { idt: 'IDT order codes', csv: 'the design table as CSV', fasta: 'FASTA sequences' };
                     return 'export ' + n + ' ' + (useSel ? 'selected ' : '') + 'compound'
-                        + (n === 1 ? '' : 's') + ' as ' + (F2[a.format] || a.format);
+                        + (n === 1 ? '' : 's')
+                        + (hit && hit.length ? (' on ' + hit.map((t) => t.name || 'unnamed').join(' and ')) : '')
+                        + ' as ' + (F2[a.format] || a.format);
                 },
                 argBlocker: (a) => {
                     const sel = selectedCompoundSet();
                     if ((a.scope === 'selected') && !sel.size) return 'no compounds are selected';
+                    // A NAME THAT FITS NO TRACK IS SAID HERE, with the names that are open.
+                    // Running it to be told "Nothing was exported" leaves the user guessing
+                    // whether the track is empty or the name was wrong.
+                    if (a.track && !__exportTracks(a).length) {
+                        return 'no track here is called ' + a.track + ' (open: '
+                            + tracks().map((t) => t.name || 'unnamed').join(', ') + ')';
+                    }
+                    if (a.track && !__exportRows(a).length) {
+                        return 'no compounds on ' + __exportTracks(a).map((t) => t.name || 'unnamed').join(' or ');
+                    }
                     return '';
                 }
             },
