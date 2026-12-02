@@ -26,9 +26,37 @@ function (graph, track, snp) {
                 // all. A stale flag is left behind by any animation that did not reach its
                 // own end, so it is cleared rather than trusted.
                 try { graph.animating = false; } catch (e) { }
+                // ---- HOW TALL THE WINDOW IS, FROM WHAT IS ACTUALLY STACKED HERE ----------
+                //
+                // This framed yi - 5 to yi + 1: five units of empty canvas below the track and
+                // one above it. The compounds are stacked ABOVE the baseline, a row every 0.12,
+                // so twelve of them reach 1.44 and the window cut them off at 1 -- every row
+                // crushed into the top of the view, overlapping, while five sixths of the
+                // height showed nothing at all.
+                //
+                // DERIVED, BECAUSE THE RIGHT HEIGHT IS NOT A CONSTANT. Three compounds and
+                // twenty-four need different windows, and either number can be on the track.
+                // The top comes from the highest row actually drawn plus the headroom its
+                // labels need, and the bottom from what sits below the baseline -- the
+                // sequence row and the variant's own lollipop -- rather than from five units
+                // of nothing.
+                let __lo = track.tgraph.yi - 5, __hi = track.tgraph.yi + 1;
+                try {
+                    let top = 0;
+                    for (const o of (track.oligos || [])) {
+                        const y = +((o && o.y) || 0);
+                        if (isFinite(y) && y > top) top = y;
+                    }
+                    if (top > 0) {
+                        // A row's own height plus the gene labels above it, in world units at
+                        // the step the designer lays rows out on.
+                        __hi = track.tgraph.yi + top + 0.45;
+                        __lo = track.tgraph.yi - 1.2;
+                    }
+                } catch (e) { }
                 return Promise.resolve(graph.animateTo(
                     track.tgraph.X(snp.xi) - 10, track.tgraph.X(snp.xf) + 10,
-                    track.tgraph.yi - 5, track.tgraph.yi + 1, 1000))
+                    __lo, __hi, 1000))
                     .then(() => {
                         try { exec('baja/manchester/menu/focus-mutation.js', graph, snp, 10000); } catch (e) { }
                     })

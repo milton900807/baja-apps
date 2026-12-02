@@ -3405,6 +3405,10 @@ fi
     "baja/bio/compound-target-match.js:AN INDEL MAKES THE TWO COPIES DIFFERENT LENGTHS, AND THAT IS NOT A REASON TO" \
     "baja/bio/compound-target-match.js:Enough window either side for the compound plus whatever the allele adds"
 
+  install_group "zoom into snp makes room for what is stacked above the track" \
+    "baja/manchester/menu/snp-menu.js:HOW TALL THE WINDOW IS, FROM WHAT IS ACTUALLY STACKED HERE" \
+    "baja/manchester/menu/snp-menu.js:DERIVED, BECAUSE THE RIGHT HEIGHT IS NOT A CONSTANT"
+
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
 #
 # A patch rather than a copy (manchester/karyotype.js is 20,000 lines and not otherwise part
