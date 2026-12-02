@@ -41,7 +41,9 @@ function (graph, options) {
             return { ok: false, why: why, selected: 0 };
         }
 
-        const found = M.scan(rows);
+        // The open tracks go in too, so a compound whose variants are on ANOTHER track is
+        // reported as that rather than as having no variant under it.
+        const found = M.scan(rows, graph.track || []);
         const hits = (mode === 'selective') ? found.selective : found.notSelective;
 
         // THROUGH THE ONE SELECTOR. setSelectedCompounds only assigns the array: what makes a

@@ -178,6 +178,46 @@ const MUT = REF.slice(0, 9) + 'A' + REF.slice(10);
     r = M.classify(t, mkOligo({ targetSequence: 'AAAAAAAAAAAAAAAAAAAA' }));
     ok(r.ok && r.verdict === 'neither', 'a compound that is not this site matches neither copy: ' + r.verdict);
 
+    // ---- THE COMPOUNDS ON ONE TRACK AND THE VARIANTS ON ANOTHER ---------------------------------
+    // snp-menu.js records that an mRNA and its gene can both draw the same variant, and the
+    // allele-selective designer scans EVERY track for designable variants rather than the one
+    // under the pointer. So a canvas can have 210 compounds on one track and 73 variants on
+    // another, and reading only the compound's own track answers every one of them "no variant
+    // under it" -- true of that track, and useless.
+    const oligoTrack = mkTrack();                         // compounds here, no variants
+    const variantTrack = mkTrack();                       // variants here
+    variantTrack.name = 'SPTLC2_mRNA';
+    variantTrack.snpindels = [snpAt(9, 'G', 'A')];
+    const lone = mkOligo({ name: 'lone', targetSequence: MUT });
+
+    // Asked about its own track alone, it looks like a clean stretch.
+    r = M.classify(oligoTrack, lone);
+    ok(r.ok && r.verdict === 'no_variant', 'on its own track there is nothing: ' + r.verdict);
+
+    // Told what else is open, it says what is actually going on.
+    r = M.classify(oligoTrack, lone, [oligoTrack, variantTrack]);
+    ok(!r.ok, 'with the other tracks in view it does NOT answer no-variant');
+    ok(/different tracks/.test(r.why || ''),
+       'it says the compounds and the variants are on different tracks: ' + r.why);
+    ok((r.onOtherTracks || []).indexOf('SPTLC2_mRNA') >= 0,
+       'and names the track that has them: ' + JSON.stringify(r.onOtherTracks));
+
+    // It is REPORTED, not acted on: pooling the variants would compare an allele recorded in
+    // transcript coordinates against a span measured in genomic ones.
+    ok(r.verdict === undefined, 'and gives no verdict at all rather than a misplaced one');
+
+    // A compound whose own track carries the variant is unaffected by the other tracks.
+    const bothT = mkTrack(); bothT.snpindels = [snpAt(9, 'G', 'A')];
+    r = M.classify(bothT, mkOligo({ targetSequence: MUT }), [bothT, variantTrack]);
+    ok(r.ok && r.verdict === 'selective',
+       'a compound whose own track holds the variant still answers normally: ' + r.verdict);
+
+    // And a genuinely clean stretch is still a clean stretch, not a cross-track report.
+    const far2 = mkOligo({ name: 'far', targetSequence: 'ACGTTGCAAG' }, XI + 60, 10);
+    r = M.classify(oligoTrack, far2, [oligoTrack, variantTrack]);
+    ok(r.ok && r.verdict === 'no_variant',
+       'a compound past every variant on every track is still no_variant: ' + r.verdict);
+
     // ---- OVER A SET: SIX PILES, NONE FOLDED ---------------------------------------------------------------
     const st = mkTrack(); st.snpindels = [snpAt(9, 'G', 'A')];
     const sel = mkOligo({ name: 'sel', targetSequence: MUT });

@@ -176,7 +176,28 @@ function () {
     };
 
     // ---- THE ANSWER -----------------------------------------------------------------------
-    const classify = (track, o) => {
+    // IS THERE A VARIANT OVER THIS SPAN ON SOME OTHER TRACK? snp-menu.js records that an
+    // mRNA and its gene can both draw the same variant, and the allele-selective designer
+    // scans EVERY track for designable variants rather than the one under the pointer. So a
+    // canvas can have the compounds on one track and the variants on another, and a compound
+    // with nothing on its own track is then not the same fact as a compound in a clean
+    // stretch: the first is a canvas this cannot read, the second is an answer.
+    //
+    // Reported rather than acted on. Pooling the variants across tracks would compare a
+    // variant recorded in transcript coordinates against a span measured in genomic ones, and
+    // a silently misplaced allele is exactly the wrong answer this file exists to avoid.
+    const elsewhereOn = (tracks, track, o) => {
+        const out = [];
+        for (const t of (tracks || [])) {
+            if (!t || t === track) continue;
+            try {
+                if (variantsUnder(t, o).length) out.push(t.name || 'another track');
+            } catch (e) { }
+        }
+        return out;
+    };
+
+    const classify = (track, o, tracks) => {
         const name = (o && (o.name || o.id)) || 'compound';
         const target = targetOf(o);
         if (!target.length) return { ok: false, name: name, why: 'it carries no target sequence to compare' };
@@ -196,6 +217,18 @@ function () {
         // variant under it is neither selective nor non-selective, and calling it either
         // would label most of a library from a comparison that was never about alleles.
         if (!vs.length) {
+            const other = elsewhereOn(tracks, track, o);
+            if (other.length) {
+                // The compounds and the variants are on different tracks. Answering this as
+                // "no variant under it" would be true of its own track and useless.
+                return {
+                    ok: false, name: name, onOtherTracks: other,
+                    why: 'there is no variant on ' + (track && track.name ? track.name : 'its own track')
+                        + ' where it sits, but ' + other.join(' and ') + ' has one over the same span: '
+                        + 'the compounds and the variants are on different tracks, so which copy '
+                        + 'is which cannot be read from this one'
+                };
+            }
             return {
                 ok: true, name: name, verdict: 'no_variant', variants: [],
                 why: 'no variant under it, so allele-selectivity does not apply'
@@ -276,11 +309,11 @@ function () {
     //   neither         matches neither copy: not this site, or another isoform
     //   noVariant       nothing under it to be selective about
     //   unknown         could not be answered, with the reason kept
-    const scan = (rows) => {
+    const scan = (rows, tracks) => {
         const out = { selective: [], notSelective: [], both: [], neither: [], noVariant: [], unknown: [] };
         for (const r of (rows || [])) {
             if (!r || !r.o) continue;
-            const v = classify(r.t, r.o);
+            const v = classify(r.t, r.o, tracks);
             const e = { o: r.o, t: r.t, result: v };
             if (!v.ok) out.unknown.push(e);
             else if (v.verdict === 'selective') out.selective.push(e);

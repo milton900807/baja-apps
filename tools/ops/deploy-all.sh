@@ -3292,6 +3292,10 @@ fi
     "baja/manchester/open-screen-m.js:SELECT ALL SAID A NUMBER AND SELECTED NOTHING: setSelectedCompounds assigns the" \
     "experimental/init.js:SELECT ALL SAID A NUMBER AND SELECTED NOTHING"
 
+  install_group "say when the compounds and the variants are on different tracks" \
+    "baja/bio/compound-target-match.js:IS THERE A VARIANT OVER THIS SPAN ON SOME OTHER TRACK" \
+    "baja/manchester/menu/select-compounds-on-reference.js:The open tracks go in too, so a compound whose variants are on ANOTHER track"
+
   install_group "non-allele-selective is askable, and the flag that cannot answer it says so" \
     "baja/manchester/menu/editor-capabilities.js:SELECT COMPOUNDS BY WHETHER THEY ARE ALLELE-SELECTIVE, decided from" \
     "baja/manchester/menu/editor-capabilities.js:IT DOES NOT NEGATE: false is ignored and" \
