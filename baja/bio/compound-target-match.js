@@ -276,18 +276,21 @@ function () {
         const target = reads.length ? reads[0] : '';
         if (!target.length) return { ok: false, name: name, why: 'it carries no target sequence to compare' };
 
+        // THE READ'S OWN LENGTH DECIDES THE WINDOW, not the footprint and not the first read.
+        //
+        // This used to take n from the FIRST read, build one window of that length, and refuse
+        // the whole compound when the footprint disagreed with it. On a real canvas that
+        // refused 55 of 210 with messages like "it covers 14 bases of the track but its target
+        // read is 18 long, from a field holding 2 sequences" -- and that message contains its
+        // own answer: the field holds another read, and the one that fits was never tried
+        // because the window had already been cut to the first one's length.
+        //
+        // A footprint that disagrees with a read is also not the anomaly it was treated as. A
+        // compound over an exon junction covers more track than it is long, and one placed on a
+        // transcript covers less; neither is an applied indel and neither is a reason to refuse.
+        // So each read is compared against a window of ITS length, and a compound is only
+        // refused when none of its reads could be lined up at all -- with the reason for each.
         const n = target.length;
-        const span = spanOf(o);
-        if (span != null && span !== n) {
-            return {
-                ok: false, name: name, reads: reads.length,
-                why: 'it covers ' + span + ' bases of the track but its target read is ' + n
-                    + ' long' + (reads.length > 1
-                        ? (', from a field holding ' + reads.length + ' sequences')
-                        : ', so it spans an applied insertion or deletion')
-                    + ' and cannot be lined up base for base'
-            };
-        }
 
         const vs = variantsUnder(track, o);
         // THE QUESTION DOES NOT APPLY. Not an error and not an answer: a compound with no
@@ -316,17 +319,6 @@ function () {
             return { ok: false, name: name, why: 'the strand reader was not available' };
         }
 
-        const w = windows(track, o, Strand, n);
-        if (!w.ok) return { ok: false, name: name, why: w.why };
-        if (!w.at.length) {
-            // The variants are all outside the compared window, or change nothing there.
-            return {
-                ok: true, name: name, verdict: 'both', variants: vs.map(vName), at: [],
-                why: 'the variants under it do not change the sequence it reads, so it cannot '
-                    + 'tell the two copies apart'
-            };
-        }
-
         // EVERY READ THE COMPOUND CARRIES, NOT JUST THE FIRST.
         //
         // An allele-selective design records BOTH copies -- it is built against the mutant and
@@ -346,34 +338,60 @@ function () {
         // ONE READING FOR BOTH WINDOWS, per read. Whichever of the four fits the two copies
         // best is the reading that read is in; scoring the two copies in different readings
         // would make the counts incomparable and the verdict arbitrary.
-        const scoreRead = (seq) => {
+        const scoreRead = (seq, win) => {
             let b = null;
             for (const mirror of [false, true]) {
                 for (const same of [false, true]) {
-                    const r = score(seq, w.ref, mirror, same);
-                    const m = score(seq, w.mut, mirror, same);
+                    const r = score(seq, win.ref, mirror, same);
+                    const m = score(seq, win.mut, mirror, same);
                     const fit = Math.min(r.length, m.length);
                     if (!b || fit < b.fit) b = { fit: fit, mirror: mirror, same: same, ref: r, mut: m };
                 }
             }
             return b;
         };
-        // Only the reads that span the same window, so a read of another length is not
-        // compared against a window it does not line up with.
-        const usable = reads.filter((x) => x.length === n);
-        let best = scoreRead(target);
-        let matchedRead = 0;
-        for (let i = 0; i < usable.length; i++) {
-            const b = scoreRead(usable[i]);
+
+        let best = null, bestWin = null, matchedRead = -1, used = 0;
+        const refused = [];
+        let sawUnchanged = false;
+        for (let i = 0; i < reads.length; i++) {
+            const seq = reads[i];
+            const wi = windows(track, o, Strand, seq.length);
+            if (!wi.ok) { refused.push(seq.length + '-base read: ' + wi.why); continue; }
+            used++;
+            if (!wi.at.length) { sawUnchanged = true; continue; }   // nothing to discriminate here
+            const b = scoreRead(seq, wi);
             // The read that lands on the mutant copy wins outright; failing that, the best fit.
-            const better = (b.mut.length === 0 && best.mut.length !== 0)
+            const better = !best
+                || (b.mut.length === 0 && best.mut.length !== 0)
                 || (b.mut.length === best.mut.length && b.fit < best.fit);
-            if (better) { best = b; matchedRead = i; }
+            if (better) { best = b; bestWin = wi; matchedRead = i; }
         }
 
+        if (!best) {
+            // Either every read lines up on a window the variants do not change, or none of
+            // them could be lined up at all. Those are different answers and both are given.
+            if (sawUnchanged) {
+                return {
+                    ok: true, name: name, verdict: 'both', variants: vs.map(vName), at: [],
+                    reads: reads.length,
+                    why: 'the variants under it do not change the sequence it reads, so it cannot '
+                        + 'tell the two copies apart'
+                };
+            }
+            return {
+                ok: false, name: name, reads: reads.length,
+                why: 'none of its ' + reads.length + ' read' + (reads.length === 1 ? '' : 's')
+                    + ' could be lined up with the track: ' + refused.join('; ')
+            };
+        }
+
+        const w = bestWin;
+        const matched = reads[matchedRead];
+        const n2 = matched.length;
         const onRef = best.ref.length === 0;
         const onMut = best.mut.length === 0;
-        const oriented = (n > 1) ? ((n - best.fit) >= Math.ceil(n * 0.75)) : true;
+        const oriented = (n2 > 1) ? ((n2 - best.fit) >= Math.ceil(n2 * 0.75)) : true;
         let verdict;
         if (onMut && !onRef) verdict = 'selective';
         else if (onRef && !onMut) verdict = 'not_selective';
@@ -386,12 +404,12 @@ function () {
             at: w.at,
             refMismatches: best.ref.length,
             mutMismatches: best.mut.length,
-            n: n, oriented: oriented,
+            n: n2, oriented: oriented,
             reading: (best.same ? 'as written' : 'complemented') + (best.mirror ? ', reversed' : ''),
-            target: usable[matchedRead] || target, reference: w.ref, mutant: w.mut,
+            target: matched, reference: w.ref, mutant: w.mut,
             // Which reads were considered and which one the verdict came from, so an answer
             // can be checked against the compound rather than taken on trust.
-            reads: reads.length, readsUsed: usable.length, readMatched: matchedRead,
+            reads: reads.length, readsUsed: used, readMatched: matchedRead,
             allReads: reads
         };
     };

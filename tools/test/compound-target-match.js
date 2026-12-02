@@ -236,9 +236,16 @@ const MUT = REF.slice(0, 9) + 'A' + REF.slice(10);
 
     // A field holding two sequences of DIFFERENT lengths still refuses, and says the field
     // held several rather than blaming an indel.
-    r = M.classify(pairTrack, mkOligo({ name: 'odd', targetSequence: 'ACGTACG\tACGTACGTACGTACGTACGT' }, XI, 20));
-    ok(!r.ok && /field holding 2 sequences/.test(r.why || ''),
-       'a first read that does not fit the footprint names the field, not an indel: ' + r.why);
+    // A FIELD WHOSE FIRST READ IS SHORT IS NOT A REFUSAL. Each read is compared at its own
+    // length, so a 7-base first read no longer cuts the window and strands the 20-base one
+    // behind it. That shape -- "its target read is 18 long, from a field holding 2 sequences"
+    // -- refused 55 of 210 compounds on the real canvas, and the message carried its own
+    // answer: the field held another read, and it was never tried.
+    r = M.classify(pairTrack, mkOligo({ name: 'odd', targetSequence: 'ACGTACG\tATGCATGATTCAGTTTATCA' }, XI, 20));
+    ok(r.ok, 'a short first read no longer refuses the compound: ' + (r.why || ''));
+    ok(r.target === 'ATGCATGATTCAGTTTATCA', 'the read that fits is the one used: ' + r.target);
+    ok(r.reads === 2, 'with both reads counted: ' + r.reads)
+;
 
     // ---- SITTING ON A MUTATION ----------------------------------------------------------------
     t = mkTrack(); t.snpindels = [snpAt(9, 'G', 'A')];
@@ -323,9 +330,19 @@ const MUT = REF.slice(0, 9) + 'A' + REF.slice(10);
     ok(!r.ok && /changes the length/.test(r.why || ''),
        'a length-changing variant is refused rather than lined up by a guess: ' + r.why);
 
-    // A compound whose footprint and length disagree spans an applied indel.
+    // A FOOTPRINT THAT DISAGREES WITH THE READ IS NOT AN ANOMALY. A compound over an exon
+    // junction covers more track than it is long and one placed on a transcript covers less;
+    // neither is an applied indel, and neither is a reason to refuse. The read is compared
+    // against a window of ITS own length.
     r = M.classify(t, mkOligo({ targetSequence: REF.slice(0, 18) }, XI, 20));
-    ok(!r.ok && /insertion or deletion/.test(r.why || ''), 'as is the compound side of that: ' + r.why);
+    ok(r.ok, 'an 18-base read on a 20-base footprint is compared, not refused: ' + (r.why || ''));
+    ok(r.n === 18, 'against an 18-base window: ' + r.n);
+    ok(r.verdict === 'not_selective', 'and it reads the reference copy: ' + r.verdict);
+
+    // Refused only when NO read can be lined up at all, and then the reason for each is given.
+    r = M.classify(t, mkOligo({ targetSequence: 'ACGTACGTACGTACGTACGTACGTACGTACGTACGTACGT' }, XI, 20));
+    ok(!r.ok && /could be lined up with the track/.test(r.why || ''),
+       'a read longer than the track can supply is refused, naming why: ' + r.why);
 
     // ---- A VARIANT UNDER IT THAT CHANGES NOTHING IT READS ----------------------------------------------
     // The variant is under the oligo but outside the compared window, or writes the same base.

@@ -3313,6 +3313,7 @@ fi
     "flexigraph/oligo.js:---- THE AS BADGE ----" \
     "baja/bio/compound-target-match.js:MARK THE COMPOUND WITH ITS VERDICT, so the canvas can draw an AS badge" \
     "baja/bio/compound-target-match.js:XF IS EXCLUSIVE ON AN OLIGO, and reading it as inclusive refused every compound" \
+    "baja/bio/compound-target-match.js:each read is compared against a window of ITS length, and a compound is only" \
     "baja/bio/track.js:ON EVERY OLIGO PAINT, MAKE SURE synthesisSequence IS THE ANTISENSE" \
     "baja/bio/track.js:AND THE HELM IS RESPELLED TO MATCH, so the chemistry string and the sequence are" \
     "baja/bio/compound-sequences.js:A STORED STRAND THAT READS AS AN ANTISENSE IS TRUSTED OVER THE DERIVED" \
