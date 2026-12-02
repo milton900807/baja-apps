@@ -232,9 +232,32 @@ try { fs.rmSync(USERS, { recursive: true, force: true }); } catch (e) { }
 
         // A COUNT, so a copy appearing somewhere new is noticed rather than discovered the way
         // this one was: four routes had written this rule out, and the fourth only turned up
-        // because the count did not come down. Nothing outside the shared check reads a .share.
-        const reads = (src.match(/readFileSync\([^;]{0,200}?\.share/g) || []).length;
-        ok(reads === 1, 'exactly one .share read in the file, the shared check (found ' + reads + ')');
+        // because the count did not come down. Exactly one place DECIDES access from a .share.
+        //
+        // The /access/why route is cut out before counting, and only that route: it reads the
+        // file to REPORT whether it names you and decides nothing, which is why its verdict comes
+        // from collabUserMayAccess above. Cutting it is not a loophole for a route that decides,
+        // because any such route would be outside the slice and counted.
+        const whyAt = src.indexOf("app.get(['/access/why'");
+        const whyEnd = whyAt < 0 ? -1 : src.indexOf('\n});\n', whyAt);
+        const deciding = (whyAt >= 0 && whyEnd > whyAt)
+            ? src.slice(0, whyAt) + src.slice(whyEnd)
+            : src;
+        const reads = (deciding.match(/readFileSync\([^;]{0,200}?\.share/g) || []).length;
+        ok(reads === 1, 'exactly one place decides access from a .share (found ' + reads + ')');
+
+        // ---- and there is a way to ask the server WHY, which it answers with the check ----
+        //
+        // Three fixes in a row were aimed from a screenshot of a red label, and twice the aim
+        // was wrong, because "no access" names none of the reasons it could be. The diagnostic
+        // must report the verdict by CALLING the real check: one that works the answer out again
+        // is a second implementation, and two implementations can agree while both are wrong.
+        ok(src.indexOf("app.get(['/access/why'") >= 0,
+           'there is a route that says why a path was refused');
+        ok(/mayRead: collabUserMayAccess\(c, asked\)/.test(src),
+           'and it takes its verdict from the check the read routes use, not its own reasoning');
+        ok(src.indexOf('This only answers about the caller.') >= 0,
+           'and it answers only about the caller, so it is not an oracle about anybody else');
 
         // The two spellings the old copies disagreed about, settled in the one place.
         ok(/lines\.includes\('\/public'\) \|\| lines\.includes\('public'\)/.test(src),
