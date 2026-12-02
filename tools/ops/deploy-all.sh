@@ -3359,6 +3359,12 @@ fi
     "baja/bio/track.js:MEASURED AGAINST THE TRANSCRIPT, NOT AGAINST THE TRACK TEXT" \
     "baja/bio/track.js:AND IT HAS TO BE THIS SITE AT ALL"
 
+  install_group "no model or vendor name reaches the screen" \
+    "lib/core.js:A FILE NAME MADE FIT TO SHOW SOMEBODY" \
+    "lib/core.js:NO MODEL OR VENDOR NAME REACHES THE SCREEN" \
+    "baja/manchester/menu/my-claude-usage.js:THE SAME SCRUBBER THE WAITING BADGE USES" \
+    "py/ion-lib/claude_chat.py:THESE MESSAGES ARE SHOWN TO THE USER"
+
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
 #
 # A patch rather than a copy (manchester/karyotype.js is 20,000 lines and not otherwise part

@@ -38,7 +38,11 @@ function () {
         };
         const num = (v) => (Number(v) || 0).toLocaleString();
         const money = (v) => '$' + (Number(v) || 0).toFixed(2);
-        const title = (f) => ('' + (f || '')).replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+        // THE SAME SCRUBBER THE WAITING BADGE USES, so a feature is named one way wherever it
+        // is shown and no model or vendor name reaches the table. These rows are keyed by the
+        // script that recorded them, and one of those scripts is named after the model, so
+        // the usage table was listing a feature called Snp Info Claude.
+        const title = (f) => __bajaUiName(f) || ('' + (f || ''));
 
         const who = r.email || email || 'you';
         const today = Number(r.credits_today) || 0;
