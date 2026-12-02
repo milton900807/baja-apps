@@ -3274,8 +3274,13 @@ fi
     "baja/bio/compound-target-match.js:the orientation is MEASURED, not assumed" \
     "baja/manchester/menu/select-compounds-on-reference.js:SELECT THE COMPOUNDS WHOSE TARGET IS THE SEQUENCE UNDER THEM" \
     "baja/manchester/menu/select-compounds-on-reference.js:THIS IS NOT THE allele_only FILTER" \
-    "baja/manchester/menu/editor-capabilities.js:SELECT COMPOUNDS BY WHETHER THEIR TARGET SEQUENCE IS THE SEQUENCE" \
+    "baja/manchester/menu/editor-capabilities.js:named and left OUT of the selection" \
     "baja/manchester/menu/compounds-editor.js:NOT ALLELE-SELECTIVE, DECIDED FROM THE SEQUENCES"
+
+  install_group "non-allele-selective is askable, and the flag that cannot answer it says so" \
+    "baja/manchester/menu/editor-capabilities.js:SELECT THE COMPOUNDS THAT ARE NOT ALLELE-SELECTIVE, by comparing" \
+    "baja/manchester/menu/editor-capabilities.js:IT DOES NOT NEGATE: false is ignored and" \
+    "baja/manchester/menu/editor-capabilities.js:AND THE SAME GUARD, WHICH MATTERS MORE HERE"
 
   install_group "nothing found offers to add it, when the query names a variant" \
     "baja/data/variant-search.js:DOES THIS TEXT NAME A VARIANT AT ALL" \

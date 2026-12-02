@@ -4079,7 +4079,13 @@ function (graph, genegraph_panel_layout) {
                             + 'never swept up by one'
                     },
                     modality: { type: 'enum', values: ['gapmer', 'steric', 'sirna'] },
-                    allele_only: { type: 'boolean', about: 'only allele-selective compounds' },
+                    allele_only: {
+                        type: 'boolean',
+                        about: 'true keeps only the compounds the allele-selective DESIGNER '
+                            + 'marked selective. IT DOES NOT NEGATE: false is ignored and '
+                            + 'selects everything, so a request for the compounds that are NOT '
+                            + 'allele-selective is compounds_on_reference, never this flag'
+                    },
                     name_contains: { type: 'string' }
                 },
                 count: (a) => chits(a).length,
@@ -4092,7 +4098,28 @@ function (graph, genegraph_panel_layout) {
                     try { if (graph.wake) graph.wake(); } catch (e) { }
                     result('Selected ' + hits.length + ' of ' + crows().length + ' compounds.');
                 },
-                preview: (a) => 'select the compounds: ' + F.describe(a) + offtargetNote(a)
+                preview: (a) => 'select the compounds: ' + F.describe(a) + offtargetNote(a),
+                // allele_only: false IS A NO-OP, and that makes it the most dangerous way to
+                // read "select all compounds that are non-allele selective": compound-filter
+                // acts only when the flag is truthy, so the negation selects EVERY compound
+                // and reports "Selected 210 of 210 compounds" -- a confident wrong answer
+                // rather than a refusal.
+                //
+                // Blocked only when the flag is explicitly false AND nothing else in the
+                // filter constrains anything, which is exactly the shape of a negation
+                // expressed through it. A real filter that happens to carry allele_only false
+                // alongside genuine criteria is untouched, and so is a plain "select all
+                // compounds", which names no flag at all.
+                argBlocker: (a) => {
+                    if (!a || a.allele_only !== false) return '';
+                    const real = Object.keys(a).some((k) => k !== 'allele_only'
+                        && a[k] != null && a[k] !== '' && !(Array.isArray(a[k]) && !a[k].length));
+                    if (real) return '';
+                    return 'this filter cannot select the compounds that are NOT '
+                        + 'allele-selective: the allele_only flag keeps the selective ones and '
+                        + 'does not negate. Ask for compounds_on_reference, which compares each '
+                        + 'target with the sequence under it';
+                }
             },
 
             {
@@ -4103,14 +4130,19 @@ function (graph, genegraph_panel_layout) {
                 // through that designer. This asks the SEQUENCES instead, so it answers for
                 // pasted, imported and hand-placed compounds too.
                 name: 'compounds_on_reference',
-                summary: 'SELECT COMPOUNDS BY WHETHER THEIR TARGET SEQUENCE IS THE SEQUENCE '
-                    + 'UNDER THEM ON THE TRACK. A compound whose target is the reference binds '
-                    + 'the wild-type allele exactly as well as the mutant one, so it '
-                    + 'discriminates NOTHING: this is the answer to "find all compounds that '
-                    + 'are not allele selective", "which oligos match the reference", "select '
-                    + 'the compounds that target the wild-type", "which ones do not '
-                    + 'discriminate the variant", and with mode differ to "select the '
-                    + 'compounds that do discriminate". The reading is MEASURED against the '
+                summary: 'SELECT THE COMPOUNDS THAT ARE NOT ALLELE-SELECTIVE, by comparing '
+                    + 'their target sequence with the sequence under them on the track. THIS '
+                    + 'IS THE ONLY WAY TO SELECT NON-ALLELE-SELECTIVE COMPOUNDS; '
+                    + 'select_compounds cannot do it and its allele_only flag does not negate. '
+                    + 'A compound whose target is the reference binds the wild-type allele '
+                    + 'exactly as well as the mutant one, so it discriminates NOTHING: this is '
+                    + 'the answer to "select all compounds that are non-allele selective", '
+                    + '"find all compounds that are not allele selective", "select the '
+                    + 'non-selective oligos", "which compounds are not allele specific", '
+                    + '"which oligos match the reference", "select the compounds that target '
+                    + 'the wild-type", "which ones do not discriminate the variant", and with '
+                    + 'mode differ to "select the compounds that do discriminate" or "select '
+                    + 'the allele-selective compounds". The reading is MEASURED against the '
                     + 'genome rather than assumed, so a minus-strand gene is not reported '
                     + 'backwards, and U is read as T so an RNA target compares against a DNA '
                     + 'track. This is NOT the allele_only filter on select_compounds, which '
@@ -5696,6 +5728,12 @@ function (graph, genegraph_panel_layout) {
         // editor can select by and cannot remove by, for no reason a user could see.
         LIST.find((c) => c.name === 'remove_compounds').params =
             LIST.find((c) => c.name === 'select_compounds').params;
+        // AND THE SAME GUARD, WHICH MATTERS MORE HERE. allele_only: false is a no-op in the
+        // filter, so a request to remove the compounds that are NOT allele-selective, read
+        // through this flag, matches every compound -- and this one DELETES them. Sharing the
+        // blocker rather than copying it for the same reason the params are shared.
+        LIST.find((c) => c.name === 'remove_compounds').argBlocker =
+            LIST.find((c) => c.name === 'select_compounds').argBlocker;
 
         const byName = (n) => LIST.find((c) => c.name === n) || null;
 

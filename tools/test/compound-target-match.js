@@ -230,10 +230,66 @@ const mkOligo = (fields, xi, len) => Object.assign({
     out = await load('baja/manchester/menu/select-compounds-on-reference.js', graph, { track: 'NOTATRACK' });
     ok(!out.ok && /No compounds on a track matching/.test(out.why), 'an unknown track is named: ' + out.why);
 
+    // ---- THE NEGATION CANNOT BE EXPRESSED THROUGH THE FLAG THAT LOOKS LIKE IT ------------------
+    // "select all compounds that are non-allele selective" has an obvious wrong reading:
+    // select_compounds with allele_only false. compound-filter acts only when that flag is
+    // TRUTHY, so the negation matches every compound and reports "Selected 210 of 210
+    // compounds" -- a confident wrong answer rather than a refusal. Through remove_compounds,
+    // which shares the same filter, it would DELETE all 210.
+    const { JSDOM } = require('jsdom');
+    const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'https://gene.clinic/' });
+    const realWindow = global.window, realDoc = global.document;
+    global.window = dom.window; global.document = dom.window.document;
+    window.env = { apiUrl: '' };
+    const capLoad = async (pp, ...aa) => {
+        const path = fs.existsSync(pp) ? pp : pp + '.js';
+        const src = fs.readFileSync(path, 'utf8');
+        let f;
+        try { f = await new AF('exec', 'args', core + '\nreturn (' + src + ')')(capLoad, {}); }
+        catch (e) { return await new AF('exec', 'args', core + '\n' + src)(capLoad, {}); }
+        if (typeof f === 'function' && /^class[\s{]/.test(Function.prototype.toString.call(f))) return f;
+        return f(...aa);
+    };
+    global.lion_engine = { exec: (pp, ...aa) => capLoad(pp, ...aa), createIonFunction: (f) => f, getIonFunction: (r) => r };
+    const ct = mkTrack();
+    ct.oligos = [0, 1].map((i) => ({ name: 'ASO-' + i, xi: 0, xf: 19, targetSequence: REF }));
+    const cg = {
+        track: [ct], getTracks: () => [ct], canvas: { width: 1200, height: 800 },
+        setMessage() { }, setResultMessage() { }
+    };
+    const CAP = await capLoad('baja/manchester/menu/editor-capabilities.js', cg, {});
+
+    let sp = CAP.preview({ capability: 'select_compounds', args: { allele_only: false } });
+    ok(sp.ok, 'the step is understood');
+    ok(/cannot select the compounds that are NOT/.test(sp.blocker || ''),
+       'but refuses rather than selecting every compound: ' + sp.blocker);
+    ok(/compounds_on_reference/.test(sp.blocker || ''),
+       'and names the capability that can answer it: ' + (sp.blocker || '').slice(-80));
+
+    // The same filter removes, so the same guard has to be there, where the cost is deletion.
+    sp = CAP.preview({ capability: 'remove_compounds', args: { allele_only: false } });
+    ok(/cannot select the compounds that are NOT/.test(sp.blocker || ''),
+       'and remove_compounds is guarded too, where the no-op would have DELETED all of them');
+
+    // A REAL FILTER IS UNTOUCHED. The guard must not fire on an ordinary request that happens
+    // to carry the flag alongside genuine criteria, nor on a plain "select all compounds".
+    sp = CAP.preview({ capability: 'select_compounds', args: { allele_only: false, band: 'red' } });
+    ok(!sp.blocker, 'a real filter carrying the flag still runs: ' + JSON.stringify(sp.blocker));
+    sp = CAP.preview({ capability: 'select_compounds', args: {} });
+    ok(!sp.blocker, 'and a plain select-all names no flag, so it is not a negation: ' + JSON.stringify(sp.blocker));
+    sp = CAP.preview({ capability: 'select_compounds', args: { allele_only: true } });
+    ok(!sp.blocker, 'and asking FOR the selective ones is what the flag does, so it runs');
+
+    global.window = realWindow; global.document = realDoc;
+    global.lion_engine = { exec: (pp, ...aa) => load(pp, ...aa) };
+
     // ---- REACHABLE FROM THE BOX -------------------------------------------------------------------
     const cap = fs.readFileSync('baja/manchester/menu/editor-capabilities.js', 'utf8');
     ok(/name: 'compounds_on_reference'/.test(cap), 'a prompt can ask for it');
     ok(/not allele selective/.test(cap), 'in the words it came back as not-something-we-do');
+    ok(/non-allele selective/.test(cap), 'and in the words it was asked in: non-allele selective');
+    ok(/IT DOES NOT NEGATE/.test(cap),
+       'and the flag that looks like it could answer it says plainly that it cannot');
     ok(/NOT the allele_only filter/.test(cap),
        'and the summary keeps it apart from the designer-written filter, which answers a different question');
 
