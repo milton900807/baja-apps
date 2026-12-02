@@ -3376,6 +3376,14 @@ fi
     "baja/manchester/menu/spread-compound-rows.js:THE STEP IS MEASURED, NOT PICKED" \
     "baja/manchester/menu/run-off-targets.js:ROOM FOR THE LABELS BEFORE THEY START ARRIVING"
 
+  install_group "allele-selective design covers length-changing variants" \
+    "baja/bio/mutant-window.js:THE MUTANT COPY OF A WINDOW, AND WHERE EVERY BASE OF IT CAME FROM" \
+    "baja/bio/mutant-window.js:WHICH MEANS THE INDEX IS NO LONGER THE POSITION" \
+    "baja/manchester/menu/allele-selective-design.js:A SUBSTITUTION IS NOT THE ONLY THING WORTH DESIGNING AGAINST" \
+    "baja/manchester/menu/allele-selective-design.js:THE REFERENCE ALLELE MATTERS NOW TOO" \
+    "baja/manchester/menu/allele-selective-design.js:WHERE THIS CANDIDATE SITS ON THE TRACK" \
+    "baja/manchester/menu/allele-selective-design.js:THE OLIGO AND ITS FOOTPRINT ARE DIFFERENT LENGTHS ACROSS A JUNCTION"
+
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
 #
 # A patch rather than a copy (manchester/karyotype.js is 20,000 lines and not otherwise part
