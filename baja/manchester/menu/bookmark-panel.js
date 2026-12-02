@@ -21,10 +21,13 @@ function (graph, layout, options) {
     //     exec(path, graph, layout, { where: 'bottom' })   -- docked in the bottom panel
     //     exec(path, graph, layout, { where: 'window' })   -- a main window of its own
     //
-    // ONE store, unchanged: the graph's native graph.bookmarks ({ name -> grid snapshot }),
-    // which getState() serializes with the design, so bookmarks still travel with the file.
-    // Everything goes through graph.setBookmark / goToBookmark / buildBookmark, the methods
-    // the rest of the editor already uses, so there is no second system to keep in step.
+    // AND IT LISTS BOTH STORES, because there are two and that is not this panel's doing.
+    // graph.bookmarks ({ name -> grid snapshot }) is serialized with the design by getState,
+    // so those travel with the file and a share of it; baja/lib/bookmarks.js keeps a camera
+    // rectangle plus a track position in localStorage, so those survive a reload and stay in
+    // one browser. Saving a view writes the design store through graph.setBookmark /
+    // goToBookmark / buildBookmark, the methods the rest of the editor uses. See the longer
+    // note at the second store below for why neither is migrated into the other.
 
     return (async () => {
         const o = options || {};
@@ -231,23 +234,95 @@ function (graph, layout, options) {
         // Rebuilt when the set of names changes, so opening another design re-fills the panel
         // with ITS bookmarks instead of leaving the last one names in the corner naming views
         // that no longer exist. force skips the signature check after our own write.
+        // ---- THE SECOND STORE -----------------------------------------------------------
+        //
+        // THERE ARE TWO BOOKMARK STORES, and the panel showed one of them. Typing "bookmark
+        // this site dua" reported Bookmarked "dua" at SPTLC2 and the panel underneath said
+        // "No bookmarks yet", because the two are not the same store:
+        //
+        //   graph.bookmarks           MGrid snapshots, serialized with the design by
+        //                             getState, so they travel with the file and a share of
+        //                             it -- and are gone if the file is not saved.
+        //   baja/lib/bookmarks.js     a camera rectangle plus a track position, kept in
+        //                             localStorage per browser, so it survives a reload and
+        //                             does NOT travel with the file. bookmark_site writes
+        //                             here and go_to_bookmark reads here.
+        //
+        // Both properties are wanted and the two comments each defend their own, so nothing
+        // is migrated or deleted here: the panel LISTS BOTH, headed by where they live, so a
+        // bookmark cannot be invisible in the one place a person goes to look for it.
+        let BM = null;
+        try { BM = await exec('baja/lib/bookmarks.js', graph, layout); } catch (e) { BM = null; }
+        const browserBookmarks = () => {
+            try { return (BM && typeof BM.list === 'function') ? (BM.list() || []) : []; } catch (e) { return []; }
+        };
+        const browserDetail = (b) => {
+            try {
+                const w = (BM && typeof BM.where === 'function') ? BM.where(b) : '';
+                return w || 'A saved place';
+            } catch (e) { return 'A saved place'; }
+        };
+        const goToBrowser = (b) => {
+            if (!BM || typeof BM.go !== 'function') { moan('Could not read the browser bookmarks.'); return; }
+            try { Promise.resolve(BM.go(b)).catch(() => { }); }
+            catch (e) { moan('Could not move the camera there: ' + e); }
+        };
+        const dropBrowser = (b) => {
+            if (!BM || typeof BM.remove !== 'function') return;
+            try {
+                exec('baja/lib/confirm.js', 'Delete the bookmark \u201c' + b.name + '\u201d?', () => {
+                    let gone = false;
+                    try { gone = BM.remove(b.id) !== false; } catch (e) { gone = false; }
+                    // Checked against the store, not against the call returning.
+                    const still = browserBookmarks().some((x) => x && x.id === b.id);
+                    if (still || !gone) moan('The bookmark is still there.');
+                    else say('Bookmark \u201c' + b.name + '\u201d deleted from this browser.');
+                    render(true);
+                }, 'Delete');
+            } catch (e) { }
+        };
+
         let shownFor = null;
         const render = (force) => {
             const g = liveGraph();
             const bm = bookmarksOf(g);
             const names = Object.keys(bm);
-            const sig = names.join('\u0000');
+            const mine = browserBookmarks();
+            // The signature covers BOTH stores, so a bookmark saved into either one redraws
+            // the list rather than being held out by a check that only watched the other.
+            const sig = names.join('\u0000') + '\u0001' + mine.map((b) => b.id + ':' + b.name).join('\u0000');
             if (!force && sig === shownFor) return false;
             shownFor = sig;
 
             list.innerHTML = '';
-            if (!names.length) {
+            if (!names.length && !mine.length) {
                 const hint = document.createElement('div');
                 hint.style.cssText = 'font:12px Arial;color:#9fb3c8;padding:6px 4px;line-height:1.5;';
                 hint.innerHTML = 'No bookmarks yet. Save the view you are looking at and it is kept with the design.';
                 list.appendChild(hint);
             }
-            names.forEach((nm) => {
+
+            const smallBtn = (glyph, title, bad) => {
+                const b = document.createElement('button');
+                b.title = title;
+                b.style.cssText = 'cursor:pointer;border:none;background:transparent;padding:4px 5px;'
+                    + 'font:700 12px Arial;line-height:1;color:' + (bad ? '#f2a0a0' : '#9fb3c8') + ';';
+                b.textContent = glyph;
+                b.onmouseenter = () => { b.style.color = bad ? '#ff6b6b' : '#e8f0fb'; };
+                b.onmouseleave = () => { b.style.color = bad ? '#f2a0a0' : '#9fb3c8'; };
+                return b;
+            };
+            // A heading per store, shown only when BOTH have something in them: with one store
+            // in use the headings are noise, and with two they are the whole point.
+            const heading = (text) => {
+                if (!names.length || !mine.length) return;
+                const h = document.createElement('div');
+                h.style.cssText = 'font:700 10.5px Arial;letter-spacing:0.06em;text-transform:uppercase;'
+                    + 'color:#6b8299;padding:4px 2px 0;' + (dock ? 'flex:1 0 100%;' : '');
+                h.textContent = text;
+                list.appendChild(h);
+            };
+            const addRow = (title, detail, onGo, onRename, onDrop) => {
                 const row = document.createElement('div');
                 row.style.cssText = 'display:flex;align-items:stretch;gap:0;border:1px solid rgba(255,255,255,0.12);'
                     + 'background:#0a1e3a;border-radius:8px;overflow:hidden;'
@@ -258,36 +333,45 @@ function (graph, layout, options) {
                     + 'background:transparent;color:#e8f0fb;padding:8px 10px;font:13px Arial;';
                 go.title = 'Move the camera to this view';
                 go.innerHTML = '<div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'
-                    + esc(nm) + '</div>'
+                    + esc(title) + '</div>'
                     + '<div style="font:11px Arial;color:#9fb3c8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'
-                    + esc(describe(bm[nm])) + '</div>';
+                    + esc(detail) + '</div>';
                 go.onmouseenter = () => { row.style.background = '#123a63'; };
                 go.onmouseleave = () => { row.style.background = '#0a1e3a'; };
-                go.onclick = () => goTo(nm);
+                go.onclick = () => onGo();
 
                 const acts = document.createElement('div');
                 acts.style.cssText = 'flex:0 0 auto;display:flex;align-items:center;gap:2px;padding-right:4px;';
-                const smallBtn = (glyph, title, bad) => {
-                    const b = document.createElement('button');
-                    b.title = title;
-                    b.style.cssText = 'cursor:pointer;border:none;background:transparent;padding:4px 5px;'
-                        + 'font:700 12px Arial;line-height:1;color:' + (bad ? '#f2a0a0' : '#9fb3c8') + ';';
-                    b.textContent = glyph;
-                    b.onmouseenter = () => { b.style.color = bad ? '#ff6b6b' : '#e8f0fb'; };
-                    b.onmouseleave = () => { b.style.color = bad ? '#f2a0a0' : '#9fb3c8'; };
-                    return b;
-                };
-                const ren = smallBtn('✎', 'Rename this bookmark', false);
-                ren.onclick = (ev) => { try { ev.stopPropagation(); } catch (e) { } rename(nm); };
-                const del = smallBtn('✕', 'Delete this bookmark', true);
-                del.onclick = (ev) => { try { ev.stopPropagation(); } catch (e) { } drop(nm); };
-                acts.appendChild(ren);
-                acts.appendChild(del);
+                if (onRename) {
+                    const ren = smallBtn('\u270e', 'Rename this bookmark', false);
+                    ren.onclick = (ev) => { try { ev.stopPropagation(); } catch (e) { } onRename(); };
+                    acts.appendChild(ren);
+                }
+                if (onDrop) {
+                    const del = smallBtn('\u2715', 'Delete this bookmark', true);
+                    del.onclick = (ev) => { try { ev.stopPropagation(); } catch (e) { } onDrop(); };
+                    acts.appendChild(del);
+                }
 
                 row.appendChild(go);
                 row.appendChild(acts);
                 list.appendChild(row);
+            };
+
+            heading('With this design');
+            names.forEach((nm) => {
+                addRow(nm, describe(bm[nm]), () => goTo(nm), () => rename(nm), () => drop(nm));
             });
+
+            // THE OTHER STORE. baja/lib/bookmarks.js keeps its bookmarks in localStorage and
+            // holds a camera rectangle plus a track position, which is what "bookmark this
+            // site" writes and what "go to dua" reads. It has no rename, so none is offered
+            // rather than one being faked out of a delete and a re-save at a different view.
+            heading('In this browser');
+            mine.forEach((b) => {
+                addRow(b.name, browserDetail(b), () => goToBrowser(b), null, () => dropBrowser(b));
+            });
+
             applyFooter();
             return true;
         };

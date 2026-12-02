@@ -65,6 +65,22 @@ global.sessionStorage = {
     _d: {}, getItem(k) { return Object.prototype.hasOwnProperty.call(this._d, k) ? this._d[k] : null; },
     setItem(k, v) { this._d[k] = '' + v; }
 };
+// baja/lib/bookmarks.js keeps ITS bookmarks here, which is the whole reason the two stores
+// behave differently: localStorage survives a reload and does not travel with the file.
+global.localStorage = {
+    _d: {}, getItem(k) { return Object.prototype.hasOwnProperty.call(this._d, k) ? this._d[k] : null; },
+    setItem(k, v) { this._d[k] = '' + v; },
+    removeItem(k) { delete this._d[k]; }
+};
+const LS_KEY = 'baja.bookmarks.v1';
+const putBrowserBookmark = (name) => {
+    const all = JSON.parse(global.localStorage.getItem(LS_KEY) || '[]');
+    all.push({
+        id: 'bm-' + name, name: name, at: Date.now(),
+        cam: { x0: 100, x1: 400, y0: 10, y1: 90 }, track: 'SPTLC2', pos: 250, gpos: 77511339
+    });
+    global.localStorage.setItem(LS_KEY, JSON.stringify(all));
+};
 global.HTMLElement = function () { };
 const timers = [];
 global.setInterval = (fn) => { timers.push(fn); return timers.length; };
@@ -126,7 +142,15 @@ const rows = () => {
     const p = panelEl();
     if (!p) return [];
     const out = [];
-    walk(p, (e) => { if (e.children.length === 2 && /border-radius:8px/.test(e.style.cssText || '') && e.children[0].tagName === 'BUTTON' && e.children[1].children.length === 2) out.push(e); });
+    // A browser bookmark row carries ONE action (delete) and a design row carries two
+    // (rename and delete), so the count of actions is not what identifies a row.
+    walk(p, (e) => {
+        if (e.children.length !== 2) return;
+        if (!/border-radius:8px/.test(e.style.cssText || '')) return;
+        if (e.children[0].tagName !== 'BUTTON') return;
+        const acts = e.children[1].children.length;
+        if (acts === 1 || acts === 2) out.push(e);
+    });
     return out;
 };
 const rowNamed = (nm) => rows().find((r) => (r.children[0].innerHTML || '').indexOf('>' + nm + '<') >= 0);
@@ -234,6 +258,63 @@ const last = (a) => a[a.length - 1] || '';
     const dockHost = DOC.getElementById('baja-bookmark-dock');
     ok(!!dockHost && dockHost.children.indexOf(panelEl()) >= 0,
        'and once the widget layer renders that div, the panel is put INSIDE it rather than left on the body');
+
+    // ---- THE SECOND STORE, WHICH IS WHY THE PANEL LOOKED EMPTY --------------------------------
+    // "bookmark this site dua" reported Bookmarked "dua" at SPTLC2 while the panel underneath
+    // said "No bookmarks yet". Not a rendering bug: there are TWO stores, and the panel showed
+    // one of them. graph.bookmarks travels with the design; baja/lib/bookmarks.js keeps a
+    // camera rectangle in localStorage, which is where bookmark_site writes and go_to_bookmark
+    // reads. A bookmark must not be invisible in the one place a person goes to look for it.
+    // toggle: false re-opens in the same host instead of closing, which is what the
+    // capability passes and what a redraw needs here.
+    const reopen = () => open({ where: 'float', toggle: false });
+    graph.bookmarks = {};
+    putBrowserBookmark('dua');
+    await reopen();
+    let shown = [];
+    walk(panelEl(), (e) => { if (/font-weight:700/.test(e.innerHTML || '')) shown.push(e.innerHTML); });
+    ok(shown.join(' ').indexOf('dua') >= 0,
+       'a bookmark saved by bookmark_site shows in the panel: ' + JSON.stringify(shown.join(' ').slice(0, 80)));
+    ok(!/No bookmarks yet/.test(panelEl().children.map((c) => c.innerHTML).join(' ')
+        + rows().map((r) => r.innerHTML).join(' ')),
+       'and the panel does not say there are none while listing one');
+
+    // With only one store in use there are no headings, because then they are noise.
+    let heads = [];
+    walk(panelEl(), (e) => { if (/text-transform:uppercase/.test(e.style.cssText || '')) heads.push(e.textContent); });
+    ok(heads.length === 0, 'one store in use, no headings: ' + JSON.stringify(heads));
+
+    // With BOTH in use they are headed by where they live, which is the thing a person needs
+    // to know: one travels with the file and the other stays in this browser.
+    graph.bookmarks = { 'Exon 3': { xmin: 100, xmax: 400, getxmin: () => 100, getxmax: () => 400 } };
+    await reopen();
+    heads = [];
+    walk(panelEl(), (e) => { if (/text-transform:uppercase/.test(e.style.cssText || '')) heads.push(e.textContent); });
+    ok(heads.length === 2 && /design/i.test(heads[0]) && /browser/i.test(heads[1]),
+       'both stores, both headed: ' + JSON.stringify(heads));
+    shown = [];
+    walk(panelEl(), (e) => { if (/font-weight:700/.test(e.innerHTML || '')) shown.push(e.innerHTML); });
+    ok(shown.join(' ').indexOf('Exon 3') >= 0 && shown.join(' ').indexOf('dua') >= 0,
+       'and both are listed together rather than one hiding the other');
+
+    // A browser bookmark offers no rename, because that store has no rename: faking one out of
+    // a delete and a re-save would move the view to wherever the camera happens to be.
+    const duaRow = rows().find((r) => (r.children[0].innerHTML || '').indexOf('dua') >= 0);
+    ok(!!duaRow, 'the browser bookmark has a row');
+    ok(duaRow.children[1].children.length === 1,
+       'with delete only, and no rename it cannot honour: ' + duaRow.children[1].children.length);
+    const designRow = rows().find((r) => (r.children[0].innerHTML || '').indexOf('Exon 3') >= 0);
+    ok(designRow && designRow.children[1].children.length === 2,
+       'while a design bookmark keeps both rename and delete');
+
+    // Deleting one asks first and is checked against the store.
+    confirmRan = false;
+    await duaRow.children[1].children[0].onclick({ stopPropagation() { } });
+    ok(JSON.parse(global.localStorage.getItem(LS_KEY)).length === 1, 'delete asks first');
+    confirmRan = true;
+    await duaRow.children[1].children[0].onclick({ stopPropagation() { } });
+    ok(JSON.parse(global.localStorage.getItem(LS_KEY)).length === 0, 'and on yes it leaves localStorage');
+    graph.bookmarks = {};
 
     // ---- AND A MAIN WINDOW, WHICH WAS ASKED FOR ALONGSIDE THE DOCK ----------------------------
     // "as a control panel on the bottom panel AS WELL AS a main window" is two hosts, and the
