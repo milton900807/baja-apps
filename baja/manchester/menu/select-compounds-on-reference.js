@@ -44,23 +44,24 @@ function (graph, options) {
         const found = M.scan(rows);
         const hits = (mode === 'selective') ? found.selective : found.notSelective;
 
+        // THROUGH THE ONE SELECTOR. setSelectedCompounds only assigns the array: what makes a
+        // compound selected is its own flag, and the selection window is reconciled from that
+        // flag by syncSelectionWindow. Done here by hand, this reported a selection that was
+        // nowhere on the screen. See baja/chem/select-compounds-set.js.
         let picked = 0;
         if (hits.length) {
+            let did = null;
             try {
-                if (o.add && typeof graph.addOligoToSelection === 'function') {
-                    for (const h of hits) { try { graph.addOligoToSelection(h.o, h.t); picked++; } catch (e) { } }
-                } else {
-                    const sel = hits.map((h) => ({ o: h.o, t: h.t }));
-                    graph.setSelectedCompounds(sel);
-                    picked = sel.length;
-                }
-                graph.currentShape = null;
-                try { if (graph.wake) graph.wake(); } catch (e) { }
+                did = await exec('baja/chem/select-compounds-set.js', graph,
+                    hits.map((h) => ({ o: h.o, t: h.t })), { add: !!o.add });
             } catch (e) {
                 const why = 'Could not change the selection: ' + e;
                 try { graph.setMessage(' ' + why + ' '); } catch (e2) { }
                 return { ok: false, why: why, selected: 0 };
             }
+            // The count said is the number that actually took the selection, not the number
+            // that matched: those two differing is the whole reason that file exists.
+            picked = (did && did.drawn) || 0;
         }
 
         // ---- WHAT THE REST OF THEM WERE ----------------------------------------------------

@@ -4089,14 +4089,24 @@ function (graph, genegraph_panel_layout) {
                     name_contains: { type: 'string' }
                 },
                 count: (a) => chits(a).length,
-                run: (a) => {
+                run: async (a) => {
                     const hits = chits(a);
+                    // "Selected 210 of 210 compounds" over a selection panel showing the one
+                    // compound the user had lassoed. setSelectedCompounds assigns the array
+                    // and nothing else: the canvas and the selection window both read each
+                    // compound's OWN flag, which nothing here set. The count was the only
+                    // thing that happened, and it was right about the filter and wrong about
+                    // the selection. baja/chem/select-compounds-set.js does the whole thing.
+                    let did = null;
                     try {
-                        graph.setSelectedCompounds(hits.map((r) => ({ o: r.o, t: r.t })));
-                        graph.currentShape = null;
-                    } catch (e) { }
-                    try { if (graph.wake) graph.wake(); } catch (e) { }
-                    result('Selected ' + hits.length + ' of ' + crows().length + ' compounds.');
+                        did = await exec('baja/chem/select-compounds-set.js', graph,
+                            hits.map((r) => ({ o: r.o, t: r.t })), { add: false });
+                    } catch (e) { did = null; }
+                    const n = (did && did.drawn) || 0;
+                    // Counted from the compounds that took the selection, not from the ones
+                    // that matched the filter.
+                    result('Selected ' + n + ' of ' + crows().length + ' compounds.'
+                        + ((did && did.why) ? (' ' + did.why + '.') : ''));
                 },
                 preview: (a) => 'select the compounds: ' + F.describe(a) + offtargetNote(a),
                 // allele_only: false IS A NO-OP, and that makes it the most dangerous way to

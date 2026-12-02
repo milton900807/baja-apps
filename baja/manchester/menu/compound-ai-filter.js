@@ -108,13 +108,16 @@ function (graph, selectedTrack) {
         menu.push({
             label: 'Select these ' + hits.length,
             move: () => { },
-            click: () => {
+            click: async () => {
                 try { graph.showSideMenu(null); } catch (e) { }
                 try {
-                    graph.setSelectedCompounds(hits.map((h) => ({ o: h.o, t: h.t })));
-                    graph.currentShape = null;
-                    if (graph.wake) graph.wake();
-                    result('Selected ' + hits.length + ' of ' + list.length + ': ' + asFilter + '.');
+                    // Through the one selector. Assigning the array selected nothing, so this
+                    // reported a count over an unchanged canvas and selection window.
+                    const did = await exec('baja/chem/select-compounds-set.js', graph,
+                        hits.map((h) => ({ o: h.o, t: h.t })), {});
+                    const n = (did && did.drawn) || 0;
+                    result('Selected ' + n + ' of ' + list.length + ': ' + asFilter + '.'
+                        + ((did && did.why) ? (' ' + did.why + '.') : ''));
                 } catch (e) { result('Could not change the selection: ' + e); }
             }
         });

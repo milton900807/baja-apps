@@ -205,19 +205,22 @@ function (graph, scopeTrack) {
             }
             refresh();
 
-            const apply = (addTo) => {
+            const apply = async (addTo) => {
                 const hits = matches();
                 if (!hits.length) return;
                 try {
-                    if (addTo && typeof graph.addOligoToSelection === 'function') {
-                        for (const r of hits) { try { graph.addOligoToSelection(r.o, r.t); } catch (e) { } }
-                    } else {
-                        graph.setSelectedCompounds(hits.map((r) => ({ o: r.o, t: r.t })));
-                    }
-                    graph.currentShape = null;
-                    if (graph.wake) graph.wake();
-                    graph.setMessage(' ' + (addTo ? 'Added ' : 'Selected ') + hits.length
-                        + ' compound' + (hits.length === 1 ? '' : 's') + ' — see the selection window. ');
+                    // THIS SAID "see the selection window" AND PUT NOTHING IN IT.
+                    // setSelectedCompounds assigns the array and nothing else. What makes a
+                    // compound selected is its own flag, and the selection window is
+                    // reconciled from that flag by syncSelectionWindow -- neither was touched
+                    // here, so the count was the only thing that happened. Nothing errored,
+                    // because assigning an array always works.
+                    const did = await exec('baja/chem/select-compounds-set.js', graph,
+                        hits.map((r) => ({ o: r.o, t: r.t })), { add: !!addTo });
+                    const n = (did && did.drawn) || 0;
+                    graph.setMessage(' ' + (addTo ? 'Added ' : 'Selected ') + n
+                        + ' compound' + (n === 1 ? '' : 's') + ' — see the selection window. '
+                        + ((did && did.why) ? (did.why + '. ') : ''));
                 } catch (e) {
                     try { graph.setMessage(' Could not change the selection: ' + e + ' '); } catch (e2) { }
                 }

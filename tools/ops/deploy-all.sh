@@ -3278,6 +3278,20 @@ fi
     "baja/manchester/menu/editor-capabilities.js:ALLELE-SELECTIVITY IS DECIDED FROM THE SEQUENCES, BOTH WAYS ROUND" \
     "baja/manchester/menu/compounds-editor.js:NOT ALLELE-SELECTIVE, DECIDED FROM THE SEQUENCES"
 
+  install_group "every compound selector actually selects, not just counts" \
+    "baja/chem/select-compounds-set.js:SELECT A SET OF COMPOUNDS, SO THAT THEY ARE ACTUALLY SELECTED" \
+    "baja/chem/select-compounds-set.js:AND RECONCILE THE SELECTION WINDOW, which is the step every one of the three" \
+    "baja/manchester/menu/select-compounds-on-reference.js:THROUGH THE ONE SELECTOR. setSelectedCompounds only assigns the array" \
+    "baja/manchester/menu/select-compounds-by.js:AND PUT NOTHING IN IT" \
+    "baja/manchester/menu/editor-capabilities.js:over a selection panel showing the one" \
+    "baja/manchester/menu/compounds-editor.js:SELECT ALL SAID A NUMBER AND SELECTED NOTHING" \
+    "baja/manchester/menu/compound-ai-filter.js:reported a count over an unchanged canvas and selection window" \
+    "baja/manchester/annotation/dynamic-rule-application.js:SELECT ALL SAID A NUMBER AND SELECTED NOTHING" \
+    "baja/manchester/open-screen-noli.js:SELECT ALL SAID A NUMBER AND SELECTED NOTHING" \
+    "baja/manchester/open-screen-minimal.js:SELECT ALL SAID A NUMBER AND SELECTED NOTHING: setSelectedCompounds assigns the" \
+    "baja/manchester/open-screen-m.js:SELECT ALL SAID A NUMBER AND SELECTED NOTHING: setSelectedCompounds assigns the" \
+    "experimental/init.js:SELECT ALL SAID A NUMBER AND SELECTED NOTHING"
+
   install_group "non-allele-selective is askable, and the flag that cannot answer it says so" \
     "baja/manchester/menu/editor-capabilities.js:SELECT COMPOUNDS BY WHETHER THEY ARE ALLELE-SELECTIVE, decided from" \
     "baja/manchester/menu/editor-capabilities.js:IT DOES NOT NEGATE: false is ignored and" \
