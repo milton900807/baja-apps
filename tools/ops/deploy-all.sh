@@ -3304,6 +3304,10 @@ fi
     "baja/bio/compound-target-match.js:EVERY FIELD THAT CARRIES A READ OF THE SITE, not the first one that is filled in" \
     "baja/manchester/menu/select-compounds-on-reference.js:SHOW THE WORKING WHEN THERE IS NOTHING TO SHOW"
 
+  install_group "not allele-selective means the complement, so the counts add up" \
+    "baja/manchester/menu/select-compounds-on-reference.js:NOT ALLELE-SELECTIVE MEANS NOT ALLELE-SELECTIVE" \
+    "baja/manchester/menu/editor-capabilities.js:is the COMPLEMENT of selective: every compound that could be answered"
+
   install_group "an AS badge on every allele-selective compound" \
     "flexigraph/oligo.js:---- THE AS BADGE ----" \
     "baja/bio/compound-target-match.js:MARK THE COMPOUND WITH ITS VERDICT, so the canvas can draw an AS badge" \

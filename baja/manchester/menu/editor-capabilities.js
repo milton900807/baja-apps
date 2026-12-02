@@ -4155,10 +4155,15 @@ function (graph, genegraph_panel_layout) {
                     + 'cannot, and its allele_only flag does not negate. mode selective is the '
                     + 'answer to "select all allele-selective compounds", "which oligos '
                     + 'discriminate the mutation", "select the ones that only hit the mutant"; '
-                    + 'mode not_selective is the answer to "select all compounds that are '
-                    + 'non-allele selective", "find all compounds that are not allele '
-                    + 'selective", "which compounds are not allele specific", "which oligos '
-                    + 'match the reference", "select the compounds that target the wild-type". '
+                    + 'mode not_selective is the answer to "select all non-allele-selective '
+                    + 'compounds", "select all compounds that are non-allele selective", "find '
+                    + 'all compounds that are not allele selective", "which compounds are not '
+                    + 'allele specific", "which ones do not discriminate the mutation", and it '
+                    + 'is the COMPLEMENT of selective: every compound that could be answered '
+                    + 'and is not selective, which includes the ones sitting on no variant at '
+                    + 'all. mode targets_reference is the narrower question, for "which oligos '
+                    + 'match the reference" or "select the compounds that target the '
+                    + 'wild-type". '
                     + 'The variant alleles are read in the frame the TRACK agrees with, so a '
                     + 'variant recorded by genomic coordinate on a minus-strand gene is not '
                     + 'taken raw, and a track built from a sample, which already reads the '
@@ -4172,11 +4177,20 @@ function (graph, genegraph_panel_layout) {
                 needs: 'compounds',
                 params: {
                     mode: {
-                        type: 'enum', values: ['not_selective', 'selective'], default: 'not_selective',
+                        type: 'enum',
+                        values: ['not_selective', 'selective', 'targets_reference'],
+                        default: 'not_selective',
                         about: 'selective selects the compounds whose target is the MUTANT '
                             + 'reading of the sequence under them, so they bind the mutant copy '
-                            + 'only; not_selective selects the ones whose target is the '
-                            + 'REFERENCE reading, so they bind the wild-type allele as well'
+                            + 'only. not_selective selects EVERY OTHER compound that could be '
+                            + 'answered, which is what the words mean: the ones targeting the '
+                            + 'reference, the ones sitting on no variant at all, and the ones '
+                            + 'that read the same on both copies. With 210 compounds of which '
+                            + '155 are selective, not_selective is the other 55. '
+                            + 'targets_reference is the narrower reading, for "which ones target '
+                            + 'the wild-type at the variant": its target IS the reference read '
+                            + 'at a variant it sits on, which is a design that went wrong rather '
+                            + 'than one that was never about an allele'
                     },
                     track: {
                         type: 'string',
@@ -4195,14 +4209,17 @@ function (graph, genegraph_panel_layout) {
                     }
                 },
                 run: async (a) => exec('baja/manchester/menu/select-compounds-on-reference.js', graph, {
-                    mode: (a && a.mode === 'selective') ? 'selective' : 'not_selective',
+                    mode: (a && (a.mode === 'selective' || a.mode === 'targets_reference'))
+                        ? a.mode : 'not_selective',
                     track: a && a.track, add: !!(a && a.add), markOnly: !!(a && a.mark)
                 }),
                 preview: (a) => ((a && a.mark)
                     ? 'Mark every allele-selective compound with an AS badge on the canvas'
                     : ((a && a.mode === 'selective')
                         ? 'Select the allele-selective compounds: the target is the mutant reading of the sequence under them'
-                        : 'Select the compounds that are NOT allele-selective: the target is the reference reading, so they bind the wild type too'))
+                        : ((a && a.mode === 'targets_reference')
+                            ? 'Select the compounds whose target is the reference read at a variant they sit on'
+                            : 'Select every compound that is NOT allele-selective, including the ones sitting on no variant')))
                     + ((a && a.track) ? (' on ' + a.track) : '')
             },
             {

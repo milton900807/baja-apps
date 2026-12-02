@@ -4,11 +4,15 @@ function (graph, options) {
     //
     //   exec('.../select-compounds-on-reference.js', graph, { mode: 'selective' })
     //
-    //   mode   'selective'      the target is the MUTANT reading of the sequence under it and
-    //                           not the reference reading, so it binds the mutant copy and
-    //                           not the wild-type one
-    //          'not_selective'  the target is the REFERENCE reading, so it binds the wild-type
-    //                           allele exactly as well as the mutant one (the default)
+    //   mode   'selective'         the target is the MUTANT reading of the sequence under it
+    //                              and not the reference reading, so it binds the mutant copy
+    //                              and not the wild-type one
+    //          'not_selective'     everything else that could be answered: the complement of
+    //                              selective, which is what the words mean (the default)
+    //          'targets_reference' the narrower reading: its target IS the reference read at a
+    //                              variant it sits on, so it binds the wild-type allele just
+    //                              as well -- a design that went wrong, as against one that
+    //                              was never about an allele
     //   track  a track name to limit it to; omit for every open track
     //   add    true to add to the current selection rather than replace it
     //   markOnly  work out every verdict and draw the AS badges, changing no selection
@@ -25,7 +29,8 @@ function (graph, options) {
 
     return (async () => {
         const o = options || {};
-        const mode = (o.mode === 'selective') ? 'selective' : 'not_selective';
+        const MODES = ['selective', 'not_selective', 'targets_reference'];
+        const mode = (MODES.indexOf(o.mode) >= 0) ? o.mode : 'not_selective';
 
         // WHAT THE REST OF THEM WERE, built once for both the marking and the selecting paths.
         // Every outcome is named rather than folded into "the others", because they are
@@ -34,21 +39,24 @@ function (graph, options) {
         // reads identically to one where nothing is selective because every design missed.
         const tailOf = (found, forMode) => {
             const rest = [];
+            // For the complement mode the composition is already spelled out beside the count,
+            // so only the selective ones and the unanswerable ones are left to report.
+            const wide = (forMode === 'not_selective');
             const other = (forMode === 'selective') ? found.notSelective.length : found.selective.length;
             if (other) {
                 rest.push(other + ' ' + (forMode === 'selective'
                     ? 'target the reference instead'
                     : 'are allele-selective'));
             }
-            if (found.noVariant.length) {
+            if (!wide && found.noVariant.length) {
                 rest.push(found.noVariant.length + ' sit on no variant, so the question does not apply to '
                     + (found.noVariant.length === 1 ? 'it' : 'them'));
             }
-            if (found.both.length) {
+            if (!wide && found.both.length) {
                 rest.push(found.both.length + ' read the same on both copies, so '
                     + (found.both.length === 1 ? 'it discriminates' : 'they discriminate') + ' nothing');
             }
-            if (found.neither.length) {
+            if (!wide && found.neither.length) {
                 rest.push(found.neither.length + ' match neither copy');
             }
             if (found.unknown.length) {
@@ -99,7 +107,34 @@ function (graph, options) {
             };
         }
 
-        const hits = (mode === 'selective') ? found.selective : found.notSelective;
+        // NOT ALLELE-SELECTIVE MEANS NOT ALLELE-SELECTIVE.
+        //
+        // This used to select only the compounds whose target IS the reference read at a
+        // variant they sit on, which is a narrower thing than the words say. On a real canvas
+        // -- 210 compounds, 155 of them selective -- the other 55 are mostly compounds tiled
+        // across the region with no variant under them at all. They are not allele-selective;
+        // they were in neither answer, so asking for the non-selective ones selected nothing
+        // and the arithmetic did not add up.
+        //
+        // So not_selective is now the complement: every compound the question could be
+        // answered for that is not selective. The finer distinction is still worth having and
+        // is kept as targets_reference, because "its target is the wild-type read at a variant
+        // it sits on" and "it does not discriminate anything" are different facts about a
+        // design -- the first is a design that went wrong, the second is a design that was
+        // never about an allele.
+        //
+        // The ones that could NOT be answered stay out of both. A maybe swept into an answer
+        // is the thing this file has been careful about throughout, and it is why the counts
+        // can still fall short of the total: the message says by how many and why.
+        let hits;
+        if (mode === 'selective') hits = found.selective;
+        else if (mode === 'targets_reference') hits = found.notSelective;
+        else {
+            hits = found.notSelective
+                .concat(found.noVariant)
+                .concat(found.both)
+                .concat(found.neither);
+        }
 
         // THROUGH THE ONE SELECTOR. setSelectedCompounds only assigns the array: what makes a
         // compound selected is its own flag, and the selection window is reconciled from that
@@ -124,13 +159,28 @@ function (graph, options) {
         const tail = tailOf(found, mode);
 
         if (picked) {
+            // WHAT THE SELECTION IS MADE OF. "55 compounds" is a number; "41 sit on no variant
+            // and 14 target the reference" is an answer, and on a tiled design those are very
+            // different findings about the library.
+            let what;
+            if (mode === 'selective') {
+                what = 'the target is the mutant reading of the sequence under them and not the '
+                    + 'reference one, so they bind the mutant copy only.';
+            } else if (mode === 'targets_reference') {
+                what = 'the target is the reference reading at a variant they sit on, so they '
+                    + 'bind the wild-type allele as well as the mutant one.';
+            } else {
+                const bits = [];
+                if (found.notSelective.length) bits.push(found.notSelective.length + ' target the reference');
+                if (found.noVariant.length) bits.push(found.noVariant.length + ' sit on no variant at all');
+                if (found.both.length) bits.push(found.both.length + ' read the same on both copies');
+                if (found.neither.length) bits.push(found.neither.length + ' match neither copy');
+                what = 'none of them discriminates an allele'
+                    + (bits.length ? (' \u2014 ' + bits.join(', ') + '.') : '.');
+            }
             try {
                 graph.setMessage(' Selected ' + picked + ' of ' + rows.length + ' compound'
-                    + (rows.length === 1 ? '' : 's') + ': '
-                    + (mode === 'selective'
-                        ? 'the target is the mutant reading of the sequence under them and not the reference one, so they bind the mutant copy only.'
-                        : 'the target is the reference reading, so they bind the wild-type allele as well as the mutant one.')
-                    + tail + ' ');
+                    + (rows.length === 1 ? '' : 's') + ': ' + what + tail + ' ');
             } catch (e) { }
         } else if (hits.length) {
             // Found but not selected. add mode swallows a throw per compound, so all of them

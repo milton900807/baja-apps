@@ -409,10 +409,22 @@ const MUT = REF.slice(0, 9) + 'A' + REF.slice(10);
        'and accounts for the ones the question does not apply to: ' + said.join(' ').slice(-170));
     ok(/could not be compared/.test(said.join(' ')), 'and the one it could not read');
 
+    // targets_reference is the narrow question: whose target IS the reference read at a
+    // variant it sits on. not_selective is the complement and so picks up more than this --
+    // see the arithmetic block above.
+    said.length = 0;
+    out = await run({ mode: 'targets_reference' });
+    ok(out.selected === 1 && graph.sel[0].o === nos,
+       'targets_reference picks the reference-matching one');
+    ok(/reference reading at a variant they sit on/.test(said.join(' ')), 'said in those terms');
+
     said.length = 0;
     out = await run({ mode: 'not_selective' });
-    ok(out.selected === 1 && graph.sel[0].o === nos, 'and the inverse picks the reference-matching one');
-    ok(/wild-type allele as well as the mutant/.test(said.join(' ')), 'said in those terms');
+    ok(out.selected >= 1 && graph.sel.some((x) => x.o === nos),
+       'and not_selective includes it, along with everything else that does not discriminate: '
+       + out.selected);
+    ok(/none of them discriminates an allele/.test(said.join(' ')),
+       'said as the complement: ' + said.join(' ').slice(0, 120));
 
     // A canvas with nothing selective BECAUSE nothing sits on a variant must not read like one
     // where every design missed.
@@ -430,6 +442,64 @@ const MUT = REF.slice(0, 9) + 'A' + REF.slice(10);
     ok(/For example/.test(said.join(' ')),
        'a no-match message carries a worked example: ' + said.join(' ').slice(-200));
     ok(g2.sel[0] === 'kept', 'and the selection in hand is left alone');
+
+    // ---- THE ARITHMETIC HAS TO ADD UP ------------------------------------------------------------
+    // From the canvas: "select all compounds" gives 210, "select all allele-selective
+    // compounds" gives 155, so 55 are not allele-selective -- and asking for those selected
+    // nothing. not_selective used to mean only the narrow case, a compound whose target IS the
+    // reference read at a variant it sits on. On a tiled design most of the remainder sit on no
+    // variant at all: not allele-selective by any reading of the words, and in neither answer.
+    {
+        const at = mkTrack(); at.snpindels = [snpAt(9, 'G', 'A')];
+        const mk = (name, seq, xi, len) => mkOligo({ name: name, targetSequence: seq }, xi, len);
+        const sel = [], rest = [];
+        // Three that discriminate.
+        for (let i = 0; i < 3; i++) sel.push(mk('sel' + i, MUT));
+        // One that targets the reference at the variant: the narrow non-selective case.
+        rest.push(mk('ref0', REF));
+        // Four tiled past the variant, with nothing under them: the common case on a real
+        // canvas, and the one that fell through both answers.
+        for (let i = 0; i < 4; i++) rest.push(mk('far' + i, 'ACGTTGCAAG', XI + 40 + i * 12, 10));
+        at.oligos = sel.concat(rest);
+
+        const said3 = [];
+        const g = { track: [at], setMessage: (m) => said3.push('' + m), wake() { },
+            setSelectedCompounds(x) { this.sel = x; } };
+        const run3 = (opts) => load('baja/manchester/menu/select-compounds-on-reference.js', g, opts);
+
+        let r3 = await run3({ mode: 'selective' });
+        const nSel = r3.selected;
+        ok(nSel === 3, 'the selective ones are selected: ' + nSel);
+
+        said3.length = 0;
+        r3 = await run3({ mode: 'not_selective' });
+        ok(r3.selected === rest.length,
+           'and NOT allele-selective selects all the rest, not just the narrow case: '
+           + r3.selected + ' of ' + rest.length);
+        ok(nSel + r3.selected === at.oligos.length,
+           'so the two add up to the whole canvas, which is the arithmetic that did not before: '
+           + nSel + ' + ' + r3.selected + ' = ' + at.oligos.length);
+        // And the number is explained, since 5 compounds is a number and "1 targets the
+        // reference, 4 sit on no variant" is an answer.
+        ok(/sit on no variant at all/.test(said3.join(' ')),
+           'the message says what the selection is made of: ' + said3.join(' ').slice(0, 180));
+        ok(/target the reference/.test(said3.join(' ')), 'both parts of it');
+
+        // THE NARROW QUESTION IS STILL ASKABLE, because "its target is the wild-type read at a
+        // variant it sits on" is a design that went wrong, while "it sits on no variant" is a
+        // design that was never about an allele. Those are different findings.
+        r3 = await run3({ mode: 'targets_reference' });
+        ok(r3.selected === 1, 'targets_reference selects only the narrow case: ' + r3.selected);
+        ok(g.sel[0].o.name === 'ref0', 'which is the one that targets the reference');
+
+        // A compound that cannot be answered is in NEITHER, so the counts may fall short of the
+        // total -- and the message says by how many rather than leaving a gap.
+        at.oligos = at.oligos.concat([mkOligo({ name: 'bare' })]);
+        said3.length = 0;
+        r3 = await run3({ mode: 'not_selective' });
+        ok(r3.selected === rest.length, 'an unreadable compound is not swept into the answer');
+        ok(/could not be compared/.test(said3.join(' ')), 'and is reported: ' + said3.join(' ').slice(-120));
+    }
 
     // ---- THE AS BADGE ---------------------------------------------------------------------------
     // Which compounds discriminate is a thing to SEE on a canvas of 210 of them; a selection
@@ -509,14 +579,19 @@ const MUT = REF.slice(0, 9) + 'A' + REF.slice(10);
     // not_selective, so asking the box for the ALLELE-SELECTIVE compounds would have selected
     // the non-selective ones and said so confidently. A default that absorbs a stale caller is
     // exactly the shape that hides this, so the names are pinned here instead.
-    const MODES = ['selective', 'not_selective'];
+    const MODES = ['selective', 'not_selective', 'targets_reference'];
     const act = fs.readFileSync('baja/manchester/menu/select-compounds-on-reference.js', 'utf8');
     const capSrc = fs.readFileSync('baja/manchester/menu/editor-capabilities.js', 'utf8');
     const menuSrc = fs.readFileSync('baja/manchester/menu/compounds-editor.js', 'utf8');
     for (const m of MODES) {
         ok(act.indexOf("'" + m + "'") >= 0, 'the action knows mode ' + m);
         ok(capSrc.indexOf("'" + m + "'") >= 0, 'the capability names mode ' + m);
-        ok(menuSrc.indexOf("mode: '" + m + "'") >= 0, 'a menu row passes mode ' + m);
+        // targets_reference is promptable but has no menu row of its own: the two rows cover
+        // the question people come to the menu with, and a third would be a distinction
+        // without an obvious label.
+        if (m !== 'targets_reference') {
+            ok(menuSrc.indexOf("mode: '" + m + "'") >= 0, 'a menu row passes mode ' + m);
+        }
     }
     for (const stale of ["mode: 'same'", "mode: 'differ'", "'same', 'differ'"]) {
         ok(capSrc.indexOf(stale) < 0 && menuSrc.indexOf(stale) < 0 && act.indexOf(stale) < 0,
