@@ -144,14 +144,32 @@ function () {
         }
         if (!tries.length) return { ref: '', alt: '', source: 'none', checked: false };
 
-        // What the track itself reads across the span the allele covers.
-        let have = '';
-        if (typeof readAt === 'function') {
-            for (let k = 0; k < tries[0].alt.length; k++) have += up(readAt(k));
+        // WHAT THE TRACK READS ACROSS THE SPAN THE REFERENCE ALLELE COVERS.
+        //
+        // AS MANY BASES AS THE REFERENCE IS LONG, NOT AS MANY AS THE ALTERNATE. This read
+        // alt.length bases and then compared them with ref, which is the same number only for
+        // a substitution. For CT>C it read one base and asked whether it equalled CT, which
+        // nothing can, so EVERY indel came back checked:false -- "the track reads C where the
+        // variant says CT, on either strand" -- and callers that refuse to design on an
+        // unconfirmed record refused all of them. The lengths differing is the whole point of
+        // an indel, so the span to read is the reference's.
+        //
+        // Enough bases for the longest reading are read once; each one is then compared over
+        // its own length.
+        let maxRef = 0, maxAlt = 0;
+        for (const c of tries) {
+            if (('' + c.ref).length > maxRef) maxRef = ('' + c.ref).length;
+            if (('' + c.alt).length > maxAlt) maxAlt = ('' + c.alt).length;
         }
+        let read = '';
+        if (typeof readAt === 'function') {
+            for (let k = 0; k < Math.max(maxRef, maxAlt); k++) read += up(readAt(k));
+        }
+        const have = read.slice(0, maxRef);
         if (usable(have)) {
             for (const c of tries) {
-                if (usable(c.ref) && c.ref.length === have.length && c.ref === have) {
+                const span = read.slice(0, ('' + c.ref).length);
+                if (usable(c.ref) && usable(span) && c.ref === span) {
                     return { ref: c.ref, alt: c.alt, source: c.source, checked: true };
                 }
             }
@@ -169,10 +187,11 @@ function () {
         // belong to this sequence' would stop being detectable at all. Asking it of the
         // frame's own reading keeps the claim worth making: this track reads the alt of the
         // change as it is written for this frame.
+        // The same correction here: the ALT is compared over the alternate's own length.
         const own = tries[0];
-        if (usable(have) && usable(own.alt) && own.alt !== own.ref
-            && own.alt.length === have.length && own.alt === have) {
-            return { ref: own.ref, alt: own.alt, source: own.source, checked: true, carries: 'alt', track_reads: have };
+        const ownAlt = read.slice(0, ('' + own.alt).length);
+        if (usable(ownAlt) && usable(own.alt) && own.alt !== own.ref && own.alt === ownAlt) {
+            return { ref: own.ref, alt: own.alt, source: own.source, checked: true, carries: 'alt', track_reads: ownAlt };
         }
         // Nothing agreed with the track: hand back the frame's own reading and say it is
         // unverified, so the caller can warn instead of pretending.

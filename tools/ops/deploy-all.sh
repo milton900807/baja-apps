@@ -3397,6 +3397,10 @@ fi
     "baja/manchester/menu/editor-capabilities.js:FIX THE COMPOUNDS: rebuild every" \
     "baja/manchester/menu/editor-capabilities.js:REPORTED FROM WHAT CHANGED, not from what was asked"
 
+  install_group "an indel allele is settled against the reference span" \
+    "baja/bio/track-strand.js:AS MANY BASES AS THE REFERENCE IS LONG, NOT AS MANY AS THE ALTERNATE" \
+    "baja/bio/track-strand.js:The same correction here: the ALT is compared over the alternate"
+
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
 #
 # A patch rather than a copy (manchester/karyotype.js is 20,000 lines and not otherwise part
