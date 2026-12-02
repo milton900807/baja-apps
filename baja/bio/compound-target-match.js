@@ -134,7 +134,18 @@ function () {
         return out;
     };
 
-    const spanOf = (o) => (o && o.xi != null && o.xf != null) ? ((o.xf - o.xi) + 1) : null;
+    // XF IS EXCLUSIVE ON AN OLIGO, and reading it as inclusive refused every compound on the
+    // canvas. A real one: xi 77562457, xf 77562477, a 20-base sequence. xf - xi is 20; the
+    // +1 this used to add made it 21, which then disagreed with the 20-base read and was
+    // reported as spanning an applied insertion or deletion. Nothing spanned anything -- all
+    // 210 compounds were refused by an off-by-one, and the message named a cause that was not
+    // there, which is why it took so long to see.
+    //
+    // Note that track.js stashes __genomicSpan as (xf - xi) + 1 and reads __genomicSite with
+    // getSequenceRange(xi, xf + 2); on that same compound those come out 21 and 22 against a
+    // 20-base oligo, so the convention is not written down consistently anywhere. The
+    // sequence length is the thing to trust, and the window below is sliced to match it.
+    const spanOf = (o) => (o && o.xi != null && o.xf != null) ? (o.xf - o.xi) : null;
     const vStart = (v) => (v && v.xi != null) ? v.xi : null;
     const vEnd = (v) => {
         if (!v) return null;
@@ -162,11 +173,13 @@ function () {
     // Returns { ok, ref, mut, at, why } where at is the offsets inside the window the variants
     // cover. Both strings are the stored sequence with the SETTLED alleles written in, so the
     // result is the same whether the track holds the reference or the sample.
-    const windows = (track, o, Strand) => {
-        const n = spanOf(o);
+    const windows = (track, o, Strand, len) => {
+        const n = (len != null) ? len : spanOf(o);
         if (!n || n < 1) return { ok: false, why: 'it has no span on the track' };
         let stored = '';
-        try { stored = dna(track.getSequenceRange(o.xi, o.xf + 1)); } catch (e) { stored = ''; }
+        // Sliced to the read's own length from xi, rather than to a span derived from xf: the
+        // two agree on a well-formed compound, and where they do not it is xf that is wrong.
+        try { stored = dna(track.getSequenceRange(o.xi, o.xi + n)); } catch (e) { stored = ''; }
         if (stored.length < n) {
             return {
                 ok: false,
@@ -303,7 +316,7 @@ function () {
             return { ok: false, name: name, why: 'the strand reader was not available' };
         }
 
-        const w = windows(track, o, Strand);
+        const w = windows(track, o, Strand, n);
         if (!w.ok) return { ok: false, name: name, why: w.why };
         if (!w.at.length) {
             // The variants are all outside the compared window, or change nothing there.
@@ -450,7 +463,7 @@ function () {
         COMP: COMP, bases: bases, dna: dna, Strand: Strand,
         splitReads: splitReads, targetOf: targetOf, targetReadsOf: targetReadsOf,
         variantsUnder: variantsUnder,
-        windows: (track, o) => windows(track, o, Strand),
+        windows: (track, o, len) => windows(track, o, Strand, len),
         classify: classify, isSelective: isSelective, isNotSelective: isNotSelective,
         scan: scan, markOn: markOn
     };

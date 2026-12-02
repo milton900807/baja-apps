@@ -51,9 +51,12 @@ const mkTrack = (seq, opts) => Object.assign({
         return s;
     }
 }, opts || {});
-// xf is INCLUSIVE, which is what makes the footprint xf - xi + 1.
+// XF IS EXCLUSIVE ON AN OLIGO: a real 20-base compound from the canvas has xi 77562457 and
+// xf 77562477, so xf - xi is the length. This fixture used to build xf as xi + len - 1, the
+// inclusive reading, and that is why every test here passed while every compound on the real
+// canvas was refused: the fixture encoded my assumption instead of the data.
 const mkOligo = (fields, xi, len) => Object.assign({
-    name: 'oligo', xi: (xi == null ? XI : xi), xf: (xi == null ? XI : xi) + ((len == null ? 20 : len) - 1)
+    name: 'oligo', xi: (xi == null ? XI : xi), xf: (xi == null ? XI : xi) + (len == null ? 20 : len)
 }, fields);
 // A G>A at index 9 of the window. reference/alternate are the PLUS-strand pair, which is what
 // a variant from a VCF or ClinVar carries.
@@ -66,6 +69,77 @@ const MUT = REF.slice(0, 9) + 'A' + REF.slice(10);
 
 (async () => {
     const M = await load('baja/bio/compound-target-match.js');
+
+    // ---- A REAL COMPOUND OFF THE CANVAS -----------------------------------------------------
+    // Everything below this was written against a fixture I built from my own reading of the
+    // coordinates, and all of it passed while all 210 compounds on the real canvas were
+    // refused. So the real thing is pinned here, field for field as it was dumped:
+    //
+    //   xi 77562457, xf 77562477, a 20-base sequence, strand -1, no targetSequence at all,
+    //   linkSnpindels ["NM_004863.4:c.778G>A_C->T_target_variant"]
+    //
+    // xf - xi is 20 and equals the sequence length, so XF IS EXCLUSIVE. Read as inclusive it
+    // gives 21, which disagreed with the 20-base read and was reported as spanning an applied
+    // insertion or deletion. Nothing spanned anything. An off-by-one refused the whole canvas
+    // and the message blamed an indel that did not exist.
+    {
+        const REAL_XI = 77562457, REAL_XF = 77562477;
+        const REAL_SEQ = 'ATGATTCAGTTTATCACTCA';            // what the compound carries
+        const REAL_TRACK = 'ATGATTCAGTTCATCACTCAGA';        // what the track reads there
+        ok(REAL_XF - REAL_XI === REAL_SEQ.length,
+           'xf - xi is the length, so xf is exclusive: ' + (REAL_XF - REAL_XI) + ' vs ' + REAL_SEQ.length);
+
+        const rt = {
+            name: 'SPTLC2', xi: REAL_XI, sequence: REAL_TRACK.split(''), snpindels: [], oligos: [],
+            strand: -1, gene_strand: -1,
+            getSequenceRange(a, b) {
+                let out = '';
+                for (let i = Math.floor(a) - this.xi; i < Math.floor(b) - this.xi; i++) {
+                    if (this.sequence[i]) out += this.sequence[i];
+                }
+                return out;
+            }
+        };
+        // c.778G>A on a minus-strand gene reads C->T in the track frame, which is what the
+        // compound's own linkSnpindels records, and the track does read C there.
+        rt.snpindels = [{
+            name: 'NM_004863.4:c.778G>A', type: 'snp',
+            xi: REAL_XI + 11, xf: REAL_XI + 11, reference: 'G', alternate: 'A'
+        }];
+        const real = {
+            name: REAL_SEQ, id: 'mwk3zjere85aq8', xi: REAL_XI, xf: REAL_XF, strand: -1,
+            type: 'gapmer', sequence: REAL_SEQ, synthesisSequence: REAL_SEQ
+        };
+
+        // The rule, stated as asked: mutate the track with the snpindel, and if that is the
+        // compound's sequence, it is allele-selective.
+        const w = M.windows(rt, real, REAL_SEQ.length);
+        ok(w.ok, 'the two copies can be built across it: ' + (w.why || ''));
+        ok(w.ref === 'ATGATTCAGTTCATCACTCA', 'the reference copy is the track as it reads: ' + w.ref);
+        ok(w.mut === REAL_SEQ, 'and the mutant copy IS the compound sequence: ' + w.mut);
+
+        const v = M.classify(rt, real, [rt]);
+        ok(v.ok, 'it is no longer refused: ' + (v.why || ''));
+        ok(v.verdict === 'selective', 'and it is allele-selective, which it is: ' + v.verdict);
+        ok(v.mutMismatches === 0 && v.refMismatches === 1,
+           'perfect on the mutant copy, one off the reference: '
+           + v.mutMismatches + '/' + v.refMismatches);
+        ok(real.__alleleSelective === undefined, 'classify alone does not mark it');
+        M.scan([{ o: real, t: rt }], [rt]);
+        ok(real.__alleleSelective === true, 'and a scan marks it, so the AS badge draws');
+
+        // It has NO targetSequence: the reads come from sequence and synthesisSequence. A
+        // version of this that only looked at targetSequence would find nothing to compare.
+        ok(!('targetSequence' in real), 'this compound carries no targetSequence at all');
+        ok(M.targetReadsOf(real).indexOf(REAL_SEQ) >= 0, 'and its read is still found');
+
+        // AND THE COPY-TARGET PAIR IS EXPLAINED. There was never two sequences in one field:
+        // the name IS the mutant read, and with no targetSequence the target is derived from
+        // the track, which is the reference read. Copy writes name + TAB + target, so the pair
+        // was those two columns.
+        ok(real.name === REAL_SEQ, 'the name is the mutant read');
+        ok(w.ref !== real.name, 'and the track-derived target is the reference read, a different string');
+    }
 
     // ---- THE QUESTION ONLY EXISTS WHERE THERE IS A MUTATION ---------------------------------
     // This is the one the first version got wrong for most of a library: a compound matching

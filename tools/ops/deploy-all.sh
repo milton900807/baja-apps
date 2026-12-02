@@ -3307,6 +3307,7 @@ fi
   install_group "an AS badge on every allele-selective compound" \
     "flexigraph/oligo.js:---- THE AS BADGE ----" \
     "baja/bio/compound-target-match.js:MARK THE COMPOUND WITH ITS VERDICT, so the canvas can draw an AS badge" \
+    "baja/bio/compound-target-match.js:XF IS EXCLUSIVE ON AN OLIGO, and reading it as inclusive refused every compound" \
     "baja/manchester/menu/select-compounds-on-reference.js:MARK ONLY: work out every verdict and draw the AS badges" \
     "baja/manchester/menu/compounds-editor.js:The badge rather than the selection" \
     "baja/manchester/menu/allele-selective-design.js:ALLELE-SELECTIVE BY CONSTRUCTION" \
