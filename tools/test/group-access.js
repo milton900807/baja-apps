@@ -188,6 +188,49 @@ ok(fn(abs(OTHER + '/projects/x.project'), M) === false,
        'a member written with stray spaces in the group file is still a member');
 }
 
+// ---- THROUGH THE WRAPPER THE READ ROUTES ACTUALLY CALL ---------------------------------
+//
+// Everything above runs groupGrantsAccess on its own, and that is how this test stayed green
+// while nothing worked: the routes do not call it, they call collabUserMayAccess, and whether
+// that wrapper ever reaches the group check is a separate fact. The live server reported the
+// group matching the path and the verdict still false, which is only possible if the wrapper
+// refuses before asking.
+//
+// The folder in that report had NO .share file at all, so that is the case tested here.
+{
+    const ca = src.indexOf('function collabUserMayAccess(');
+    const cb = src.indexOf('\n}\n', ca);
+    const WRAP = strip(src.slice(ca, cb + 3));
+
+    const encodeEmailStub = (e) => 'enc-' + ('' + e).toLowerCase();
+    const may = new Function('allGroups', 'fs', 'path', 'userData', 'pako', 'stringToBinary',
+        'encodeEmail',
+        GROUP_MAY + '\n' + body + '\n' + WRAP + '; return collabUserMayAccess;')(
+        () => GROUPS, fs, path, USERS,
+        { inflate: () => { throw new Error('not compressed'); } }, (x) => x, encodeEmailStub);
+
+    const OWN4 = 'e'.repeat(64);
+    put(OWN4 + '/projects/noshare.project', { kind: 'project', name: 'noshare', files: [] });
+    GROUPS.push({
+        slug: 'noshare', name: 'NoShare',
+        createdBy: 'owner@violetresearch.org',
+        members: ['owner@violetresearch.org', 'member@violetresearch.org'],
+        projects: [{ path: '/' + OWN4 + '/projects/noshare.project', owner: 'owner@violetresearch.org' }]
+    });
+    const target = abs(OWN4 + '/projects/noshare.project');
+    ok(!fs.existsSync(path.join(path.dirname(target), '.share')),
+       'the fixture has no .share file, which is the case the server reported');
+    ok(may(target, 'member@violetresearch.org') === true,
+       'a member reaches the project THROUGH the wrapper, with no .share file anywhere');
+    ok(may(target, 'stranger@violetresearch.org') === false,
+       'and somebody in no group still does not');
+
+    // And with a .share that does not name them, which must not shadow the group either.
+    fs.writeFileSync(path.join(path.dirname(target), '.share'), 'somebody@else.com\n');
+    ok(may(target, 'member@violetresearch.org') === true,
+       'nor does a .share that names somebody else hide the group');
+}
+
 // A group whose project file is gone grants the file nothing and does not throw.
 GROUPS.push({ slug: 'gone', name: 'Gone', members: [M],
     projects: [{ path: '/' + OWNER + '/projects/vanished.project' }] });
