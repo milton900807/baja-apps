@@ -302,6 +302,18 @@ try { fs.rmSync(USERS, { recursive: true, force: true }); } catch (e) { }
         ok(src.indexOf('This only answers about the caller.') >= 0,
            'and it answers only about the caller, so it is not an oracle about anybody else');
 
+        // ---- and the deploy proves the patch is the code that is running ----------------
+        //
+        // The patch steps print applied, skipped or REFUSED and are followed by "Everything else
+        // carries on", so a refusal does not stop a deploy that then ends saying it worked. Four
+        // rounds went into fixing code that was already right in git. The deploy now asks the
+        // restarted server for its own fingerprint, so this is reported where it happens.
+        const dep = fs.readFileSync(path.join(__dirname, '..', 'ops', 'deploy-all.sh'), 'utf8');
+        ok(dep.indexOf('/access/why') >= 0,
+           'the deploy asks the running server which code it is running');
+        ok(dep.toLowerCase().indexOf('the patch above did not land') >= 0,
+           'and says plainly when a piece is not live rather than ending on success');
+
         // The two spellings the old copies disagreed about, settled in the one place.
         ok(/lines\.includes\('\/public'\) \|\| lines\.includes\('public'\)/.test(src),
            'the shared check honours both spellings of public, so no route lost one');

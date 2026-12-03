@@ -3633,6 +3633,45 @@ print("  donation endpoint: stripeConfigured=%s  separate account=%s"
   fi
 fi
 
+# ---- proving the SERVER PATCH is the code that is running ---------------------
+#
+# The patch steps above print applied, skipped or REFUSED per piece, and a refusal is followed
+# by "Everything else carries on" -- which is right for a deploy and wrong for the person
+# reading it, because the deploy then ends saying it worked. A patch that did not land has now
+# cost four rounds of fixing code that was already correct in git.
+#
+# So the running server is ASKED. /access/why with no path prints its own functions back and
+# reports each fix by a feature its code contains, which is a fact about the process rather than
+# about this checkout.
+if [[ $DO_API -eq 1 && $DO_RESTART -eq 1 ]]; then
+  step "Checking the group access fix is the code that is running"
+  FP="$(curl -fsS "localhost:$PORT/access/why" -H "x-user-id: deploy@localhost" 2>/dev/null || true)"
+  if [[ -z "$FP" ]]; then
+    say "  /access/why did not answer. If this deploy was meant to install it, the patch did not land."
+  else
+    printf '%s' "$FP" | python3 -c '
+import json, sys
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    print("  /access/why answered something that is not JSON; the patch may be half applied.")
+    raise SystemExit(0)
+r = d.get("running") or {}
+if not r:
+    print("  /access/why answered without a running block: an older version of the route.")
+    raise SystemExit(0)
+bad = [k for k, v in r.items() if not v]
+for k in sorted(r):
+    print("  %-46s %s" % (k, "yes" if r[k] else "NO"))
+if bad:
+    print("  ^ the ones marked NO are not in the running code. The patch above did not land;")
+    print("    re-read the group access step and do not spend time on the application yet.")
+else:
+    print("  every piece of the group access fix is live in the running process.")
+' 2>/dev/null || say "  could not read the answer from /access/why."
+  fi
+fi
+
 # ---- proving the server serves it --------------------------------------------
 #
 # A file on disk is not the same claim as a file being served. baja-server hands modules
