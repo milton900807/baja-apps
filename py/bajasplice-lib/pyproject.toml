@@ -1,6 +1,6 @@
 [project]
 name = "bajasplice"
-version = "0.1.0"
+version = "3.4"
 description = "Sequence models for splice sites, exon inclusion, competing splice sites and TDP-43 cryptic exons"
 readme = "README.md"
 requires-python = ">=3.10"
