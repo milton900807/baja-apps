@@ -27,6 +27,7 @@ trained on, chr2/4 pick the checkpoint.
     bajasplice train exon --cryptic ~/ml/cryptic_biology/consensus_events.tsv
     bajasplice train exon --cryptic-only --cryptic a.tsv --cryptic b.tsv
     bajasplice train exon --cryptic-only --cryptic a.tsv --bajaclip TARDBP --bajaclip-ckpt bajaclip_v3.pt
+    bajasplice train exon --cryptic-only --cryptic a.tsv --cryptic-extra more.tsv
 
 The cryptic stage is trained from scratch by default. Starting it from the
 annotated-exon model was tried first and was worse than the baseline: on
@@ -293,6 +294,9 @@ def main():
     ap.add_argument("--lr", type=float, default=1e-3)
     ap.add_argument("--hidden", type=int, default=128)
     ap.add_argument("--cryptic", action="append", default=[], help="exon table(s): chrom, strand, start, end")
+    ap.add_argument("--cryptic-extra", action="append", default=[],
+                    help="more exon table(s) used for training and validation only. The test set stays "
+                         "the --cryptic exons, so runs with and without the extra exons are comparable")
     ap.add_argument("--cryptic-only", action="store_true", help="skip stage 1 and start from models/exon.pt")
     ap.add_argument("--cryptic-epochs", type=int, default=30)
     ap.add_argument("--cryptic-lr", type=float, default=1e-3)
@@ -347,6 +351,16 @@ def main():
     tab = pd.concat([read_cryptic(p, genome) for p in a.cryptic]).drop_duplicates().reset_index(drop=True)
     sp = by_split(tab)
     print(f"cryptic stage: {({k: len(v) for k, v in sp.items()})} exons by split", flush=True)
+    if a.cryptic_extra:
+        ext = pd.concat([read_cryptic(p, genome) for p in a.cryptic_extra]).drop_duplicates()
+        have = set(map(tuple, tab.to_numpy()))
+        ext = ext[[tuple(r) not in have for r in ext.to_numpy()]].reset_index(drop=True)
+        es = by_split(ext)
+        # an extra exon that overlaps a test exon would leak it into training under another pair of ends
+        for k in ("train", "val"):
+            sp[k] = pd.concat([sp[k], es[k]]).drop_duplicates().reset_index(drop=True)
+        print(f"extra exons (train and validation only): {len(es['train'])} train, {len(es['val'])} val; "
+              f"{len(es['test'])} on test chromosomes left out. Now {({k: len(v) for k, v in sp.items()})}", flush=True)
     kw = dict(window=a.cryptic_window, min_site=a.min_site)
     target = [r.strip().upper() for r in (a.bajaclip or "").split(",") if r.strip()]
     control = [r.strip().upper() for r in a.bajaclip_control.split(",") if r.strip() and r.strip().upper() not in target] if target else []

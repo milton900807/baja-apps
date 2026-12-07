@@ -487,3 +487,27 @@ annotated end need `--allow-annotated-end`. GC donors are not considered.
 Terminal cryptic exons that end in a polyadenylation site (STMN2 exon 2a) have
 no donor and cannot be found as a pair; `scan --rank acceptor` remains the tool
 for those.
+
+### Exon finder: results on held-out chromosomes (2026-12-07)
+
+Test: 90 TDP-43 repressed exons on chr1/3/5/7/9, each ranked against every candidate
+pair within 10 kb (median 74 pairs), candidate floor 0.0001. 82% of the exons have both
+sites above the floor; the rest count as misses for every method.
+
+| Recall | Weaker-site baseline | `exon_cryptic` |
+|---|---|---|
+| Top 1 | 21.1% | 30.0% |
+| Top 5 | 45.6% | 54.4% |
+| Top 10 | 53.3% | 67.8% |
+| Top 25 | 71.1% | 75.6% |
+
+Two additions were tried and did not help, so neither is the default:
+
+- BajaCLIP v3 predicted TARDBP binding (`--bajaclip TARDBP`): 30.0 / 56.7 / 64.4 / 75.6.
+  PTBP1, HNRNPC and FUS binding in its place land in the same range, so nothing is
+  specific to TDP-43.
+- 65 more training exons from two curated tables and the knockdown compendium
+  (`--cryptic-extra`): 28.9 / 53.3 / 62.2 / 75.6.
+
+Not yet measured: ranking across a whole gene, which is a harder search than a 10 kb
+window. The exon checkpoints are written to the data root and are not bundled.
