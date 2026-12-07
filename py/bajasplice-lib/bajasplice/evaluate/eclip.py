@@ -3,7 +3,6 @@
 
 The published per-RBP AUROC asks: can the model separate windows bound by RBP k
 from BACKGROUND windows? A model that only learns "is this region bound by
-from bajasplice.config import paths
 anything" scores well on that for every RBP, without distinguishing one RBP
 from another.
 
@@ -18,6 +17,8 @@ Two things are measured here:
      window is a real binding site, so the shared bindability axis is held
      constant and only RBP identity can help.
 """
+
+from bajasplice.config import paths
 import numpy as np, pandas as pd, torch, os, sys, json
 from sklearn.metrics import roc_auc_score
 from scipy.stats import wilcoxon

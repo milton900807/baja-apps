@@ -3,7 +3,6 @@
 
 Fixes a leak in the first pass: the exon's marginal responsiveness was computed
 from the full truth matrix, including the RBP being scored. Here the control is
-from bajasplice.config import paths
 leave-one-RBP-out, so it cannot see the column it is being compared on.
 
 Reports, on held-out chromosomes:
@@ -13,6 +12,8 @@ Reports, on held-out chromosomes:
   and the same restricted to the RBPs with the strongest knockdown effects,
   where sequence signal should be easiest to find if it exists at all.
 """
+
+from bajasplice.config import paths
 import numpy as np, os, json, sys, torch
 from torch.utils.data import DataLoader
 from sklearn.metrics import roc_auc_score

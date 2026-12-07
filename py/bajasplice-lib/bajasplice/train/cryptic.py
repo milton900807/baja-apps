@@ -407,6 +407,13 @@ def main(argv=None):
     res = fit_and_evaluate(feat, cols)
     report(res, feat=feat, cols=cols)
 
+    # WRITTEN BEFORE THE VERDICT, not after. This table is the diagnostic for a
+    # model that LOST, so gating it behind the save path withheld it in exactly
+    # the case it exists for.
+    if args.out:
+        res["oof"].to_csv(args.out, sep="\t", index=False)
+        print(f"per-candidate table written to {args.out}")
+
     m, b = res["model_recall"], res["baseline_recall"]
     wins = sum(m[k] > b[k] for k in TOP_K)
     out_model = args.out_model or (paths().models / MODEL_NAME)
@@ -425,9 +432,6 @@ def main(argv=None):
     save_model(res, str(out_model))
     print(f"\nmodel written to {out_model}")
     print(f"  use it with:  bajasplice scan --gene <GENE> --cryptic")
-    if args.out:
-        res["oof"].to_csv(args.out, sep="\t", index=False)
-        print(f"per-candidate table written to {args.out}")
     return None
 
 
