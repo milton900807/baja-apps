@@ -45,6 +45,7 @@ PREPARE = {
 TRAIN = {
     "cryptic": "bajasplice.train.cryptic",
     "splicesite": "bajasplice.train.splicesite",
+    "exon": "bajasplice.train.exon",
     "psi": "bajasplice.train.psi",
     "altss": "bajasplice.train.altss",
     "rbp": "bajasplice.train.rbp",
@@ -141,6 +142,8 @@ def main(argv=None):
 
     # options after the step belong to the step's own parser, so collect them
     # here rather than letting the top-level parser reject them
+    sub.add_parser("exons", help="find candidate exons, acceptor and donor together",
+                   add_help=False)
     args, extra = p.parse_known_args(argv)
 
     if args.cmd == "config":
@@ -179,6 +182,10 @@ def main(argv=None):
         from bajasplice import untrusted
         sys.argv = ["bajasplice untrusted"] + extra
         return untrusted.main()
+    if args.cmd == "exons":
+        from bajasplice import exons
+        sys.argv = ["bajasplice exons"] + extra
+        return exons.main()
     if args.cmd == "cis":
         from bajasplice import cis
         sys.argv = ["bajasplice cis"] + extra

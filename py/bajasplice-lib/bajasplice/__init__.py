@@ -23,7 +23,7 @@ Mouse (BajaSpliceMM) is the same package run as another species:
 from bajasplice.config import (configure, paths, split_of, species, set_species,
                               TEST_CHROMS, VAL_CHROMS, MAIN_CHROMS)
 
-__version__ = "0.1.0"
+__version__ = "3.4"
 __all__ = ["configure", "paths", "split_of", "species", "set_species",
            "TEST_CHROMS", "VAL_CHROMS",
            "MAIN_CHROMS", "__version__"]

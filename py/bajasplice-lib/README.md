@@ -450,3 +450,40 @@ in the module that hit it.
   is the genomic RIGHT end of the intron. Scoring both ends as if plus-strand
   mis-scores every minus-strand intron and still returns plausible numbers; the
   MANE positive control (both sites ~0.9997) is what catches it.
+
+## Finding exons: acceptor and donor together
+
+`bajasplice scan --rank` scores one splice site at a time. A cryptic exon is a
+pair of weak sites, so `bajasplice exons` scores the pair: it keeps the trunk
+features of the splice-site network, pairs every candidate acceptor with every
+donor that would make an exon of 25 to 500 nt, and scores each pair with a small
+network (ExonNet) over the features at both sites, across the exon body and
+across 100 nt of intron on each side, plus length and UG-repeat content.
+
+```bash
+bajasplice train exon                                  # stage 1: annotated internal exons -> models/exon.pt
+bajasplice train exon --cryptic-only --min-site 0.0001 --cryptic consensus_events.tsv   # -> models/exon_cryptic.pt
+bajasplice exons --gene UNC13A --top 20 --min-site 0.0001 --full-annotation
+bajasplice exons --region chr8:79611000-79620000:+ --model exon
+bajasplice exons --gene STMN2 --baseline               # no exon model: weaker of the two site probabilities
+```
+
+Each row is one exon with its acceptor, its donor, the exon interval, the pair
+score, both site probabilities and the UG-repeat share of the downstream 100 nt.
+
+What to read in the training output: the rank of the true pair among all
+candidate pairs in its own window (top-1, top-5), next to the same ranking by
+the weaker site probability. If the pair model does not beat that line it has
+added nothing. Test chromosomes are chr1/3/5/7/9 as everywhere else.
+
+The cryptic model is trained from scratch on released exons, each against every
+candidate pair within 10 kb, and scan with the same `--min-site` it was trained
+at. Its checkpoints live in the data root (`models/exon.pt`, `models/exon_cryptic.pt`)
+and are not bundled with the package.
+
+Limits. `exon_cryptic` is fitted to TDP-43 repressed exons, so it answers "does
+this look like one of those", not "is this cryptic" in general. Exons with one
+annotated end need `--allow-annotated-end`. GC donors are not considered.
+Terminal cryptic exons that end in a polyadenylation site (STMN2 exon 2a) have
+no donor and cannot be found as a pair; `scan --rank acceptor` remains the tool
+for those.
