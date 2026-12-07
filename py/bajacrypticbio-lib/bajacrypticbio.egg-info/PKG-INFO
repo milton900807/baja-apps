@@ -1,0 +1,93 @@
+Metadata-Version: 2.4
+Name: bajacrypticbio
+Version: 0.1.0
+Summary: Cryptic exons repressed by TDP-43: find candidates, and predict the residual protein level at which each would be released
+Requires-Python: >=3.9
+Description-Content-Type: text/markdown
+Requires-Dist: numpy
+Requires-Dist: pandas
+Provides-Extra: dev
+Requires-Dist: pytest; extra == "dev"
+
+# bajacrypticbio
+
+Cryptic exons repressed by TDP-43: find candidates, and predict the residual
+TDP-43 level at which each would be released.
+
+Two stages, chained rather than merged, because neither answers the other's
+question:
+
+| Stage | Question | Tool |
+| --- | --- | --- |
+| find | which candidate exons sit in this region | BajaSplice exon model |
+| threshold | how much TDP-43 must be lost to release one | UG tract occupancy |
+
+Splice-site strength does not predict thresholds (|rho| <= 0.12 against T50) and
+predicted binding does not identify exons (adds 0.01 AUC, inside the spread of
+control RBPs). Feature-level fusion of the two was tested and did not help.
+
+## Install
+
+    pip install -e py/bajacrypticbio-lib
+
+## Use
+
+    bajacrypticbio find --gene STMN2
+    bajacrypticbio find --region chr19:17641000-17644000 --top 30
+    bajacrypticbio score candidates.tsv --zero-based --out scored.tsv
+    bajacrypticbio calibration
+
+```python
+import bajacrypticbio as bcb
+df = bcb.find(gene="UNC13A", top=20)
+```
+
+## The occupancy score
+
+    S = sum_i  L_i^4 / (24^4 + L_i^4)  *  exp(-|d_i| / 100)
+
+over UG tracts, with distances from the acceptor. K = 24 nt is twelve UG units.
+Parameters were fitted by nested cross-validation against measured T50, with
+selection inside the training folds and a null built by running the whole
+procedure on shuffled thresholds.
+
+- cross-validated Spearman +0.546 (events, n=80) and +0.574 (genes, n=67), P = 0.005
+- full-data rho against T50: -0.573
+- independent check: BajaCLIP TARDBP max-pooled over +-200 nt at the acceptor
+  gives -0.463 and agrees with this score at +0.63
+
+Higher occupancy means a lower threshold: more depletion before release.
+
+Earlier attempts failed on functional form, not biology. On the same exons the
+longest tract alone gives -0.396, tract count +0.271, and total UG nucleotides
+-0.001. Summing raw lengths across tracts cancels the signal.
+
+## What this does not tell you
+
+Whether a candidate is actually used. About 364,000 loci in expressed genes
+score as high as the 381 known cryptic exons, so the output is "if this one is
+repressed, here is its threshold", not "this one is repressed". The exon model
+was trained on used exons against unlabeled negatives from the same introns,
+some of which are presumably usable exons that happen not to be used.
+
+## Registering as a bajasplice subcommand
+
+In `bajasplice/cli.py`, alongside the existing `sub.add_parser` calls:
+
+    sub.add_parser("cryptic", help="cryptic exons and their TDP-43 thresholds",
+                   add_help=False)
+
+and in the dispatch block:
+
+    elif args.cmd == "cryptic":
+        from bajacrypticbio import cli as cryptic_cli
+        return cryptic_cli.main(rest)
+
+## Coordinate conventions
+
+`score_region` reports a **1-based** `exon_start`; BED files and
+`cryptic_coords.tsv` are **0-based**. `score_sites` takes
+`exon_start_is_one_based` and defaults to True. Every call checks that AG sits
+immediately before the exon and warns when under 80% pass. Three separate
+coordinate bugs during development each produced plausible wrong numbers, which
+is why the check runs on every call rather than in tests alone.

@@ -1,0 +1,15 @@
+README.md
+pyproject.toml
+bajacrypticbio/__init__.py
+bajacrypticbio/cli.py
+bajacrypticbio/find.py
+bajacrypticbio/occupancy.py
+bajacrypticbio.egg-info/PKG-INFO
+bajacrypticbio.egg-info/SOURCES.txt
+bajacrypticbio.egg-info/dependency_links.txt
+bajacrypticbio.egg-info/entry_points.txt
+bajacrypticbio.egg-info/requires.txt
+bajacrypticbio.egg-info/top_level.txt
+bajacrypticbio/weights/__init__.py
+bajacrypticbio/weights/calibration.tsv
+tests/test_occupancy.py

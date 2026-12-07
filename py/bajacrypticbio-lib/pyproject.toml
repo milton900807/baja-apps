@@ -1,0 +1,22 @@
+[project]
+name = "bajacrypticbio"
+version = "0.1.0"
+description = "Cryptic exons repressed by TDP-43: find candidates, and predict the residual protein level at which each would be released"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+    "numpy",
+    "pandas",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+bajacrypticbio = "bajacrypticbio.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["bajacrypticbio*"]
+
+[tool.setuptools.package-data]
+"bajacrypticbio.weights" = ["*.tsv"]
