@@ -144,6 +144,8 @@ def main(argv=None):
     # here rather than letting the top-level parser reject them
     sub.add_parser("exons", help="find candidate exons, acceptor and donor together",
                    add_help=False)
+    sub.add_parser("cryptic", help="cryptic exons repressed by TDP-43, with predicted thresholds",
+                   add_help=False)
     args, extra = p.parse_known_args(argv)
 
     if args.cmd == "config":
@@ -190,6 +192,10 @@ def main(argv=None):
         from bajasplice import cis
         sys.argv = ["bajasplice cis"] + extra
         return cis.main()
+    if args.cmd == "cryptic":
+        # bajacrypticbio.cli.main takes argv directly, so no sys.argv rewrite
+        from bajacrypticbio import cli as cryptic_cli
+        return cryptic_cli.main(extra, prog=f"{species().command} cryptic")
     return 0
 
 
