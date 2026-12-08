@@ -113,3 +113,13 @@ def test_an_annotated_repressor_exon_needs_include_annotated():
     assert len(E) == 1 and (E.exon_start[0], E.exon_end[0]) == (1201, 1300)
     assert not E.acceptor_novel[0] and not E.donor_novel[0]
     assert summ["annotated_sites_included"] and summ["reverse"]["exons"] == 0
+
+
+def test_unplaced_scaffolds_are_left_out():
+    """A primary-assembly FASTA has no chr9_KI270718v1_random; an exon called there crashed the sequence step."""
+    J = toy()
+    t = pd.concat([J.table, J.table.assign(chrom="chr9_KI270718v1_random")], ignore_index=True)
+    J2 = Junctions(t, np.vstack([J.R, J.R]), [0, 1, 2], [3, 4, 5], total=np.full(6, 1e6))
+    assert J2.n_off_main == 5 and set(J2.table.chrom) == {"chr1"}
+    E, S, summ = identify(J2)
+    assert len(E) == 1 and summ["junctions_on_unplaced_scaffolds_left_out"] == 5

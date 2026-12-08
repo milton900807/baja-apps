@@ -41,6 +41,9 @@ import re
 import numpy as np
 import pandas as pd
 
+# Assembled chromosomes only. Junction files also carry unplaced scaffolds (chr9_KI270718v1_random),
+# which a primary-assembly FASTA does not hold, so an exon called there cannot be read back or annotated.
+MAIN_CHROM = re.compile(r"^(chr)?(\d+|X|Y)$")
 LEN_MIN, LEN_MAX = 25, 500
 MIN_READS = 2          # reads for a sample to count as supporting a junction
 FOLD = 3.0             # loss over control, in reads per million junction reads
@@ -58,9 +61,12 @@ class Junctions:
     """
 
     def __init__(self, table, R, loss, control, total=None, source=""):
-        self.table = table.reset_index(drop=True)
-        self.R = np.asarray(R, np.float32)
-        tot = np.asarray(total if total is not None else self.R.sum(0), np.float64)
+        R = np.asarray(R, np.float32)
+        tot = np.asarray(total if total is not None else R.sum(0), np.float64).copy()   # library size counts every junction
+        main = table.chrom.astype(str).str.match(MAIN_CHROM).to_numpy()
+        self.n_off_main = int((~main).sum())
+        self.table = table[main].reset_index(drop=True)
+        self.R = R[main]
         tot[tot == 0] = 1.0
         self.X = (self.R / tot * 1e6).astype(np.float32)
         self.loss, self.control = np.asarray(loss, int), np.asarray(control, int)
@@ -70,7 +76,7 @@ class Junctions:
 
     def swapped(self):
         j = Junctions.__new__(Junctions)
-        j.table, j.R, j.X, j.source = self.table, self.R, self.X, self.source
+        j.table, j.R, j.X, j.source, j.n_off_main = self.table, self.R, self.X, self.source, self.n_off_main
         j.loss, j.control = self.control, self.loss
         return j
 
@@ -307,7 +313,8 @@ def assemble(J, calls, len_min=LEN_MIN, len_max=LEN_MAX, require_novel=True):
 
 def summarize(J, fold=FOLD, min_reads=MIN_READS, len_min=LEN_MIN, len_max=LEN_MAX, require_novel=True):
     """Forward and reverse counts, the dataset's own false-positive estimate."""
-    out = {"source": J.source, "annotated_sites_included": not require_novel, "n_loss": int(len(J.loss)), "n_control": int(len(J.control)),
+    out = {"source": J.source, "annotated_sites_included": not require_novel,
+           "junctions_on_unplaced_scaffolds_left_out": int(getattr(J, "n_off_main", 0)), "n_loss": int(len(J.loss)), "n_control": int(len(J.control)),
            "junctions": int(len(J.table)),
            "novel_junctions": int((J.table.left_novel | J.table.right_novel).sum())}
     for name, jj in (("forward", J), ("reverse", J.swapped())):
