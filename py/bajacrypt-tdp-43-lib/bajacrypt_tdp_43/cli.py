@@ -4,13 +4,21 @@ import argparse
 import sys
 
 
+FIND = "find-exon-from-sequence-only"      # was `find`; the name now says what the command can and cannot know
+
+
 def main(argv=None, prog="bajacrypt-tdp-43"):
     """`prog` lets bajasplice present this as `bajasplice cryptic` in help text."""
     p = argparse.ArgumentParser(prog=prog,
                                 description="Cryptic exons repressed by TDP-43: candidates and their thresholds")
     sub = p.add_subparsers(dest="cmd", required=True)
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "find":
+        print(f"`find` is now `{FIND}`; running that", file=sys.stderr)
+        argv[0] = FIND
 
-    f = sub.add_parser("find", help="candidate cryptic exons in a gene or region, with predicted thresholds")
+    f = sub.add_parser(FIND, help="candidate exons in a gene or region from sequence alone: where an exon could be, "
+                                  "not whether TDP-43 represses one. `identify` calls repressor exons from RNA-seq")
     f.add_argument("--gene")
     f.add_argument("--region", help="chrom:start-end")
     f.add_argument("--top", type=int, default=20)
@@ -91,7 +99,7 @@ def main(argv=None, prog="bajacrypt-tdp-43"):
         return _identify(a, pd)
     if a.cmd == "merge":
         return _merge(a, pd)
-    if a.cmd == "find":
+    if a.cmd == FIND:
         if not (a.gene or a.region):
             sys.exit("give --gene or --region")
         from .find import find

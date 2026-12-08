@@ -21,8 +21,8 @@ control RBPs). Feature-level fusion of the two was tested and did not help.
 
 ## Use
 
-    bajacrypt-tdp-43 find --gene STMN2
-    bajacrypt-tdp-43 find --region chr19:17641000-17644000 --top 30
+    bajacrypt-tdp-43 find-exon-from-sequence-only --gene STMN2
+    bajacrypt-tdp-43 find-exon-from-sequence-only --region chr19:17641000-17644000 --top 30
     bajacrypt-tdp-43 score candidates.tsv --zero-based --out scored.tsv
     bajacrypt-tdp-43 calibration
     bajacrypt-tdp-43 calibration --plot ladder.png      # measured T50 against occupancy and predicted band
@@ -36,7 +36,11 @@ df = bcb.find(gene="UNC13A", top=20)
 
 ## Identify: calling repressor exons from RNA-seq
 
-`find` ranks what could be a repressor exon. `identify` calls the ones that behave like one:
+`find-exon-from-sequence-only` ranks what could be an exon. (It was called `find`, which
+still works and says so; the Python function is still `find`.) The name is the caveat: it
+sees sequence, so it cannot tell a TDP-43 exon from any other, and it cannot see an exon
+without a donor such as STMN2 exon 2a. `identify` calls the exons that behave like
+repressor exons:
 spliced in when TDP-43 is lost and not when it is present. It starts from junction reads,
 and only afterwards asks the sequence models about the exons it has called.
 

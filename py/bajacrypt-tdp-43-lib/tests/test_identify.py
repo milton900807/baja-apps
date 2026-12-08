@@ -182,3 +182,16 @@ def test_pooled_tier_is_switched_off_when_the_swapped_run_is_as_rich():
     E, S, summ = identify(J)
     assert len(E) == 0 and summ["pooled_min_reads"] == 0
     assert choose_pooled(thin(4)) == 0                       # fewer than five exons is too few to judge
+
+
+def test_find_is_named_for_what_it_knows_and_the_old_name_still_runs(capsys):
+    from bajacrypt_tdp_43.cli import FIND, main
+    assert FIND == "find-exon-from-sequence-only"
+    for name in (FIND, "find"):
+        with pytest.raises(SystemExit) as e:
+            main([name])                                  # no --gene or --region
+        assert "give --gene or --region" in str(e.value)
+    assert f"`find` is now `{FIND}`" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        main(["--help"])
+    assert FIND in capsys.readouterr().out
