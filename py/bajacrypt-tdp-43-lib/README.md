@@ -25,6 +25,7 @@ control RBPs). Feature-level fusion of the two was tested and did not help.
     bajacrypt-tdp-43 find --region chr19:17641000-17644000 --top 30
     bajacrypt-tdp-43 score candidates.tsv --zero-based --out scored.tsv
     bajacrypt-tdp-43 calibration
+    bajacrypt-tdp-43 calibration --plot ladder.png      # measured T50 against occupancy and predicted band
     bajacrypt-tdp-43 identify --recount3 DIR --study SRP185789 --groups groups.tsv --out run1
     bajacrypt-tdp-43 merge nuclei=run1 knockdown=run2 --out merged.tsv
 
@@ -178,6 +179,11 @@ procedure on shuffled thresholds.
   gives -0.463 and agrees with this score at +0.63
 
 Higher occupancy means a lower threshold: more depletion before release.
+
+How far this goes: the predicted T50 is off by 8.4 points on average, against 10.3 for a
+constant guess, on a ladder that runs from 9 to 58. The top occupancy quartile is reliable
+(18 of 20 exons have a measured T50 below the median). The two lowest quartiles cannot be
+told apart and their medians are in the wrong order. `calibration --plot` draws this.
 
 Earlier attempts failed on functional form, not biology. On the same exons the
 longest tract alone gives -0.396, tract count +0.271, and total UG nucleotides

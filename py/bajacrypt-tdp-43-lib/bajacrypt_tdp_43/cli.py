@@ -22,7 +22,9 @@ def main(argv=None, prog="bajacrypt-tdp-43"):
     s.add_argument("--zero-based", action="store_true", help="exon_start is 0-based (BED), not 1-based")
     s.add_argument("--out")
 
-    sub.add_parser("calibration", help="show the calibration set and its validation figures")
+    cal = sub.add_parser("calibration", help="show the calibration set and its validation figures")
+    cal.add_argument("--plot", metavar="FILE", help="also draw measured T50 against occupancy and against the predicted "
+                                                    "band (png, pdf or svg; needs matplotlib)")
 
     i = sub.add_parser("identify", help="call repressor exons from RNA-seq junctions (TDP-43 loss against control), "
                                         "then annotate them from sequence")
@@ -75,6 +77,13 @@ def main(argv=None, prog="bajacrypt-tdp-43"):
         r = c.occupancy.rank().corr(c.T50.rank())
         print(f"rho(occupancy, T50) on the calibration set: {r:+.3f}")
         print(c.describe()[["occupancy", "T50"]].to_string())
+        if a.plot:
+            try:
+                from .plot import plot_calibration
+                m = plot_calibration(a.plot)
+            except ImportError:
+                sys.exit("--plot needs matplotlib:  pip install matplotlib")
+            print(f"\nwrote {a.plot}: mean error {m['mae']:.1f} points against {m['mae_constant']:.1f} for a constant guess")
         return 0
 
     import pandas as pd
