@@ -193,8 +193,8 @@ def main(argv=None):
         sys.argv = ["bajasplice cis"] + extra
         return cis.main()
     if args.cmd == "cryptic":
-        # bajacrypticbio.cli.main takes argv directly, so no sys.argv rewrite
-        from bajacrypticbio import cli as cryptic_cli
+        # bajacrypt_tdp_43.cli.main takes argv directly, so no sys.argv rewrite
+        from bajacrypt_tdp_43 import cli as cryptic_cli
         return cryptic_cli.main(extra, prog=f"{species().command} cryptic")
     return 0
 
