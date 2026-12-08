@@ -719,14 +719,19 @@ function (lib_id, file_id) {
                     label: 'Select all',
                     ionfunction: createIonFunction(async () => {
 
+                        // SELECT ALL SAID A NUMBER AND SELECTED NOTHING: setSelectedCompounds assigns the
+                        // array and nothing else, while the canvas and the selection window both read each
+                        // compound's own flag. The lasso is the one path that flagged, which is why it was
+                        // the only thing the panel ever showed.
                         let total = []
                         for (let t of graph.track) {
                             for (let o of t.oligos) {
                                 total.push({ 'o': o, 't': t })
                             }
                         }
-                        graph.setSelectedCompounds(total)
-                        graph.setMessage('Total selected: ' + total.length);
+                        const __did = await exec('baja/chem/select-compounds-set.js', graph, total, {});
+                        graph.setMessage('Total selected: ' + ((__did && __did.drawn) || 0)
+                            + ((__did && __did.why) ? ('. ' + __did.why) : ''));
                         graph.currentShape = null;
                     })
                 },

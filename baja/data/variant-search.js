@@ -148,8 +148,135 @@ function (graph, options) {
         return rec;
     };
 
+    // ---- IS THIS CHANGE ALREADY ON A TRACK? ------------------------------------------------
+    //
+    //   const hits = VS.findPlaced(tracks, 'rs752351930');
+    //   // -> [{ track, v, rec, why }]
+    //
+    // Asked before anything is placed. "Put it on which track?" was the first thing somebody saw
+    // after naming a variant, whether or not that variant was already sitting on one of the
+    // tracks in front of them -- so the only way to find out was to add a second copy of it and
+    // notice. A track carrying the same change twice is worse than useless: every count is wrong
+    // by one and the two markers sit on the same base.
+    //
+    // THE SAME CHANGE IS WRITTEN SEVERAL WAYS AND THEY ALL HAVE TO MATCH. R237W and p.Arg237Trp
+    // are one change; so are c.709C>T written with and without the prefix. A match on the exact
+    // string somebody typed would miss the copy already there in nearly every case, because what
+    // is on the track was written by whatever put it there -- load-variants names a ClinVar
+    // record by its rsID, and variant-from-prompt names a described change formally.
+    //
+    // Deliberately NOT matched by position: two different changes at one base are two variants,
+    // and calling them the same because they share a coordinate would offer to navigate to the
+    // wrong one. Position is a corroboration, not an identity.
+    const AA3 = {
+        ala: 'A', arg: 'R', asn: 'N', asp: 'D', cys: 'C', gln: 'Q', glu: 'E', gly: 'G',
+        his: 'H', ile: 'I', leu: 'L', lys: 'K', met: 'M', phe: 'F', pro: 'P', ser: 'S',
+        thr: 'T', trp: 'W', tyr: 'Y', val: 'V', ter: '*', sec: 'U', pyl: 'O'
+    };
+
+    // The forms one written change can take, as a set of keys to compare. A change nobody can
+    // parse still yields its own text, so an exact repeat is still recognised.
+    // DOES THIS TEXT NAME A VARIANT AT ALL?
+    //
+    // variantKeys answers what a name might ALSO be written as, and always returns at least
+    // the text it was given, so it cannot be used to decide whether the text is a variant
+    // name in the first place. This is that question, and it is asked where a search found
+    // nothing: a query that names a variant can be OFFERED as something to add to a track,
+    // while a query that names a missing compound or a misspelled track must not be, because
+    // offering to add a variant called ASO-14 is worse than the refusal it replaces.
+    //
+    // Deliberately narrow. It wants the notations the designers and the databases actually
+    // write, and nothing that a gene symbol, an oligo name or an ordinary word could satisfy:
+    // a trailing residue or base is required, so A1 and ASO-123 are not variants and R237W is.
+    const looksLikeVariant = (text) => {
+        const raw = ('' + (text || '')).trim();
+        if (!raw) return false;
+        if (/^rs\s*\d+$/i.test(raw)) return true;                               // rs752351930
+        const bare = raw.replace(/^\s*[pcgmnr]\.\s*/i, '').replace(/[()\s]/g, '');
+        if (/^[A-Za-z]\d+([A-Za-z]|\*|=)$/.test(bare)) return true;              // R237W, K27M, R237*
+        const three = /^([A-Za-z]{3})(\d+)([A-Za-z]{3}|\*|=)$/.exec(bare);
+        // Arg237Trp only counts when both ends are real residues, so Foo123Bar is not one.
+        if (three && AA3[three[1].toLowerCase()]
+            && (three[3] === '*' || three[3] === '=' || AA3[three[3].toLowerCase()])) return true;
+        if (/^\d+[ACGTU]+>[ACGTU]+$/i.test(bare)) return true;                   // 83A>T, from c.83A>T
+        if (/^\d+(del|dup|ins)[ACGTU]*$/i.test(bare)) return true;               // 83delA, 112dup
+        if (/^\d+_\d+(del|dup|ins|delins)[ACGTU]*$/i.test(bare)) return true;    // 83_85del
+        return false;
+    };
+
+    const variantKeys = (text) => {
+        const raw = ('' + (text || '')).trim();
+        if (!raw) return [];
+        const keys = {};
+        const put = (k) => { const t = ('' + k).trim().toUpperCase(); if (t) keys[t] = true; };
+        put(raw);
+        // Prefixes are notation, not identity.
+        const bare = raw.replace(/^\s*[pcgmnr]\.\s*/i, '').replace(/[()\s]/g, '');
+        put(bare);
+
+        // A protein change, in either notation, reduced to the one-letter form.
+        const three = /^([A-Za-z]{3})(\d+)([A-Za-z]{3}|\*|=)$/.exec(bare);
+        if (three) {
+            const a = AA3[three[1].toLowerCase()];
+            const b = three[3] === '*' ? '*' : (three[3] === '=' ? three[1] : AA3[three[3].toLowerCase()]);
+            if (a && b) { put(a + three[2] + b); put('p.' + a + three[2] + b); }
+        }
+        const one = /^([A-Z])(\d+)([A-Z]|\*)$/.exec(bare.toUpperCase());
+        if (one) {
+            put(one[1] + one[2] + one[3]);
+            // And the formal spelling, so a track written by variant-from-prompt matches.
+            const back = (L) => {
+                for (const k in AA3) if (AA3[k] === L) return k.charAt(0).toUpperCase() + k.slice(1);
+                return '';
+            };
+            const a = back(one[1]), b = one[3] === '*' ? 'Ter' : back(one[3]);
+            if (a && b) { put(a + one[2] + b); put('p.' + a + one[2] + b); }
+        }
+        // An rsID is itself, with the prefix normalised: rs752351930, RS752351930, 752351930.
+        const rs = /^rs\s*(\d+)$/i.exec(bare);
+        if (rs) { put('rs' + rs[1]); }
+        else if (/^\d{4,}$/.test(bare)) { put('rs' + bare); }
+        return Object.keys(keys);
+    };
+
+    // WHOLE TOKENS, NOT SUBSTRINGS. "R237W" must not match "R237WX" and "rs752351930" must not
+    // match "rs7523519301", which is a different variant entirely -- and an rsID is a prefix of
+    // ten other rsIDs, so a substring match here would navigate to the wrong row.
+    const tokensOf = (text) => ('' + (text || '')).toUpperCase().split(/[^A-Z0-9*>=.]+/)
+        .map((t) => t.replace(/^[PCGMNR]\./, '').replace(/[.]+$/, ''))
+        .filter(Boolean);
+
+    const findPlaced = (tracks, text) => {
+        const keys = variantKeys(text);
+        if (!keys.length) return [];
+        const want = {};
+        for (const k of keys) want[k] = true;
+        const out = [];
+        for (const t of (tracks || [])) {
+            for (const v of ((t && t.snpindels) || [])) {
+                if (!v) continue;
+                let rec = null;
+                try { rec = recordOf(v); } catch (e) { rec = null; }
+                // Everything the thing that placed it chose to write down: load-variants puts the
+                // rsID in the name, variant-from-prompt puts the formal change in name and
+                // structure and the typed words in comment.
+                const hay = [rec && rec.name, rec && rec.annotations, v.structure, v.comment,
+                    v.name, v.id].filter(Boolean).join(' ');
+                const toks = tokensOf(hay);
+                let why = '';
+                for (const tok of toks) { if (want[tok]) { why = tok; break; } }
+                if (!why) continue;
+                out.push({ track: t, v: v, rec: rec, why: why });
+            }
+        }
+        return out;
+    };
+
     // Callers that only want the engine (a test, or another module) take it and stop here.
-    if (o.engineOnly) return { compileQuery: compileQuery, recordOf: recordOf, FIELDS: FIELDS, sideOf: sideOf };
+    if (o.engineOnly) {
+        return { compileQuery: compileQuery, recordOf: recordOf, FIELDS: FIELDS, sideOf: sideOf,
+            variantKeys: variantKeys, findPlaced: findPlaced, looksLikeVariant: looksLikeVariant };
+    }
 
     return (async () => {
         const tracks = (o.track ? [o.track] : (graph.track || [])).filter((t) => t && t.snpindels);

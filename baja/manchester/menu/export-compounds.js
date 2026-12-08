@@ -8,6 +8,7 @@ function (graph, opts) {
     //         'csv'   the design table: sequence, chemistry, score, GC, Tm, off-targets
     //         'fasta' sequences only
     // scope:  'selected' | 'all'   (selected, when anything is)
+    // track:  a track name, to export only the compounds on it
     //
     // Returns { wrote, skipped, reasons, file } and writes the file.
     //
@@ -23,28 +24,28 @@ function (graph, opts) {
         const format = ('' + (o.format || 'csv')).toLowerCase();
 
         const tracks = (graph.track || []).filter(Boolean);
-        const all = [];
-        for (const t of tracks) for (const c of (t.oligos || [])) all.push({ o: c, t: t });
 
-        // The same union the rest of the editor uses: a compound picked with the lasso and
-        // one picked by a filter are both "selected", and a person looking at a selection
-        // does not know which store it went into.
-        const selectedSet = () => {
-            const s = new Set();
-            for (const e of (graph.__lassoSelection || [])) { if (e && e.kind === 'oligo' && e.ref) s.add(e.ref); }
-            for (const e of (graph.selectedCompounds || [])) { if (e && e.o) s.add(e.o); }
-            return s;
-        };
-        const sel = selectedSet();
-        const wantSelected = (o.scope === 'selected') || (o.scope !== 'all' && sel.size > 0);
-        const rows = wantSelected ? all.filter((r) => sel.has(r.o)) : all;
+        // SCOPED IN ONE PLACE, shared with the Ask box so the count it previews and the
+        // rows this writes are decided by the same rule. Two copies of it is how a step
+        // previewing 1 compound writes 276.
+        const SCOPE = await exec('baja/bio/compound-export-scope.js');
+        const sc = SCOPE.resolve(graph, o);
+        const onTracks = sc.tracks;
+        const wantSelected = sc.usesSelection;
+        const rows = sc.rows;
 
         if (!rows.length) {
             return { wrote: 0, skipped: 0, reasons: {}, file: null,
-                note: wantSelected ? 'nothing is selected' : 'there are no compounds to export' };
+                tracks: onTracks ? onTracks.map((t) => t.name || 'unnamed') : null,
+                note: sc.note };
         }
 
-        const stem = ('' + (graph.file || (tracks[0] && tracks[0].name) || 'compounds'))
+        // NAMED AFTER THE TRACK IT CAME FROM. Two exports from one design both landing on
+        // idt-<design>.csv is how the second quietly replaces the first in the downloads
+        // folder, and nothing about the file says which track it holds.
+        const stem = ('' + ((onTracks && onTracks.length === 1 && onTracks[0].name)
+                || (onTracks && onTracks.length > 1 && o.track)
+                || graph.file || (tracks[0] && tracks[0].name) || 'compounds'))
             .replace(/\.[a-z0-9]+$/i, '').replace(/[^A-Za-z0-9._-]+/g, '-') || 'compounds';
         const seqOf = (c) => ('' + (c.sequence || c.seq || '')).trim();
         const nameOf = (c, i) => ('' + (c.name || c.id || ('compound-' + (i + 1)))).trim();
@@ -141,6 +142,7 @@ function (graph, opts) {
 
         const skippedTotal = Object.values(skipped).reduce((a, b) => a + b, 0);
         return { wrote: wrote, skipped: skippedTotal, reasons: skipped, file: file,
-            scope: wantSelected ? 'selected' : 'all', total: rows.length };
+            scope: wantSelected ? 'selected' : 'all', total: rows.length,
+            tracks: onTracks ? onTracks.map((t) => t.name || 'unnamed') : null };
     })();
 }

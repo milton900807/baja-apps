@@ -252,6 +252,30 @@ function (graph, genegraph_panel_layout, oligos, options) {
                 try { graph.setMouseMode('navigate'); graph.clearMouseListeners(); exec('baja/manchester/menu/mouse-over-highlight.js', graph, graph.genegraph_panel_layout); } catch (e) { }
             };
 
+            // ROOM FOR THE LABELS BEFORE THEY START ARRIVING.
+            //
+            // The gene symbols are drawn 30 px above each compound in 10 px type, and the
+            // designer packs the rows 0.12 world units apart, which is that much headroom at
+            // one particular zoom and less at the zoom somebody runs off-targets from. Twenty
+            // compounds then stack into a diagonal where every name is written across the
+            // compound above it, and the labels arrive unreadable -- which is the thing the
+            // run is for watching.
+            //
+            // Done once, up front, rather than per chunk: the names appear as each chunk
+            // lands, so the room has to be there before the first one does, and compounds
+            // that moved while the user was reading them would be worse than cramped ones.
+            try {
+                const __spreadTracks = [];
+                for (const o of oligos) {
+                    // The same accessor the rest of this file uses: a compound carries its
+                    // track on either field depending on how it got here.
+                    const t = o && (o.track || o.__track);
+                    if (t && __spreadTracks.indexOf(t) < 0) __spreadTracks.push(t);
+                }
+                await exec('baja/manchester/menu/spread-compound-rows.js', graph,
+                    __spreadTracks.length ? __spreadTracks : null, { needPx: 44 });
+            } catch (e) { }
+
             let sp = splitArray(seqList);
             let index = 0;
             // Progress in the shared status indicator (centerd under the canvas buttons), not
@@ -798,6 +822,33 @@ function (graph, genegraph_panel_layout, oligos, options) {
             }
         };
 
+        // ---- HOW THIS FLOW IS SHOWN ----------------------------------------------------------
+        //
+        // CENTRED, AND WITHOUT THE TITLE PILL. This flow is reached from a command rather than
+        // from a click, so there is no pointer for a menu to hang off and showSideMenu put it in
+        // the top-left corner with a "Sequence Index" pill above it. Four levels deep -- scope,
+        // species, index, edit distance -- that is a long way from where the user is looking,
+        // and the pill repeats a question the items themselves answer.
+        //
+        // Armed once, and every level after it lands in the same place: showSideMenu remembers
+        // where a floating menu was when a script closes one and immediately opens the next,
+        // which is exactly what this flow does at each step. Without that the first menu would
+        // be centred and every submenu would jump back to the corner, which is worse than none
+        // of them being centred.
+        //
+        // The arming is re-done per level because the memo is deliberately brief (1.2s), and a
+        // user who takes longer than that to read four options would otherwise lose it.
+        const showCentred = (m) => {
+            try {
+                const cv = (graph.canvas && graph.canvas.canvas && graph.canvas.canvas.nativeElement)
+                    || (graph.canvas && graph.canvas.nativeElement) || null;
+                const w = (cv && cv.width) || graph.width || 0;
+                const h = (cv && cv.height) || graph.height || 0;
+                graph.armFloatingMenu(w / 2, h / 2, '', { center: true });
+            } catch (e) { }
+            graph.showSideMenu(m, null, '');
+        };
+
         // Menu flow: pick a species, then a genome index, then an edit distance, then run.
         const genomeNames = Object.keys(available_genomes);
         const speciesOf = (name) => {
@@ -825,7 +876,7 @@ function (graph, genegraph_panel_layout, oligos, options) {
             m.push({ label: '‹ Back to genomes', click: () => { showGenomeMenu(species); }, move: () => { } });
             m.push({ label: 'Cancel', click: () => { graph.showSideMenu(null); }, move: () => { } });
             graph.setMessage(' ' + genome + ' — choose edit distance ' + (__seedMode ? '(seed: max 1) ' : ''));
-            graph.showSideMenu(m, null, 'Levenshtein edit distance ▸');
+            showCentred(m);
         };
         const showGenomeMenu = (species) => {
             const names = speciesMap[species] || [];
@@ -834,7 +885,7 @@ function (graph, genegraph_panel_layout, oligos, options) {
             m.push({ label: '‹ Back to species', click: () => { showSpeciesMenu(); }, move: () => { } });
             m.push({ label: 'Cancel', click: () => { graph.showSideMenu(null); }, move: () => { } });
             graph.setMessage(' ' + species + ' — select a genome index ');
-            graph.showSideMenu(m, null, 'Sequence Index ▸');
+            showCentred(m);
         };
         const showSpeciesMenu = () => {
             if (!speciesList.length) { graph.setMessage(' No indexed genomes found on the server. '); return; }
@@ -843,7 +894,7 @@ function (graph, genegraph_panel_layout, oligos, options) {
             if (__askScope) m.push({ label: '‹ Back to run scope', click: () => { showScopeMenu(); }, move: () => { } });
             m.push({ label: 'Cancel', click: () => { graph.showSideMenu(null); }, move: () => { } });
             graph.setMessage(' Select a species ');
-            graph.showSideMenu(m, null, 'Species ▸');
+            showCentred(m);
         };
         // First step when the set is mixed: rerun every compound, or only the ones that
         // have no off-target result yet (results already on the others are left untouched).
@@ -856,7 +907,7 @@ function (graph, genegraph_panel_layout, oligos, options) {
                 { label: 'Cancel', click: () => { graph.showSideMenu(null); }, move: () => { } }
             ];
             graph.setMessage(' ' + (nAll - nMiss) + ' of ' + nAll + ' compounds already have off-targets — rerun all, or run only the ' + nMiss + ' without? ');
-            graph.showSideMenu(m, null, 'Run off-targets on ▸');
+            showCentred(m);
         };
         if (__askScope) showScopeMenu(); else showSpeciesMenu();
         resolve();

@@ -2,7 +2,11 @@ function (list, screenX, screenY, graph, opts) {
     // A FLOATING MENU AT THE POINTER for any menu list the app already builds -- the same look as the layer
     // menu (baja/manchester/menu/track-layer-popup.js): a navy panel with a cyan edge, rounded, placed where
     // you pressed.
-    //   await exec('baja/manchester/menu/floating-menu.js', list, sx, sy, graph, { title, onDismiss, onDone })
+    //   await exec('baja/manchester/menu/floating-menu.js', list, sx, sy, graph,
+    //              { title, center, onDismiss, onDone })
+    //
+    //   center   ignore sx/sy and centre the menu in the viewport, for a flow that was started
+    //            from a command rather than from a click and so has no pointer to hang off
     //
     // `list` is the list showSideMenu takes: [{ label, click, move, type?, emphasis?, disabled? }...].
     //   type 'separator'  a rule            type 'text'  a quiet, unclickable line
@@ -105,7 +109,16 @@ function (list, screenX, screenY, graph, opts) {
         const kx = (cv && cv.width) ? r.width / cv.width : 1, ky = (cv && cv.height) ? r.height / cv.height : 1;
         const w = el.offsetWidth, h = el.offsetHeight;
         let x = r.left + (+screenX || 0) * kx + 6, y = r.top + (+screenY || 0) * ky + 6;
-        if (x + w > window.innerWidth - 8) x = Math.max(8, r.left + (+screenX || 0) * kx - w - 6);   // flip to the left of the pointer
+        // CENTRED, FOR A MENU THAT IS NOT COMING FROM A POINTER. A flow the user started from a
+        // command rather than a click has no pointer to hang off, and anchoring it at a made-up
+        // point puts it in a corner. Centring needs the element's own size, which is only known
+        // once it is in the document -- which is why this is an option here rather than an
+        // offset the caller could work out.
+        if (o.center) {
+            x = Math.max(8, (window.innerWidth - w) / 2);
+            y = Math.max(8, (window.innerHeight - h) / 2);
+        }
+        if (!o.center && x + w > window.innerWidth - 8) x = Math.max(8, r.left + (+screenX || 0) * kx - w - 6);   // flip to the left of the pointer
         if (y + h > window.innerHeight - 8) y = Math.max(8, window.innerHeight - h - 8);
         el.style.left = Math.max(8, x) + 'px';
         el.style.top = Math.max(8, y) + 'px';

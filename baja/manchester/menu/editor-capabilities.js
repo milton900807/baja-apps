@@ -684,6 +684,13 @@ function (graph, genegraph_panel_layout) {
         // The two engines the selection verbs are built on, loaded once.
         const VS = await exec('baja/data/variant-search.js', graph, { engineOnly: true });
         const F = await exec('baja/bio/compound-filter.js');
+        // THE EXPORT SCOPE, resolved by the same module the exporter itself uses, so the
+        // count previewed in the box and the rows written to the file cannot disagree.
+        const XS = await exec('baja/bio/compound-export-scope.js');
+        const __exportScope = (a) => XS.resolve(graph, a || {});
+        const __exportRows = (a) => __exportScope(a).rows;
+        const __exportTracks = (a) => __exportScope(a).tracks || [];
+        const __exportUsesSelection = (a) => __exportScope(a).usesSelection;
         // Named places on the canvas, saved in localStorage. Created once; list() re-reads the
         // store on every call, so preview() and choices() see bookmarks made since.
         const BM = await exec('baja/lib/bookmarks.js', graph, genegraph_panel_layout);
@@ -698,6 +705,24 @@ function (graph, genegraph_panel_layout) {
             for (const t of tracks()) for (const o of (t.oligos || [])) out.push({ t: t, o: o });
             return out;
         };
+        // THE COPIES OF A NAMED CHANGE THAT ARE ALREADY ON A TRACK.
+        //
+        // Scoped to the track the request names, when it names one: "is R237W already on DNM1"
+        // is a question about DNM1, and answering it with a copy on another track would send
+        // somebody somewhere they did not ask about. With no track named, every open track is
+        // searched, because that is the question "is this already here" means with none.
+        //
+        // The matching is VS.findPlaced, which sees through notation -- R237W and p.Arg237Trp are
+        // one change -- because what is on the track was written by whatever put it there and
+        // almost never in the words somebody now types.
+        const placedAlready = (a) => {
+            const desc = ('' + ((a && a.description) || '')).trim();
+            if (!desc) return [];
+            const t = pickTrack(a);
+            const list = t ? [t] : tracks();
+            try { return VS.findPlaced(list, desc); } catch (e) { return []; }
+        };
+
         // EVERY OBJECT ON THE CANVAS AS ONE LIST of { kind, track, lo, hi, label, detail, hay, ref }
         // for zoom_to_objects. Variants are searched through VS.recordOf, the same record the
         // variant search reads, so "pathogenic" finds them by clinical significance rather
@@ -2626,6 +2651,50 @@ function (graph, genegraph_panel_layout) {
             },
 
             {
+                // TYPING "BOOKMARKS" SHOWS THE PANEL. Asking the box for them used to come
+                // back as not-something-we-do while three different bookmark surfaces were
+                // sitting in the editor, because none of them was promptable. toggle: false
+                // on purpose: a request to SHOW the panel must never be answered by hiding
+                // the one that happens to be up.
+                name: 'bookmarks',
+                summary: 'SHOW THE BOOKMARK PANEL: the saved camera views of this design, a '
+                    + 'click to fly to one, and the means to save the view you are looking '
+                    + 'at, rename a view, or delete one. The answer to "bookmarks", "show '
+                    + 'the bookmarks", "show my saved views", "save this view", "where are '
+                    + 'my bookmarks", "dock the bookmarks", "bookmark panel". Bookmarks are '
+                    + 'CAMERA POSITIONS kept with the design, so they travel with the file '
+                    + 'and with a share of it. This is not the browser bookmarks, and not a '
+                    + 'saved set of tracks, layers or variants: it is where the camera was '
+                    + 'looking and how far in.',
+                params: {
+                    where: {
+                        type: 'enum', values: ['corner', 'bottom', 'window'], default: 'corner',
+                        about: 'corner floats it in the lower-left over the canvas, which is '
+                            + 'what a plain "bookmarks" means: it is the panel itself, it needs '
+                            + 'nothing else to open first, and it leaves the canvas visible '
+                            + 'behind it. bottom docks it in the bottom panel as a control '
+                            + 'panel, for "dock the bookmarks"; window opens it as a main '
+                            + 'window on its own, for "open the bookmarks window"'
+                    }
+                },
+                // THE CORNER IS WHAT A PLAIN REQUEST MEANS. This defaulted to the bottom
+                // panel, on the reading that "show the panel" meant the control panel docked
+                // under the canvas. It does not: the panel IS the thing in the corner, and
+                // that is what typing bookmarks should put on the screen. The dock and the
+                // window are still a word away, and the panel header moves between all three.
+                run: async (a) => exec('baja/manchester/menu/bookmark-panel.js', graph,
+                    genegraph_panel_layout,
+                    {
+                        where: (a && a.where === 'bottom') ? 'bottom'
+                            : ((a && a.where === 'window') ? 'window' : 'float'),
+                        toggle: false
+                    }),
+                preview: (a) => 'Show the bookmarks'
+                    + ((a && a.where === 'bottom') ? ' in the bottom panel'
+                        : ((a && a.where === 'window') ? ' as a window' : ' in the corner'))
+            },
+
+            {
                 // THE PLAIN THINGS YOU DO TO A LAYER. Greying one was promptable and
                 // hiding one was not, which left "hide the RBP layers" answered with
                 // "nothing in the editor does that" while the layer menu has had a Hide
@@ -3023,6 +3092,137 @@ function (graph, genegraph_panel_layout) {
                     const vars = ('' + (a.variants || '')).split(/[,;\s]+/).filter(Boolean);
                     return 'Motif impact report on ' + ((t && t.name) || 'the selected track')
                         + (vars.length ? (' for ' + vars.join(', ')) : ' for variants you choose');
+                }
+            },
+
+            {
+                name: 'find_cryptic_exons',
+                summary: 'FIND CANDIDATE CRYPTIC EXONS in a track\u2019s own introns with the '
+                    + 'BajaSplice splice-site model and draw them as a layer. This is the answer '
+                    + 'to "bajasplice exon finder", "find cryptic exons", "cryptic exon '
+                    + 'finder", "bajasplice cryptic exon finder", "run the exon finder", "add a '
+                    + 'cryptic exon layer", "show pseudo-exons", "where could a '
+                    + 'cryptic exon form", "any cryptic splice sites in this gene". A candidate '
+                    + 'is an unannotated ACCEPTOR paired with an unannotated DONOR in the same '
+                    + 'intron, the right way round and far enough apart to be an exon; it is '
+                    + 'scored by its WEAKER end, because a perfect donor with no acceptor in '
+                    + 'front of it splices nothing. NEEDS THE TRANSCRIPT STRUCTURE: with fewer '
+                    + 'than two annotated exons there is no intron to look in, and the answer '
+                    + 'says so rather than reporting nothing found. Each candidate is labelled '
+                    + 'with its length mod 3, since a length that is not a multiple of three '
+                    + 'means the included and skipped forms cannot read in the same frame, '
+                    + 'which is what makes a pseudo-exon worth an oligo. The model says the ends '
+                    + 'look like splice sites; it does not say the exon is spliced. This is the '
+                    + 'BajaSplice finder, NOT the older conservation-model finder in '
+                    + 'py/splicing/cryptic-exon-finder.py that the exon right-click menu runs.',
+                needs: 'track',
+                params: {
+                    track: {
+                        type: 'string',
+                        about: 'which track, by name. Omit for the selected one, or when only '
+                            + 'one is open'
+                    }
+                },
+                run: async (a) => {
+                    const t = a.track ? matchTrack(a.track) : (oneSelTrack() || oneTrack());
+                    if (!t) { result('Which track? Name it, or click one first.'); return; }
+                    const r = await exec('baja/bio/splicing/cryptic-exon-layer.js', graph,
+                        genegraph_panel_layout, t);
+                    // REPORTED FROM WHAT WAS DRAWN, not from what was asked for. The layer
+                    // already says its piece on the track; this is the one line for the result
+                    // area, and the numbers come off the return.
+                    if (!r) return r;
+                    const n = +r.drawn || 0;
+                    const strong = +r.strong || 0;
+                    if (!n) {
+                        result('No candidate cryptic exons were drawn on ' + (t.name || 'that track')
+                            + '. Either it has no intron to look in, or no acceptor and donor pair '
+                            + 'in its introns scores high enough at the right distance apart.');
+                        return r;
+                    }
+                    result(n + ' candidate cryptic exon' + (n === 1 ? '' : 's') + ' on '
+                        + (t.name || 'that track') + ', ' + strong + ' scoring 0.5 or better on the '
+                        + 'weaker end. Each is a pair of unannotated sites the sequence supports, '
+                        + 'not an exon the spliceosome is known to use.');
+                    return r;
+                }
+            },
+
+            {
+                name: 'load_transposable_elements',
+                summary: 'LOAD TRANSPOSABLE ELEMENTS AND REPEATS onto a track as a layer: the '
+                    + 'Ensembl repeat annotation for the track\u2019s own genomic span, drawn by '
+                    + 'class and labelled sense or antisense TO THE GENE. This is the answer to '
+                    + '"add a transposable element layer", "show transposable elements", "show '
+                    + 'the transposons", "load repeats", "where are the Alus", "SINEs", "LINEs", '
+                    + '"L1 elements", "repeat elements" and "RepeatMasker". The orientation is '
+                    + 'the point rather than a detail: an ANTISENSE SINE presents its poly(A) '
+                    + 'tail as a poly-T tract on the transcribed strand, which reads as a '
+                    + 'polypyrimidine tract and selects a cryptic 3\u2019 splice site downstream '
+                    + 'of it, so those are called out on their own. Maskers (simple repeats, low '
+                    + 'complexity, satellites) are counted but not drawn, because they would '
+                    + 'swamp the track and say nothing about splicing.',
+                needs: 'track',
+                params: {
+                    track: {
+                        type: 'string',
+                        about: 'which track, by name. Omit for the selected one, or when only '
+                            + 'one is open'
+                    }
+                },
+                run: async (a) => {
+                    const t = a.track ? matchTrack(a.track) : (oneSelTrack() || oneTrack());
+                    if (!t) { result('Which track? Name it, or click one first.'); return; }
+                    const r = await exec('baja/data/repeat-track.js', graph,
+                        genegraph_panel_layout, t);
+                    // REPORTED FROM WHAT WAS DRAWN. The module says its own piece in the panel
+                    // it opens; this says the one line that belongs in the result area, and it
+                    // takes the numbers from the return rather than from the request.
+                    if (!r) return r;
+                    const n = +r.drawn || 0;
+                    const anti = +((r.result && r.result.antisenseExonizing) || 0);
+                    if (!n) {
+                        result('No transposable elements were drawn on ' + (t.name || 'that track')
+                            + ((r.result && (r.result.warnings || [])[0])
+                                ? (': ' + r.result.warnings[0]) : '.'));
+                        return r;
+                    }
+                    result(n + ' element' + (n === 1 ? '' : 's') + ' on ' + (t.name || 'the track')
+                        + ', ' + anti + ' of them antisense SINE or SVA, which are the '
+                        + 'exonization candidates.'
+                        + (r.offTranscript ? (' ' + r.offTranscript + ' more fall in introns and '
+                            + 'are not on this transcript.') : ''));
+                    return r;
+                },
+                preview: (a) => {
+                    const t = a.track ? matchTrack(a.track) : (oneSelTrack() || oneTrack());
+                    return 'load the transposable elements and repeats onto '
+                        + (t ? (t.name || 'the track') : 'the track');
+                },
+                argBlocker: (a) => {
+                    const t = a.track ? matchTrack(a.track) : (oneSelTrack() || oneTrack());
+                    if (!t) {
+                        return a.track
+                            ? ('no single track matches \u201c' + a.track + '\u201d: open tracks are '
+                                + tracks().map((x) => x.name || '(unnamed)').join(', '))
+                            : 'say which track: there is more than one open';
+                    }
+                    // SAID BEFORE THE BUTTON, not after a lookup that returns nothing. The
+                    // repeats come from a genomic range, so a track with no chromosome has
+                    // nothing to ask about, and a spliced transcript track needs the genomic
+                    // span it carries rather than its local coordinates.
+                    if (!(t.chr || t.chromosome)) {
+                        return (t.name || 'that track') + ' has no chromosome on it, so there is '
+                            + 'no genomic range to look repeats up across';
+                    }
+                    try {
+                        if (t.isChildCDNATrack && t.isChildCDNATrack()
+                            && !(isFinite(+t.gxi) && isFinite(+t.gxf))) {
+                            return (t.name || 'that track') + ' is a spliced transcript and carries '
+                                + 'no genomic span, so load the repeats on the gene track instead';
+                        }
+                    } catch (e) { }
+                    return '';
                 }
             },
 
@@ -3843,6 +4043,20 @@ function (graph, genegraph_panel_layout) {
                     track: { type: 'string', about: 'which track, by name. Omit unless the request names one' }
                 },
                 run: (a) => {
+                    // ALREADY THERE? GO TO IT. Chosen from the list below, which offers the copies
+                    // already on a track before it offers to add another.
+                    if (a.__goAt != null) {
+                        const hits = placedAlready(a);
+                        const h = hits[+a.__goAt];
+                        if (!h) { result('That variant is no longer on the track.'); return; }
+                        const x = +h.v.xi;
+                        const len = Math.max(1, ('' + (h.v.reference || '')).length);
+                        try { selectVariants([h.v]); } catch (e) { }
+                        frameRange(h.track, x, x + len);
+                        result('Went to ' + ((h.rec && h.rec.name) || h.v.name || a.description)
+                            + ' on ' + (h.track.name || 'the track') + '.');
+                        return;
+                    }
                     const t = pickTrack(a);
                     const list = t ? [t] : (selTracks().length ? selTracks() : tracks());
                     if (!list.length) { result('No track to put it on.'); return; }
@@ -3855,8 +4069,51 @@ function (graph, genegraph_panel_layout) {
                         + ' on ' + (t ? (t.name || 'the track') : 'the track')
                         + ', checked against its coding sequence first';
                 },
-                choices: (a) => choicesOver(a, (x) => (x && x.sequence) ? { detail: x.name || 'track' } : null),
-                choiceTitle: () => 'Put it on which track?',
+                choices: (a) => {
+                    // WHAT IS ALREADY ON A TRACK COMES FIRST. This asked "put it on which track?"
+                    // whether or not the variant was already sitting on one of the tracks in
+                    // front of the person, so the only way to find out was to add a second copy
+                    // and notice -- and a track carrying the same change twice has every count
+                    // wrong by one and two markers on the same base.
+                    //
+                    // The copies are offered as somewhere to GO. Adding is still offered under
+                    // them, because a second track legitimately wants its own marker for the same
+                    // change, and because a match is a judgement -- R237W found as p.Arg237Trp is
+                    // the same change, but the person is the one who should say so.
+                    const hits = (a.__place || a.__goAt != null) ? [] : placedAlready(a);
+                    const go = hits.slice(0, 8).map((h, i) => ({
+                        label: 'Go to it on ' + (h.track.name || 'the track'),
+                        detail: [(h.rec && h.rec.name) || h.v.name || '',
+                            (h.rec && h.rec.clinsig) ? h.rec.clinsig.replace(/_/g, ' ') : '',
+                            'already there'].filter(Boolean).join(' \u00b7 '),
+                        args: Object.assign({}, a, { __goAt: i })
+                    }));
+                    // __place carries the decision to add anyway through to the track choice, so
+                    // the list that follows is the ordinary one rather than this one again.
+                    const add = choicesOver(Object.assign({}, a, { __place: true }),
+                        (x) => (x && x.sequence) ? { detail: x.name || 'track' } : null)
+                        .map((c) => (go.length
+                            ? Object.assign({}, c, { label: 'Add it to ' + c.label + ' anyway' })
+                            : c));
+                    if (!go.length) return add;
+                    // WHEN THE TRACK IS ALREADY DECIDED there is nothing to choose between, so
+                    // choicesOver offers nothing -- and a single choice is taken rather than
+                    // asked, which would navigate silently when somebody asked to add. Adding is
+                    // what they asked for, so it stays on the list beside going to the copy.
+                    if (!add.length) {
+                        const t2 = pickTrack(a) || tracks()[0];
+                        add.push({
+                            track: t2,
+                            label: 'Add it to ' + ((t2 && t2.name) || 'the track') + ' anyway',
+                            detail: 'a second marker for the same change',
+                            args: Object.assign({}, a, { __place: true, __track: t2 })
+                        });
+                    }
+                    return go.concat(add);
+                },
+                choiceTitle: (a) => (placedAlready(a).length
+                    ? 'That change is already on a track'
+                    : 'Put it on which track?'),
                 argBlocker: (a) => {
                     if (!('' + (a.description || '')).trim()) return 'say which change to add, e.g. R237W';
                     const t = pickTrack(a);
@@ -3927,11 +4184,81 @@ function (graph, genegraph_panel_layout) {
                 run: () => { selectVariants([]); result('Variant selection cleared.'); }
             },
             {
+                name: 'show_chemistry_rules',
+                summary: 'SHOW THE CHEMISTRY DESIGN RULES, what each one is for, and what each would '
+                    + 'do to the compounds here: how many pass it, how many break it, and how many '
+                    + 'cannot be judged on it. The rules come from The Chemistry of RNA Therapeutics '
+                    + 'and each is shown with the reason it exists and the chapter it is from, so a '
+                    + 'compound dropped by one can be argued with. This is what "show the design '
+                    + 'rules", "what are the chemistry filters", "why was that one filtered out", '
+                    + '"explain the filters", "which rules do these break" and "check the '
+                    + 'chemistry" all mean. Each rule it can act on carries a button to select the '
+                    + 'compounds breaking it.',
+                needs: 'compounds',
+                params: {
+                    scope: {
+                        type: 'enum', values: ['selected', 'all'],
+                        about: 'omit to report on the selection when there is one and on everything '
+                            + 'when there is not'
+                    }
+                },
+                count: (a) => {
+                    const sel = selectedCompoundSet();
+                    const useSel = (a.scope !== 'all' && sel.size > 0);
+                    return useSel ? sel.size : crows().length;
+                },
+                run: async (a) => {
+                    let r = null;
+                    try { r = await exec('baja/chem/chemistry-rules-panel.js', graph, genegraph_panel_layout, a); }
+                    catch (e) { result('Could not read the chemistry: ' + (e && e.message ? e.message : e)); return; }
+                    if (!r || !r.compounds) { result('There are no compounds here to check.'); return; }
+                    // REPORTED FROM THE TALLY THE PANEL DREW, not counted again here: two counts
+                    // of one thing is how a panel and a sentence come to disagree about the
+                    // same compounds.
+                    let broke = 0, worst = null;
+                    for (const k of Object.keys(r.tally || {})) {
+                        const t = r.tally[k];
+                        if (t.broke > broke) { broke = t.broke; worst = k; }
+                    }
+                    // Named the way the rule names itself. compound-filter already turns a key
+                    // into the rule's own label for its descriptions, so the sentence here and
+                    // the one on a filter say the same words for the same rule.
+                    const label = (() => {
+                        try { return F.ruleLabel(worst); } catch (e) { return '' + worst; }
+                    })();
+                    result('The design rules are listed with the reason for each and what it would do '
+                        + 'to these ' + r.compounds + ' compound' + (r.compounds === 1 ? '' : 's')
+                        + (broke ? ('. The one most of them break is ' + label + ', at '
+                            + broke + '.') : '. None of them is broken by any of these.')
+                        + (r.unreadable ? (' ' + r.unreadable + ' carry no chemistry this can read, so '
+                            + 'the rules about the gap and the backbone are not judged on them.') : ''));
+                    return r;
+                },
+                preview: (a) => {
+                    const sel = selectedCompoundSet();
+                    const useSel = (a.scope !== 'all' && sel.size > 0);
+                    const n = useSel ? sel.size : crows().length;
+                    return 'show the chemistry design rules and what each would do to '
+                        + n + ' ' + (useSel ? 'selected ' : '') + 'compound' + (n === 1 ? '' : 's');
+                }
+            },
+
+            {
                 name: 'select_compounds',
                 summary: 'Select the compounds (ASOs, siRNAs) matching a FILTER on score band, the '
-                    + "scorer's own flags, score, GC, Tm, length, off-target count, modality or name. "
-                    + 'This describes compounds by their properties; it does not act on what is '
-                    + 'already selected.',
+                    + "scorer's own flags, score, GC, Tm, length, off-target count, modality, name, "
+                    + 'or A RUN OF BASES IN THE STRAND THAT GETS MADE. The motif argument is what '
+                    + '"find all the G-quartets", "find all g quartet structures", "which ones have '
+                    + 'GGGG", "show me the G-quadruplexes", "any G4 motifs", "compounds with a G '
+                    + 'run" and "anything with a CpG" all mean: a G-quartet is four G in a row in '
+                    + 'the OLIGO, so motif GGGG. IT ALSO FILTERS ON CHEMISTRY, read off the HELM: '
+                    + 'the sugar it is built with, the backbone, the phosphorothioate percentage, '
+                    + 'the central DNA gap, the scaffold, a modified nucleobase, and whether it '
+                    + 'passes or breaks the design rules from The Chemistry of RNA Therapeutics. '
+                    + 'So "select the MOE gapmers", "the ones with no DNA gap", "anything fully '
+                    + 'phosphorothioate", "the morpholinos", "which ones carry 5-methyl-C" and '
+                    + '"everything that breaks a design rule" are all this. This describes '
+                    + 'compounds by their properties; it does not act on what is already selected.',
                 needs: 'compounds',
                 params: {
                     band: { type: 'enum', values: ['red', 'amber', 'notred', 'green'], about: 'red is flagged, amber is red or orange, green is best' },
@@ -3960,20 +4287,246 @@ function (graph, genegraph_panel_layout) {
                             + 'never swept up by one'
                     },
                     modality: { type: 'enum', values: ['gapmer', 'steric', 'sirna'] },
-                    allele_only: { type: 'boolean', about: 'only allele-selective compounds' },
+                    allele_only: {
+                        type: 'boolean',
+                        about: 'true keeps only the compounds the allele-selective DESIGNER '
+                            + 'marked selective. IT DOES NOT NEGATE: false is ignored and '
+                            + 'selects everything, so a request for the compounds that are NOT '
+                            + 'allele-selective is compounds_on_reference, never this flag'
+                    },
+                    motif: {
+                        type: 'string',
+                        about: 'a run of bases to find in the STRAND THAT GETS MADE, not in the '
+                            + 'target: GGGG for a G-quadruplex (G-quartet, G4), GGG for a G-run, '
+                            + 'CG for a CpG. Four G in a row stack into a quadruplex in the oligo '
+                            + 'itself, which is a synthesis and a toxicity problem; the target '
+                            + 'carries CCCC there, so asking the target answers a different '
+                            + 'question. Written as DNA or RNA, either reads the same'
+                    },
+                    chemistry: {
+                        type: 'string',
+                        about: "a sugar chemistry the compound is built with, written any way: "
+                            + "2'-MOE or MOE, 2'-OMe or OMe, 2'-F, LNA, cEt, ENA, GNA, UNA, DNA, "
+                            + 'RNA, PMO (morpholino) or PNA. Matches a compound carrying ANY '
+                            + 'residue of it, which is what "the MOE gapmers" means'
+                    },
+                    backbone: {
+                        type: 'enum', values: ['ps', 'po', 'mixed', 'neutral'],
+                        about: 'ps: predominantly phosphorothioate, which is what an antisense '
+                            + 'oligonucleotide uses for nuclease resistance and protein binding. '
+                            + 'po: predominantly phosphodiester. mixed: carries both. neutral: a '
+                            + 'phosphorodiamidate morpholino or a PNA, which carry no charge'
+                    },
+                    ps_min: { type: 'number', about: 'the least phosphorothioate, as a percentage of the linkages' },
+                    ps_max: { type: 'number', about: 'the most phosphorothioate, as a percentage' },
+                    has_gap: {
+                        type: 'boolean',
+                        about: 'true for a compound with a central DNA gap, which is what recruits '
+                            + 'RNase H: the gapmers. false for one without, which is a steric '
+                            + 'blocker whatever else it carries. A compound whose chemistry cannot '
+                            + 'be read is in NEITHER set'
+                    },
+                    gap_min: { type: 'number', about: 'the shortest DNA gap, in nucleotides' },
+                    gap_max: { type: 'number', about: 'the longest DNA gap' },
+                    scaffold: {
+                        type: 'enum', values: ['dna', 'rna', 'mixed', 'morpholino', 'pna'],
+                        about: 'what the whole chain is built on, for a request about PMOs or PNAs '
+                            + 'as a class rather than about one residue'
+                    },
+                    base_mod: {
+                        type: 'string',
+                        about: 'a modified nucleobase it carries: 5-methyl-C, pseudouridine, '
+                            + 'N1-methyl-pseudouridine, inosine'
+                    },
+                    breaks_rule: {
+                        type: 'string',
+                        about: 'the key of one design rule the compound FAILS. show_chemistry_rules '
+                            + 'lists the keys, what each one checks and why it exists'
+                    },
+                    passes_rule: { type: 'string', about: 'the key of one design rule it passes' },
+                    breaks_any_rule: {
+                        type: 'boolean',
+                        about: 'true for every compound failing at least one design rule, false for '
+                            + 'the ones that fail none. A rule that could not be judged -- a Tm with '
+                            + 'no chemistry-aware value, a gap with no chemistry string -- counts as '
+                            + 'neither passed nor broken'
+                    },
                     name_contains: { type: 'string' }
                 },
                 count: (a) => chits(a).length,
-                run: (a) => {
+                run: async (a) => {
                     const hits = chits(a);
+                    // "Selected 210 of 210 compounds" over a selection panel showing the one
+                    // compound the user had lassoed. setSelectedCompounds assigns the array
+                    // and nothing else: the canvas and the selection window both read each
+                    // compound's OWN flag, which nothing here set. The count was the only
+                    // thing that happened, and it was right about the filter and wrong about
+                    // the selection. baja/chem/select-compounds-set.js does the whole thing.
+                    let did = null;
                     try {
-                        graph.setSelectedCompounds(hits.map((r) => ({ o: r.o, t: r.t })));
-                        graph.currentShape = null;
-                    } catch (e) { }
-                    try { if (graph.wake) graph.wake(); } catch (e) { }
-                    result('Selected ' + hits.length + ' of ' + crows().length + ' compounds.');
+                        did = await exec('baja/chem/select-compounds-set.js', graph,
+                            hits.map((r) => ({ o: r.o, t: r.t })), { add: false });
+                    } catch (e) { did = null; }
+                    const n = (did && did.drawn) || 0;
+                    // Counted from the compounds that took the selection, not from the ones
+                    // that matched the filter.
+                    result('Selected ' + n + ' of ' + crows().length + ' compounds.'
+                        + ((did && did.why) ? (' ' + did.why + '.') : ''));
                 },
-                preview: (a) => 'select the compounds: ' + F.describe(a) + offtargetNote(a)
+                preview: (a) => 'select the compounds: ' + F.describe(a) + offtargetNote(a),
+                // allele_only: false IS A NO-OP, and that makes it the most dangerous way to
+                // read "select all compounds that are non-allele selective": compound-filter
+                // acts only when the flag is truthy, so the negation selects EVERY compound
+                // and reports "Selected 210 of 210 compounds" -- a confident wrong answer
+                // rather than a refusal.
+                //
+                // Blocked only when the flag is explicitly false AND nothing else in the
+                // filter constrains anything, which is exactly the shape of a negation
+                // expressed through it. A real filter that happens to carry allele_only false
+                // alongside genuine criteria is untouched, and so is a plain "select all
+                // compounds", which names no flag at all.
+                argBlocker: (a) => {
+                    if (!a || a.allele_only !== false) return '';
+                    const real = Object.keys(a).some((k) => k !== 'allele_only'
+                        && a[k] != null && a[k] !== '' && !(Array.isArray(a[k]) && !a[k].length));
+                    if (real) return '';
+                    return 'this filter cannot select the compounds that are NOT '
+                        + 'allele-selective: the allele_only flag keeps the selective ones and '
+                        + 'does not negate. Ask for compounds_on_reference, which compares each '
+                        + 'target with the sequence under it';
+                }
+            },
+
+
+            {
+                // GETTING TO THE SELECTION, not just being told it exists.
+                //
+                // 43 compounds selected out of 210, zoomed out to a 110 KB gene: the panel says
+                // there is a selection and the canvas cannot show where, because out there a
+                // 20-mer is one or two pixels. Markers help, but the thing actually wanted is to
+                // GO there, and that needs no renderer path to cooperate.
+                //
+                // all frames every selected compound at once, which on a tiled design is most of
+                // the gene and so says where the clusters are rather than letting you read one.
+                // next steps through them in order, which is how you read them: each call frames
+                // the following cluster, wrapping at the end.
+                name: 'zoom_to_selected_compounds',
+                summary: 'ZOOM TO THE SELECTED COMPOUNDS, so a selection can be found on the '
+                    + 'canvas instead of only counted. The answer to "zoom to the selected '
+                    + 'compounds", "where are the selected compounds", "take me to the '
+                    + 'selection", "find the compounds I just selected", "show me where they '
+                    + 'are", and with how=next to "next selected compound" or "step through the '
+                    + 'selection". Reads the selection by BOTH routes the editor keeps -- a '
+                    + 'lasso and setSelectedCompounds -- so it finds whatever is selected '
+                    + 'however it was selected. Use this after a selection that reports a count '
+                    + 'the user then cannot locate.',
+                needs: 'compounds',
+                params: {
+                    how: {
+                        type: 'enum', values: ['all', 'next'], default: 'all',
+                        about: 'all frames every selected compound at once, which shows where the '
+                            + 'clusters are; next moves to the following one in order and wraps '
+                            + 'at the end, which is how you read them one at a time'
+                    }
+                },
+                // Through the one module, which the menu row also calls: two copies of a
+                // framing rule drift, and the version here had already started to.
+                run: async (a) => exec('baja/manchester/menu/zoom-to-selected-compounds.js', graph, {
+                    how: (a && a.how === 'next') ? 'next' : 'all'
+                }),
+                preview: (a) => ((a && a.how === 'next')
+                    ? 'Zoom to the next selected compound'
+                    : 'Zoom out to frame every selected compound')
+            },
+            {
+                // ALLELE-SELECTIVITY IS DECIDED FROM THE SEQUENCES, BOTH WAYS ROUND. A
+                // compound is allele-selective when it sits ON a variant and its target is the
+                // MUTANT reading of the sequence under it rather than the reference reading.
+                // The allele_only filter on select_compounds cannot answer either direction: it
+                // reads a record the allele-selective designer writes, and most compounds on a
+                // canvas were never through that designer.
+                //
+                // The first version of this compared the target against the plain track
+                // sequence. That answered only the negative case, and answered it WRONGLY for
+                // every compound with no variant under it, which on a real canvas is most of
+                // them. Those are now an answer of their own: the question does not apply.
+                name: 'compounds_on_reference',
+                summary: 'SELECT COMPOUNDS BY WHETHER THEY ARE ALLELE-SELECTIVE, decided from '
+                    + 'the sequences rather than from any design record. A compound is '
+                    + 'allele-selective when it sits ON a variant AND its target sequence is '
+                    + 'the MUTANT reading of the sequence under it: it binds the mutant copy '
+                    + 'and not the wild-type one. A compound whose target is the REFERENCE '
+                    + 'reading binds the wild-type allele just as well, so it discriminates '
+                    + 'nothing. THIS IS THE ONLY WAY TO SELECT EITHER GROUP; select_compounds '
+                    + 'cannot, and its allele_only flag does not negate. mode selective is the '
+                    + 'answer to "select all allele-selective compounds", "which oligos '
+                    + 'discriminate the mutation", "select the ones that only hit the mutant"; '
+                    + 'mode not_selective is the answer to "select all non-allele-selective '
+                    + 'compounds", "select all compounds that are non-allele selective", "find '
+                    + 'all compounds that are not allele selective", "which compounds are not '
+                    + 'allele specific", "which ones do not discriminate the mutation", and it '
+                    + 'is the COMPLEMENT of selective: every compound that could be answered '
+                    + 'and is not selective, which includes the ones sitting on no variant at '
+                    + 'all. mode targets_reference is the narrower question, for "which oligos '
+                    + 'match the reference" or "select the compounds that target the '
+                    + 'wild-type". '
+                    + 'The variant alleles are read in the frame the TRACK agrees with, so a '
+                    + 'variant recorded by genomic coordinate on a minus-strand gene is not '
+                    + 'taken raw, and a track built from a sample, which already reads the '
+                    + 'mutant, still answers correctly. The compound orientation is MEASURED, '
+                    + 'so a minus-strand design is not reported backwards, and U is read as T '
+                    + 'so an RNA target compares against a DNA track. A compound with NO '
+                    + 'variant under it is in NEITHER group: the question does not apply, and '
+                    + 'it is reported separately rather than counted as non-selective. So are '
+                    + 'the ones that read the same on both copies, that match neither copy, '
+                    + 'and that cannot be compared at all.',
+                needs: 'compounds',
+                params: {
+                    mode: {
+                        type: 'enum',
+                        values: ['not_selective', 'selective', 'targets_reference'],
+                        default: 'not_selective',
+                        about: 'selective selects the compounds whose target is the MUTANT '
+                            + 'reading of the sequence under them, so they bind the mutant copy '
+                            + 'only. not_selective selects EVERY OTHER compound that could be '
+                            + 'answered, which is what the words mean: the ones targeting the '
+                            + 'reference, the ones sitting on no variant at all, and the ones '
+                            + 'that read the same on both copies. With 210 compounds of which '
+                            + '155 are selective, not_selective is the other 55. '
+                            + 'targets_reference is the narrower reading, for "which ones target '
+                            + 'the wild-type at the variant": its target IS the reference read '
+                            + 'at a variant it sits on, which is a design that went wrong rather '
+                            + 'than one that was never about an allele'
+                    },
+                    track: {
+                        type: 'string',
+                        about: 'limit it to one track, by name. Omit for every open track'
+                    },
+                    add: {
+                        type: 'boolean',
+                        about: 'add to the current selection instead of replacing it'
+                    },
+                    mark: {
+                        type: 'boolean',
+                        about: 'draw an AS badge beside every allele-selective compound on the '
+                            + 'canvas and change no selection. The answer to "mark the '
+                            + 'allele-selective compounds", "label which ones are allele '
+                            + 'selective", "show me on the canvas which compounds discriminate"'
+                    }
+                },
+                run: async (a) => exec('baja/manchester/menu/select-compounds-on-reference.js', graph, {
+                    mode: (a && (a.mode === 'selective' || a.mode === 'targets_reference'))
+                        ? a.mode : 'not_selective',
+                    track: a && a.track, add: !!(a && a.add), markOnly: !!(a && a.mark)
+                }),
+                preview: (a) => ((a && a.mark)
+                    ? 'Mark every allele-selective compound with an AS badge on the canvas'
+                    : ((a && a.mode === 'selective')
+                        ? 'Select the allele-selective compounds: the target is the mutant reading of the sequence under them'
+                        : ((a && a.mode === 'targets_reference')
+                            ? 'Select the compounds whose target is the reference read at a variant they sit on'
+                            : 'Select every compound that is NOT allele-selective, including the ones sitting on no variant')))
+                    + ((a && a.track) ? (' on ' + a.track) : '')
             },
             {
                 name: 'remove_compounds',
@@ -4519,7 +5072,37 @@ function (graph, genegraph_panel_layout) {
                     return objectHits(a).map((h) => ({ label: h.label, detail: h.detail, args: Object.assign({}, a, { __hit: h }) }));
                 },
                 choiceTitle: (a, ch) => ch.length + ' match \u201c' + a.query + '\u201d \u2014 zoom to which?',
-                argBlocker: (a) => objectHits(a).length ? '' : ('nothing on the canvas matches \u201c' + a.query + '\u201d')
+                argBlocker: (a) => objectHits(a).length ? '' : ('nothing on the canvas matches \u201c' + a.query + '\u201d'),
+                // NOTHING FOUND, SO OFFER TO ADD IT. Typing an rsID that is not on the canvas
+                // ended at "cannot run: nothing on the canvas matches rs752351930" over a lone
+                // Cancel button -- which answers a request to go to a variant by closing, when
+                // the obvious next move is to put the variant there. The editor has placed
+                // variants named in words all along (add_variant_from_description), and the
+                // refusal did not reach it.
+                //
+                // Offered ONLY when the query names a variant. A missing compound or a
+                // misspelled track name must not be answered with an offer to add a variant
+                // called ASO-14, so the shape is tested rather than assumed from the fact that
+                // the search came back empty -- see looksLikeVariant in variant-search.js.
+                whenStuck: (a, stuck) => {
+                    // Only when it is actually stuck. whenStuck is worked out for every
+                    // preview and the card only shows it when nothing can run, but depending
+                    // on the caller to gate it would mean this function means something
+                    // different from what it says.
+                    if (!stuck) return null;
+                    const q = ('' + ((a && a.query) || '')).trim();
+                    if (!q) return null;
+                    if (a && a.kind && a.kind !== 'any' && a.kind !== 'variants') return null;
+                    if (!VS || typeof VS.looksLikeVariant !== 'function') return null;
+                    if (!VS.looksLikeVariant(q)) return null;
+                    const t = selTracks().length ? selTracks() : tracks();
+                    if (!t.length) return null;              // nowhere to put it: no offer to make
+                    return {
+                        label: 'Add ' + q + (t.length === 1 ? (' to ' + (t[0].name || 'the track')) : ' to a track'),
+                        run: () => exec('baja/data/variant-from-prompt.js', server(), graph,
+                            genegraph_panel_layout, t, q)
+                    };
+                }
             },
             {
                 name: 'select_sequence_region',
@@ -4981,10 +5564,90 @@ function (graph, genegraph_panel_layout) {
             },
 
             {
+                name: 'fix_compounds',
+                summary: 'FIX THE COMPOUNDS: rebuild every compound\u2019s target from the track as it '
+                    + 'currently reads, with the variants on it applied, then derive the strand to '
+                    + 'order from that target and the gene\u2019s strand, respell the HELM to match, '
+                    + 'and take the allele-selective verdict again from the result. This is what '
+                    + '"fix all compounds", "fix the compounds", "update the synthesis sequences", '
+                    + '"reapply the variants", "the sequences are wrong" and "make the oligos match '
+                    + 'the track" all mean. Use it when a design was tiled before a variant was '
+                    + 'loaded, or when the ordering strand and the target disagree. It reports what '
+                    + 'it changed per compound and what it could not read; a duplex is left alone, '
+                    + 'because neither of its strands is the antisense of the target the way a '
+                    + 'gapmer\u2019s is.',
+                needs: 'compounds',
+                params: {
+                    scope: {
+                        type: 'enum', values: ['selected', 'all'],
+                        about: 'omit to fix the selection when there is one and everything when '
+                            + 'there is not, which is what "fix all compounds" means'
+                    }
+                },
+                count: (a) => {
+                    const sel = selectedCompoundSet();
+                    const useSel = (a.scope === 'selected') || (a.scope !== 'all' && sel.size > 0);
+                    return useSel ? sel.size : crows().length;
+                },
+                run: async (a) => {
+                    let r = null;
+                    try { r = await exec('baja/chem/fix-compounds.js', graph, a); }
+                    catch (e) { result('Could not fix the compounds: ' + (e && e.message ? e.message : e)); return; }
+                    if (!r) { result('Nothing came back from the fix.'); return; }
+                    // REPORTED FROM WHAT CHANGED, not from what was asked. "Fixed 216
+                    // compounds" and "changed nothing at all" have to read differently, and
+                    // the numbers here are counted off the compounds afterwards.
+                    const bits = [];
+                    if (r.targetFixed) bits.push(r.targetFixed + ' target' + (r.targetFixed === 1 ? '' : 's') + ' rebuilt');
+                    if (r.synthesisFixed) bits.push(r.synthesisFixed + ' ordering strand' + (r.synthesisFixed === 1 ? '' : 's') + ' corrected');
+                    if (r.helmRespelled) bits.push(r.helmRespelled + ' chemistry string' + (r.helmRespelled === 1 ? '' : 's') + ' respelled');
+                    const tail = [];
+                    if (r.selective || r.notSelective || r.undecided) {
+                        tail.push(r.selective + ' of ' + (r.selective + r.notSelective + r.undecided)
+                            + ' are allele-selective now');
+                    }
+                    if (r.helmStale) tail.push(r.helmStale + ' chemistry string'
+                        + (r.helmStale === 1 ? ' is' : 's are') + ' a different length from the strand and '
+                        + 'were flagged rather than rewritten');
+                    if (r.duplex) tail.push(r.duplex + ' duplex' + (r.duplex === 1 ? '' : 'es') + ' left alone');
+                    if (r.unread) {
+                        const names = Object.keys(r.reasons || {}).map((k) => r.reasons[k] + ' ' + k).join('; ');
+                        tail.push(r.unread + ' could not be read' + (names ? (' (' + names + ')') : ''));
+                    }
+                    if (!bits.length) {
+                        result('Looked at ' + r.looked + ' compound' + (r.looked === 1 ? '' : 's')
+                            + ' and changed nothing: every target already matches the track and every '
+                            + 'ordering strand already follows from it.'
+                            + (tail.length ? (' ' + tail.join('. ') + '.') : ''));
+                        return;
+                    }
+                    result('Fixed ' + r.looked + ' compound' + (r.looked === 1 ? '' : 's') + ': '
+                        + bits.join(', ') + '.' + (tail.length ? (' ' + tail.join('. ') + '.') : ''));
+                    return r;
+                },
+                preview: (a) => {
+                    const sel = selectedCompoundSet();
+                    const useSel = (a.scope === 'selected') || (a.scope !== 'all' && sel.size > 0);
+                    const n = useSel ? sel.size : crows().length;
+                    return 'rebuild the target and the ordering strand of ' + n + ' '
+                        + (useSel ? 'selected ' : '') + 'compound' + (n === 1 ? '' : 's')
+                        + ' from the track as it currently reads';
+                },
+                argBlocker: (a) => {
+                    const sel = selectedCompoundSet();
+                    if ((a.scope === 'selected') && !sel.size) return 'no compounds are selected';
+                    return '';
+                }
+            },
+
+            {
                 name: 'export_compounds',
                 summary: 'Write the compounds to a file and download it: IDT order codes, the design '
                     + 'table as CSV, or plain FASTA sequences. Exports the SELECTED compounds when any '
-                    + 'are selected, otherwise all of them.',
+                    + 'are selected, otherwise all of them -- unless a track is named, which exports '
+                    + 'the compounds on that track. This is what "export IDT codes for SPTLC2", '
+                    + '"export the oligos on DNM1 as CSV" and "download FASTA for the mRNA track" '
+                    + 'all mean.',
                 needs: 'compounds',
                 params: {
                     format: {
@@ -4997,13 +5660,19 @@ function (graph, genegraph_panel_layout) {
                         type: 'enum', values: ['selected', 'all'],
                         about: 'omit to export the selection when there is one and everything when '
                             + 'there is not, which is what a bare "export the compounds" means'
+                    },
+                    track: {
+                        type: 'string',
+                        about: 'a track name, to export only the compounds on it: the gene or track '
+                            + 'named in "export IDT codes for SPTLC2". A name that fits several '
+                            + 'tracks (SPTLC2 against SPTLC2_mRNA and SPTLC2) takes them all. Omit '
+                            + 'when the request names no track'
                     }
                 },
-                count: (a) => {
-                    const sel = selectedCompoundSet();
-                    const useSel = (a.scope === 'selected') || (a.scope !== 'all' && sel.size > 0);
-                    return useSel ? sel.size : crows().length;
-                },
+                // COUNTED FROM THE TRACK WHEN ONE IS NAMED, not from the selection. "Export
+                // IDT codes for SPTLC2" with one compound lassoed earlier was previewing and
+                // reporting 1, which is the request misread rather than refused.
+                count: (a) => __exportRows(a).length,
                 run: async (a) => {
                     let r = null;
                     try { r = await exec('baja/manchester/menu/export-compounds.js', graph, a); }
@@ -5021,20 +5690,34 @@ function (graph, genegraph_panel_layout) {
                             + (why ? (': ' + why + '.') : (r && r.note ? (': ' + r.note) : '.')));
                         return;
                     }
-                    result('Wrote ' + r.wrote + ' compound' + (r.wrote === 1 ? '' : 's') + ' to ' + r.file
+                    result('Wrote ' + r.wrote + ' compound' + (r.wrote === 1 ? '' : 's')
+                        + (r.tracks && r.tracks.length ? (' on ' + r.tracks.join(' and ')) : '')
+                        + ' to ' + r.file
                         + (r.skipped ? ('. ' + r.skipped + ' left out: ' + why + '.') : '.'));
                 },
                 preview: (a) => {
-                    const sel = selectedCompoundSet();
-                    const useSel = (a.scope === 'selected') || (a.scope !== 'all' && sel.size > 0);
-                    const n = useSel ? sel.size : crows().length;
+                    const hit = __exportTracks(a);
+                    const useSel = __exportUsesSelection(a);
+                    const n = __exportRows(a).length;
                     const F2 = { idt: 'IDT order codes', csv: 'the design table as CSV', fasta: 'FASTA sequences' };
                     return 'export ' + n + ' ' + (useSel ? 'selected ' : '') + 'compound'
-                        + (n === 1 ? '' : 's') + ' as ' + (F2[a.format] || a.format);
+                        + (n === 1 ? '' : 's')
+                        + (hit && hit.length ? (' on ' + hit.map((t) => t.name || 'unnamed').join(' and ')) : '')
+                        + ' as ' + (F2[a.format] || a.format);
                 },
                 argBlocker: (a) => {
                     const sel = selectedCompoundSet();
                     if ((a.scope === 'selected') && !sel.size) return 'no compounds are selected';
+                    // A NAME THAT FITS NO TRACK IS SAID HERE, with the names that are open.
+                    // Running it to be told "Nothing was exported" leaves the user guessing
+                    // whether the track is empty or the name was wrong.
+                    if (a.track && !__exportTracks(a).length) {
+                        return 'no track here is called ' + a.track + ' (open: '
+                            + tracks().map((t) => t.name || 'unnamed').join(', ') + ')';
+                    }
+                    if (a.track && !__exportRows(a).length) {
+                        return 'no compounds on ' + __exportTracks(a).map((t) => t.name || 'unnamed').join(' or ');
+                    }
                     return '';
                 }
             },
@@ -5496,6 +6179,12 @@ function (graph, genegraph_panel_layout) {
         // editor can select by and cannot remove by, for no reason a user could see.
         LIST.find((c) => c.name === 'remove_compounds').params =
             LIST.find((c) => c.name === 'select_compounds').params;
+        // AND THE SAME GUARD, WHICH MATTERS MORE HERE. allele_only: false is a no-op in the
+        // filter, so a request to remove the compounds that are NOT allele-selective, read
+        // through this flag, matches every compound -- and this one DELETES them. Sharing the
+        // blocker rather than copying it for the same reason the params are shared.
+        LIST.find((c) => c.name === 'remove_compounds').argBlocker =
+            LIST.find((c) => c.name === 'select_compounds').argBlocker;
 
         const byName = (n) => LIST.find((c) => c.name === n) || null;
 
@@ -5637,7 +6326,16 @@ function (graph, genegraph_panel_layout) {
                 // WHAT TO OFFER WHEN IT CANNOT RUN. A capability that has somewhere for the
                 // user to go when it is stuck says so here, and the card puts it beside
                 // Cancel rather than leaving a refusal as the whole answer.
-                whenStuck: c.whenStuck || null
+                //
+                // A FUNCTION WHEN THE OFFER DEPENDS ON WHAT WAS ASKED. The three model
+                // capabilities offer the same shelf however they got stuck, and a plain
+                // object still works for those. But a search that found nothing can only
+                // offer to ADD the thing when the query names something addable, so it is
+                // handed the arguments and the blocker and decides. Returning null is how it
+                // says there is nothing useful to offer, which is the old behaviour.
+                whenStuck: (typeof c.whenStuck === 'function'
+                    ? (() => { try { return c.whenStuck(v.args, b) || null; } catch (e) { return null; } })()
+                    : (c.whenStuck || null))
             };
         };
 

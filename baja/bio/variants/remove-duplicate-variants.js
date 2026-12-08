@@ -35,7 +35,12 @@ function (graph, tracks, opts) {
     return (async () => {
         const o = opts || {};
         const by = ('' + (o.by || 'nucleotide')).toLowerCase();
+        // quiet: the caller is going to say what happened itself, in its own words. The variant
+        // menu's Merge item does, because it is reporting on ONE marker rather than on a sweep of
+        // the canvas -- and two messages, one overwriting the other, leaves whichever landed last
+        // on screen and no way to tell which that was.
         const say = (m) => {
+            if (o.quiet) return;
             try { graph.setResultMessage(' ' + m + ' '); }
             catch (e) { try { graph.setMessage(' ' + m + ' '); } catch (e2) { } }
         };
@@ -72,7 +77,7 @@ function (graph, tracks, opts) {
             return w;
         };
 
-        const out = { ok: true, by: by, tracks: [], removed: 0, kept: 0, groups: [] };
+        const out = { ok: true, by: by, tracks: [], removed: 0, kept: 0, groups: [], filled: 0 };
 
         for (const t of list) {
             const snps = (t.snpindels || []).filter(Boolean);
@@ -144,10 +149,65 @@ function (graph, tracks, opts) {
             if (!dupes.length) { out.tracks.push({ track: t, n: snps.length, removed: 0 }); continue; }
 
             const doomed = [];
+            const mergedInto = [];
             for (const [key, members] of dupes) {
+                // ONLY THE SET THE CALLER ASKED ABOUT, when it asked about one. The variant menu
+                // offers this for the duplicate under the pointer, and running the whole canvas
+                // from a menu item on one marker would take away variants somebody did not ask
+                // about and was not looking at.
+                if (o.only && members.indexOf(o.only) < 0) continue;
                 const ranked = members.slice().sort((a, b) => weight(b) - weight(a));
                 const keep = ranked[0];
                 const drop = ranked.slice(1);
+
+                // WHAT THE COPIES BEING DROPPED KNOW IS CARRIED ACROSS FIRST.
+                //
+                // Keeping the richest copy was most of the way there, and the comment above says
+                // de-duplicating never costs an annotation -- but it did: two copies of one
+                // change are rarely rich in the same places. A ClinVar record has the clinical
+                // call and the condition; a change somebody described by hand has their words in
+                // its comment and nothing else. Keeping the ClinVar copy threw away the note.
+                //
+                // ONLY INTO BLANKS. Nothing already on the keeper is overwritten, so the copy
+                // that knows the most still decides every field it has an answer for, and the
+                // rest are filled from whichever other copy knows. A field two copies disagree
+                // about keeps the keeper's value: the alternative is choosing between two
+                // sources on a field where they conflict, which is a judgement nothing here can
+                // make and which would silently rewrite a clinical call.
+                const filled = [];
+                for (const other of drop) {
+                    for (const f of ['clinsig', 'clindn', 'name', 'id', 'source', 'comment',
+                        'structure', 'quality']) {
+                        try {
+                            const have = keep[f];
+                            const has = (have !== undefined && have !== null && ('' + have) !== '');
+                            const theirs = other[f];
+                            const theyHave = (theirs !== undefined && theirs !== null
+                                && ('' + theirs) !== '');
+                            if (!has && theyHave) { keep[f] = theirs; filled.push(f); }
+                        } catch (e) { }
+                    }
+                    // The annotation list is the one field where both copies' contents belong on
+                    // the result: it is a bag of VCF-style fields, and two sources contribute
+                    // different ones. Merged by field name, keeping the keeper's where both set
+                    // the same one, for the reason above.
+                    try {
+                        const mine = Array.isArray(keep.annotations) ? keep.annotations.slice() : [];
+                        const theirs = Array.isArray(other.annotations) ? other.annotations : [];
+                        if (theirs.length) {
+                            const nameOf = (a) => ('' + a).split('=')[0].toUpperCase();
+                            const had = {};
+                            for (const a of mine) had[nameOf(a)] = true;
+                            let added = 0;
+                            for (const a of theirs) {
+                                if (had[nameOf(a)]) continue;
+                                had[nameOf(a)] = true; mine.push(a); added++;
+                            }
+                            if (added) { keep.annotations = mine; filled.push('annotations'); }
+                        }
+                    } catch (e) { }
+                }
+                if (filled.length) mergedInto.push({ keep: keep, fields: filled });
                 out.groups.push({
                     track: t, key: key,
                     kind: key.indexOf('pep:') === 0 ? 'peptide' : 'nucleotide',
@@ -155,6 +215,10 @@ function (graph, tracks, opts) {
                     n: members.length,
                     kept: keep,
                     dropped: drop,
+                    // Which fields the keeper only has because another copy had them, so a
+                    // report can say what a merge actually did rather than only what it removed.
+                    filled: (mergedInto.length && mergedInto[mergedInto.length - 1].keep === keep)
+                        ? mergedInto[mergedInto.length - 1].fields.slice() : [],
                     // For a peptide group the nucleotide changes differ, and that is the
                     // part worth printing rather than counting.
                     changes: members.map((s) => (dna(s.reference) || '?') + '>'
@@ -164,14 +228,26 @@ function (graph, tracks, opts) {
                 doomed.push(...drop);
             }
             out.kept += (snps.length - doomed.length);
+            for (const m of mergedInto) out.filled += m.fields.length;
 
             if (!o.dryRun && doomed.length) {
                 try { if (graph.pushOntoHistory) graph.pushOntoHistory(); } catch (e) { }
                 const gone = new Set(doomed);
                 let removed = 0;
                 for (const s of doomed) {
+                    // NOT "it did not throw", WHICH IS NOT THE SAME AS "it removed one".
+                    // removesnp matches by identity and used to return nothing when it found
+                    // nothing, so this counted a variant as removed whenever the call came back
+                    // -- and the fallback below, which is what actually handles that case, never
+                    // ran. It now reports, and a track class old enough not to is checked by
+                    // looking at the array, which is the only thing that settles it.
                     let ok1 = false;
-                    try { t.removesnp(s); ok1 = true; } catch (e) { ok1 = false; }
+                    try {
+                        const before = (t.snpindels || []).indexOf(s);
+                        const said = t.removesnp(s);
+                        const after = (t.snpindels || []).indexOf(s);
+                        ok1 = (said === true) || (before >= 0 && after < 0);
+                    } catch (e) { ok1 = false; }
                     if (!ok1) {
                         try {
                             const a = (t.snpindels || []);

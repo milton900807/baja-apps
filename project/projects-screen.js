@@ -227,8 +227,67 @@ function (opts) {
         };
 
         // ---- the list ---------------------------------------------------------------------------
-        const found = await projectsFor(user);
+        //
+        // THE GROUPS FIRST, because they are part of WHERE the list comes from and not only of
+        // what each row says about itself.
         await loadGroups();
+        const found = await projectsFor(user);
+
+        // A PROJECT SHARED WITH A GROUP IS IN THE LIST, WHOEVER OWNS THE FOLDER IT LIVES IN.
+        //
+        // The walk above reads the signed-in person's own folders and nothing else, so a project
+        // owned by somebody else and shared with a group was never looked for: a member of VRI
+        // signed in as one address saw four projects and signed in as another saw none, with the
+        // group naming both addresses the whole time. The comment at the top of projectsFor
+        // promised this -- "a group's folder becomes another root here" -- and it was never
+        // done.
+        //
+        // NOT BY WALKING ANOTHER PERSON'S DRIVE. The group already records the path of every
+        // project assigned to it and who owns it, which is the answer; walking somebody else's
+        // folders to rediscover it would be slower, would need permission the group does not
+        // imply, and would list things that were never shared.
+        //
+        // ONLY GROUPS THIS PERSON IS IN. Group names are global and everybody can see that a
+        // name is taken, so the list of groups is not the list of groups whose work is theirs.
+        // `mine` is the server's answer to that and it is the one thing consulted here.
+        //
+        // The row builder below reads each file itself, so a project that is listed and cannot
+        // be read still appears under its file name -- which is exactly the one somebody needs
+        // to get at. Whether the read succeeds is the .share file's business, not this screen's.
+        // AN ADDRESS IS NOT A STRING. The group records the owner as whoever typed it, so a
+        // case difference alone would put "in my own folder" on a row that is in fact mine --
+        // a label that misreports the one thing the row is there to say.
+        const sameWho = (a, b) => ('' + (a || '')).trim().toLowerCase()
+            === ('' + (b || '')).trim().toLowerCase();
+
+        // Named, and given everything it uses, so a test can run THIS code rather than a
+        // second copy of it written to agree with it.
+        const withGroupShared = (have, groups, folderOf) => {
+            const already = {};
+            for (const f of have) already[f.path] = true;
+            for (const g of (Array.isArray(groups) ? groups : [])) {
+                if (!g || !g.mine) continue;
+                for (const x of (Array.isArray(g.projects) ? g.projects : [])) {
+                    const q = '' + ((x && x.path) || '');
+                    if (!q || already[q]) continue;
+                    already[q] = true;
+                    have.push({
+                        path: q,
+                        file: (q.split('/').pop() || 'project'),
+                        folder: folderOf(q),
+                        // Whose folder it is in, so a row can say so: once a list spans people,
+                        // whose it is becomes the thing somebody needs to know to open it.
+                        owner: ('' + ((x && x.owner) || '')) || null,
+                        viaGroup: g.name || g.slug || null
+                    });
+                }
+            }
+            return have;
+        };
+
+        // A group document that will not read leaves the walked list exactly as it was: fewer
+        // projects is a smaller fault than a screen that does not draw.
+        try { withGroupShared(found, (gdoc && gdoc.groups) || [], shortFolder); } catch (e) { }
 
         // Each project's own details. Read in parallel: a person with twenty projects should
         // not wait for twenty round trips one after another. A file that will not read is
@@ -236,12 +295,23 @@ function (opts) {
         // parsed is exactly the one somebody needs to get at.
         const rows = await Promise.all(found.map(async (f) => {
             let doc = null;
-            try { doc = docOf(await read(f.path)); } catch (e) { doc = null; }
+            // A REFUSAL IS NOT A CORRUPT FILE. /load-file answers a refusal with
+            // { msg: 'You do not have access to this resource.' }, which docOf correctly reads
+            // as "no document" -- and the row then said "could not be read", the same words it
+            // uses for a file that will not parse. Those are different faults with different
+            // fixes, and saying the wrong one sent somebody looking at the file.
+            let rs = null;
+            try { rs = await read(f.path); } catch (e) { rs = null; }
+            doc = docOf(rs);
+            const refused = !doc && !!(rs && typeof rs === 'object'
+                && /do not have access|access denied|protected/i.test('' + (rs.msg || rs.error || '')));
             const ok = !!(doc && doc.kind === 'project');
             return {
                 path: f.path,
                 file: f.file,
                 folder: f.folder || '',
+                owner: f.owner || null,
+                viaGroup: f.viaGroup || null,
                 name: (ok && ('' + (doc.name || '')).trim()) || f.file.replace(/\.project$/i, ''),
                 status: ok ? ('' + (doc.status || '')) : '',
                 files: ok ? ((doc.files || []).length) : 0,
@@ -252,7 +322,8 @@ function (opts) {
                 // read and parsed to get the name and the file count; keeping it costs nothing
                 // and saves reading every project a second time to summarize it.
                 doc: ok ? doc : null,
-                broken: !ok
+                broken: !ok,
+                refused: refused
             };
         }));
 
@@ -355,7 +426,7 @@ function (opts) {
                     + 'border:1px solid ' + t.edge + ';color:' + t.ink + ';">' + esc(st) + '</span>';
             })())
             + (r.broken ? ('<span style="font:600 10.5px system-ui;color:' + S.C.bad
-                + ';">could not be read</span>') : '')
+                + ';">' + (r.refused ? 'no access' : 'could not be read') + '</span>') : '')
             + '<span style="margin-left:auto;font:12px system-ui;color:' + S.C.dim + ';">'
             + esc(when(r.updated) || 'never saved') + '</span></div>'
             + '<div style="margin-top:4px;font:12px system-ui;color:' + S.C.dim + ';">'
@@ -366,6 +437,12 @@ function (opts) {
                     // carry no author, and saying nothing is better than naming the person
                     // reading the screen on no evidence at all.
                     + (r.updatedBy ? (' \u00b7 saved by ' + esc(r.updatedBy === user ? 'you' : r.updatedBy)) : '')
+                    // WHOSE FOLDER IT IS IN, on a project that is not in this person's. Once the
+                    // list spans people, that is the thing somebody needs in order to know what
+                    // they are looking at: two members of a group see the same four projects,
+                    // and only this says which of them are theirs to move or delete.
+                    + ((r.owner && !sameWho(r.owner, user))
+                        ? (' \u00b7 in ' + esc(r.owner) + '\u2019s folder') : '')
                     + (r.primary ? (' · primary: ' + esc((r.primary.split('/').pop() || ''))) : '')))
             + '</div>'
             // WHICH GROUPS IT IS IN. A project in a group is open to everybody in that group, so

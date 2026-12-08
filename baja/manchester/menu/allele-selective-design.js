@@ -61,10 +61,29 @@ function (server, graph, genegraph_panel_layout, presetTrack) {
         //   nothing selected                          ->  say so, and let them click one
         //   repeated misses                           ->  fall back to the list, so the
         //                                                 flow can never dead-end
+        // A SUBSTITUTION IS NOT THE ONLY THING WORTH DESIGNING AGAINST.
+        //
+        // This used to require the two alleles to be the same length, and refused everything
+        // else: "an indel shifts the frame of everything downstream". True of the arithmetic
+        // that built the mutant window, which walked one base of the mutant for every base of
+        // the reference, and not true of the chemistry. A deletion is the EASIER target --
+        // an oligo spanning the junction has no perfect match anywhere on the reference copy,
+        // where a substitution gives it a single mismatch -- so refusing them turned away the
+        // designs most likely to work.
+        //
+        // What is still required is a clean pair of alleles. Everything else is the window
+        // builder's problem, and it splices now rather than counting positions.
         const isSub = (s) => {
             const r = alleleOf(s, 'reference'), a = alleleOf(s, 'alternate');
             return r.length >= 1 && r.length === a.length && /^[ACGT]+$/.test(r) && /^[ACGT]+$/.test(a);
         };
+        const isDesignable = (s) => {
+            const r = alleleOf(s, 'reference'), a = alleleOf(s, 'alternate');
+            return r.length >= 1 && a.length >= 1 && /^[ACGT]+$/.test(r) && /^[ACGT]+$/.test(a);
+        };
+        // snp when the lengths match, del when the mutant is shorter, ins when it is longer:
+        // baja/bio/mutant-window.js names it, and the python designer takes it per variant and
+        // scores a bulge differently from a mismatch.
         const trackOf = (snp) => {
             for (const t of (graph.track || [])) {
                 if (((t && t.snpindels) || []).indexOf(snp) >= 0) return t;
@@ -75,7 +94,7 @@ function (server, graph, genegraph_panel_layout, presetTrack) {
             const out = [];
             for (const t of (graph.track || [])) {
                 for (const s of ((t && t.snpindels) || [])) {
-                    if (s && s.xi != null && isSub(s)) out.push({ snp: s, track: t });
+                    if (s && s.xi != null && isDesignable(s)) out.push({ snp: s, track: t });
                 }
             }
             return out;
@@ -89,7 +108,7 @@ function (server, graph, genegraph_panel_layout, presetTrack) {
             const out = [], seen = new Set();
             const add = (snp, t) => {
                 if (!snp || snp.xi == null || seen.has(snp)) return;
-                if (!isSub(snp)) return;
+                if (!isDesignable(snp)) return;
                 seen.add(snp);
                 out.push({ snp: snp, track: t || trackOf(snp) });
             };
@@ -153,8 +172,9 @@ function (server, graph, genegraph_panel_layout, presetTrack) {
                     tell('That is not a mutation. Click the lollipop marker of the variant you want — or miss once more and a list of them opens.');
                     return;
                 }
-                if (!isSub(hit)) {
-                    warn((hit.name || 'That variant') + ' is an insertion/deletion. Allele-selective design here covers substitutions, because an indel shifts the frame of everything downstream. Click a substitution instead.');
+                if (!isDesignable(hit)) {
+                    warn((hit.name || 'That variant') + ' has no clean pair of alleles to design against: '
+                        + 'both the reference and the alternate have to read as bases.');
                     return;
                 }
                 // A variant loaded onto two copies of the same transcript is two markers stacked
@@ -162,7 +182,7 @@ function (server, graph, genegraph_panel_layout, presetTrack) {
                 // the menu was opened from.
                 let pickHit = hit;
                 if (hits.length > 1 && preset.length) {
-                    const onPreset = hits.filter((c) => c && isSub(c) && preset.indexOf(trackOf(c)) >= 0);
+                    const onPreset = hits.filter((c) => c && isDesignable(c) && preset.indexOf(trackOf(c)) >= 0);
                     if (onPreset.length === 1) pickHit = onPreset[0];
                 }
                 const t = trackOf(pickHit);
@@ -438,7 +458,16 @@ function (server, graph, genegraph_panel_layout, presetTrack) {
         const alleleFrame = Strand.allelesInFrame(snp, track, orient, (k) => storedAt(vX + k));
         const storedAlt = alleleFrame.alt, storedRef = alleleFrame.ref;
         if (!/^[ACGT]+$/.test(storedAlt)) { warn('That variant has no usable alternate allele.'); restoreHover(); return false; }
-        const vEnd = vX + storedAlt.length - 1;      // last track x the allele covers
+        // THE REFERENCE ALLELE MATTERS NOW TOO. For a substitution the two are the same
+        // length and only the alternate was ever read; a length-changing variant is spliced
+        // over as many reference bases as the reference allele has, so an unusable one is a
+        // window that cannot be built rather than a detail.
+        if (!/^[ACGT]+$/.test(storedRef)) { warn('That variant has no usable reference allele to replace.'); restoreHover(); return false; }
+        // The last track x the REFERENCE allele covers -- which is what occupies those
+        // positions on the track. This read storedAlt.length, the same number for a
+        // substitution and wrong for everything else: for GT>C it claimed the variant covered
+        // one base of the track where it covers two.
+        const vEnd = vX + storedRef.length - 1;
         if (!alleleFrame.checked) {
             // Neither reading of the reference matched the track. That is a real
             // disagreement between the record and the sequence rather than a strand
@@ -471,6 +500,12 @@ function (server, graph, genegraph_panel_layout, presetTrack) {
         // Where every variant in the window is on one side there is nothing to ask. Where
         // they sit on BOTH, the question cannot be answered from the data and the user is
         // asked: design against copy 1 or copy 2, with what each carries spelled out.
+        // STILL SUBSTITUTIONS ONLY, and for a different reason than the design itself. A
+        // NEIGHBOURING variant is written into the window base by base, at its own position;
+        // a length-changing one would move every base after it and there would be two
+        // different shifts to reconcile. The variant being DESIGNED against may change
+        // length -- it is spliced in, below -- but a second one in the same window cannot be
+        // placed that way, so those are left out and the design is built on the one asked for.
         const inWindow = all.filter((v) => {
             const x = Math.round(v.xi);
             return x >= lo && x <= hi && isSub(v);
@@ -520,20 +555,36 @@ function (server, graph, genegraph_panel_layout, presetTrack) {
             for (const v of list) { const b = alleleAtX(v, x); if (b) return b; }
             return null;
         };
-        let mutTrack = '';
-        for (let x = lo; x <= hi; x++) {
-            const own = (x >= vX && x <= vEnd) ? storedAlt[x - vX] : null;
-            mutTrack += own || applyList(sameSide, x) || storedAt(x);
+        // ---- THE MUTANT WINDOW -------------------------------------------------------------
+        //
+        // Built by baja/bio/mutant-window.js, which splices the alternate allele over the
+        // reference bases it covers rather than walking one mutant base per position. That
+        // walk is only the same thing when the alleles are the same length: for GT>C it wrote
+        // the C over the G and left the T standing, a window that is neither copy.
+        //
+        // It hands back the maps the placement needs, because after a length change the index
+        // into the window is no longer the position on the track.
+        const MW = await exec('baja/bio/mutant-window.js');
+        const __win = MW.build({
+            lo: lo, hi: hi, vX: vX, ref: storedRef, alt: storedAlt,
+            minus: minus, orient: orient,
+            baseAt: storedAt,
+            // Neighbouring phased substitutions on the copy being designed against.
+            neighbourAt: (x) => applyList(sameSide, x)
+        });
+        if (!__win) {
+            warn((snp.name || 'That variant') + ' does not sit cleanly inside the sequence window '
+                + 'around it, so the mutant copy could not be built. Check its position against '
+                + 'the track.');
+            restoreHover(); return false;
         }
-        // The same mutant, read in TRANSCRIPT orientation, for the scoring.
+        const mutTrack = __win.mutTrack, mutXs = __win.mutXs, mut = __win.mut;
+        const refLen = __win.refLen, altLen = __win.altLen;
+
         const COMPL = { A: 'T', C: 'G', G: 'C', T: 'A', N: 'N' };
         // Complement without reversing: the two storage orientations of one minus-strand
         // window differ by exactly this, since both are laid out by ascending x.
         const COMPL_SEQ = (s) => ('' + s).split('').map((b) => COMPL[b] || 'N').join('');
-        const mut = xs.map((x) => {
-            const b = mutTrack[x - lo] || 'N';
-            return (minus && orient === 'plus') ? (COMPL[b] || 'N') : b;
-        }).join('');
         // AND THE COPY THAT MUST SURVIVE, which is the reference plus whatever sits on the
         // other side. Scoring discrimination against the bare reference would credit an
         // oligo for a mismatch at a base the other copy does not actually carry -- and, worse,
@@ -569,8 +620,12 @@ function (server, graph, genegraph_panel_layout, presetTrack) {
             }
             wt = arr.join('');
         }
-        const viEnd = Math.max(xs.indexOf(vX), xs.indexOf(vEnd));
-        const viStart = Math.min(xs.indexOf(vX), xs.indexOf(vEnd));
+        // Where the change sits in each window. TWO SPANS, NOT ONE: it covers a different
+        // number of bases in the mutant than in the reference once the lengths differ, and the
+        // designer takes wt_start/wt_end separately because it scores a bulge differently from
+        // a mismatch.
+        const viStart = __win.viStart, viEnd = __win.viEnd;
+        const wviStart = __win.wviStart, wviEnd = __win.wviEnd;
         // ---- THE SEQUENCE CONTEXT THAT DECIDES HOW MANY REGISTERS CAN EXIST ---------------
         // See baja/bio/repeat-context.js: a variant in a tandem repeat is discriminated by the
         // LENGTH of the run, so most registers cannot tell the copies apart however the walk
@@ -578,11 +633,11 @@ function (server, graph, genegraph_panel_layout, presetTrack) {
         let __repeat = null, __RC = null;
         try {
             __RC = await exec('baja/bio/repeat-context.js');
-            __repeat = __RC.repeatAround(wt, viStart, viEnd);
+            __repeat = __RC.repeatAround(wt, wviStart, wviEnd);
         } catch (e) { __repeat = null; }
         const __repeatSaid = () => { try { return __RC ? __RC.sentence(snp.name, __repeat) : ''; } catch (e) { return ''; } };
 
-        const refTx = wt.slice(viStart, viEnd + 1);
+        const refTx = wt.slice(wviStart, wviEnd + 1);
         const altTx = mut.slice(viStart, viEnd + 1);
 
         // ---- NOTHING WAS CHANGED, SO NOTHING CAN DISCRIMINATE ------------------------------
@@ -630,7 +685,8 @@ function (server, graph, genegraph_panel_layout, presetTrack) {
         try {
             r = await exec(server + '/py/sequence/allele-selective-design.py', em, JSON.stringify({
                 target_wt: wt, target_mut: mut,
-                variant: { start: viStart, end: viEnd + 1, wt_start: viStart, wt_end: viEnd + 1, type: 'snp', ref: refTx, alt: altTx, label: snp.name || '' },
+                variant: { start: viStart, end: viEnd + 1, wt_start: wviStart, wt_end: wviEnd + 1,
+                    type: __win.kind, ref: refTx, alt: altTx, label: snp.name || '' },
                 // EVERY REGISTER, not a top-20 slice of them. One candidate per base of the
                 // oligo is what covering an allele means -- a 20-mer has twenty walks across
                 // it, the variant at position 1 of the first and position 20 of the last -- and
@@ -692,9 +748,16 @@ function (server, graph, genegraph_panel_layout, presetTrack) {
         for (let i = 0; i < cands.length; i++) {
             const c = cands[i];
             try {
-                const span = xs.slice(c.offset, c.offset + c.length);
-                if (span.length !== c.length) continue;
-                const xi = Math.min.apply(null, span), xf = Math.max.apply(null, span);
+                // WHERE THIS CANDIDATE SITS ON THE TRACK. A candidate is a slice of the
+                // MUTANT window, so its span is read through the index map rather than off
+                // the reference positions: after a deletion an oligo covers fewer track
+                // bases than it has, and after an insertion some of its bases sit at no
+                // track position at all.
+                const mSlice = mut.slice(c.offset, c.offset + c.length);
+                if (mSlice.length !== c.length) continue;
+                const spanX = mutXs.slice(c.offset, c.offset + c.length).filter((x) => x != null);
+                if (!spanX.length) continue;
+                const xi = Math.min.apply(null, spanX), xf = Math.max.apply(null, spanX);
                 const y = FLOOR + (i % ROWS) * ROW_STEP;
                 const nm = (snp.name || 'variant') + ' ' + mode.label + ' P' + c.variant_position + ' #' + c.rank;
                 // The mutant target site as GENOMIC PLUS, which is the frame Biopolymer's
@@ -707,9 +770,19 @@ function (server, graph, genegraph_panel_layout, presetTrack) {
                 // over unchanged exported the complement of the intended oligo -- a
                 // sequence that is not the ASO, not the message, and not obviously either.
                 // So the frame is converted here rather than assumed.
-                const targetTrack = (minus && orient === 'coding')
-                    ? COMPL_SEQ(mutTrack.slice(xi - lo, xf - lo + 1))
-                    : mutTrack.slice(xi - lo, xf - lo + 1);
+                // TAKEN FROM THE CANDIDATE, NOT RE-SLICED OUT OF THE WINDOW BY COORDINATE.
+                // Slicing mutTrack by track x was a third place that assumed one mutant base
+                // per position, and it silently dropped a candidate whose span no longer
+                // matched its length -- which, after this change, is every oligo that spans a
+                // deletion junction: exactly the ones worth having.
+                //
+                // `mut` is the sense mRNA, so the genomic-plus frame Biopolymer wants is its
+                // reverse complement on a minus-strand gene and the sequence itself on a plus
+                // one. That is the same answer the old two-branch version gave for a
+                // substitution, on either storage orientation, worked out once instead.
+                const targetTrack = minus
+                    ? mSlice.split('').reverse().map((b) => COMPL[b] || 'N').join('')
+                    : mSlice;
                 if (targetTrack.length !== c.length) continue;
                 // Reverse genes need strand < 0 so Biopolymer makes the ASO the genomic-plus
                 // target (antisense to the mRNA). Forward genes keep track.strand EXACTLY as
@@ -745,6 +818,16 @@ function (server, graph, genegraph_panel_layout, presetTrack) {
                 // Biopolymer sizes the compound from the template; pin it to the window span
                 // this candidate actually covers on the track.
                 cmp.xi = xi; cmp.xf = xf; cmp.y = y;
+                // THE OLIGO AND ITS FOOTPRINT ARE DIFFERENT LENGTHS ACROSS A JUNCTION, and
+                // that is a fact about the molecule rather than a bug to hide: a 20-mer
+                // spanning a 1-base deletion covers 21 bases of reference, and one spanning an
+                // insertion covers fewer. Recorded on the compound so anything reading it
+                // later knows the bead count is not the span, instead of each consumer
+                // working it out from xf - xi and getting a different answer.
+                if (c.length !== (xf - xi + 1)) {
+                    cmp.__spansJunction = true;
+                    cmp.__footprintBases = xf - xi + 1;
+                }
                 cmp.targetSequence = targetTrack;   // the mutant target site, read off the compound
                 cmp.targetSite = targetTrack;
                 cmp.targetSiteTranscript = c.target_site;   // the same site 5'->3' on the transcript
@@ -765,8 +848,16 @@ function (server, graph, genegraph_panel_layout, presetTrack) {
                 // xi in ascending x, the same frame the drawing code uses.
                 try {
                     // Every base this variant changes, plus any other variant in range.
+                    // READ OFF THE MAP, because for a length-changing variant the changed
+                    // bases are the ALTERNATE allele's, which do not occupy vX..vEnd of the
+                    // reference: counting positions there marked the wrong letters red.
                     const own = [];
-                    for (let x = vX; x <= vEnd; x++) if (x >= xi && x <= xf) own.push(x - xi);
+                    for (let k = 0; k < c.length; k++) {
+                        const mi = c.offset + k;
+                        if (mi < viStart || mi > viEnd) continue;
+                        const x = mutXs[mi];
+                        if (x != null && x >= xi && x <= xf) own.push(x - xi);
+                    }
                     const others = variantXs.filter((x) => x >= xi && x <= xf && !(x >= vX && x <= vEnd)).map((x) => x - xi);
                     cmp.mismatch = own.concat(others);
                     cmp.variantIndex = vX - xi;
@@ -794,6 +885,14 @@ function (server, graph, genegraph_panel_layout, presetTrack) {
                     cmp.gapSize = c.gap_size; cmp.gapStart = c.gap_start_1based; cmp.gapEnd = c.gap_end_1based;
                     cmp.leftWingSize = c.left_wing_size; cmp.rightWingSize = c.right_wing_size;
                 }
+                // ALLELE-SELECTIVE BY CONSTRUCTION. Everything above builds this compound
+                // against the MUTANT copy and scores it against the one that must survive, so
+                // the verdict is known here and does not need re-deriving from the sequences.
+                // The canvas reads this flag to draw the AS badge (flexigraph/oligo.js), so a
+                // design shows what it is the moment it lands rather than after a scan.
+                cmp.__alleleSelective = true;
+                cmp.__alleleSelectiveWhy = 'designed against the mutant copy of '
+                    + (snp.name || 'the variant');
                 cmp.name = nm;
                 cmp.rank = c.rank;
                 cmp.chemistryLayout = c.chemistry_layout || [];

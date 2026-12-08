@@ -70,6 +70,33 @@ function () {
     const complement = (s) => ('' + s).toUpperCase().split('').map((b) => COMP[b] || 'N').join('');
     const reverseComplement = (s) => complement(s).split('').reverse().join('');
 
+    // THE TRANSCRIPT OVER A SPAN, 5' TO 3', WHATEVER THE TRACK HOLDS.
+    //
+    // A span of track x is a span of GENOMIC coordinates. Reading the string across it gives
+    // the transcript only on a plus-strand gene; on a minus-strand one the transcript runs
+    // the other way along x and, when the track holds the plus-strand slice, on the other
+    // strand as well. codingBaseAt settles the strand per base, so this walks the span in
+    // transcript order and asks it for each one.
+    const transcriptRange = (track, lo, hi, orient) => {
+        const a = Math.floor(Math.min(+lo, +hi)), b = Math.ceil(Math.max(+lo, +hi));
+        if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a) return '';
+        const or = orient || orientation(track);
+        let out = '';
+        if (geneStrand(track) < 0) { for (let x = b - 1; x >= a; x--) out += codingBaseAt(track, x, or); }
+        else { for (let x = a; x < b; x++) out += codingBaseAt(track, x, or); }
+        return out;
+    };
+
+    // THE OLIGO THAT BINDS THAT SPAN: the reverse complement of the transcript over it.
+    //
+    // THIS IS WHY IT CANNOT BE rc OF THE TRACK TEXT. For a gene on the minus strand held as
+    // the plus-strand slice -- which is what the current loader produces -- the track text
+    // over a span ALREADY IS the oligo that binds there, and reverse-complementing it hands
+    // back the mRNA: the sense strand, the one molecule a knockdown oligo must not be. It is
+    // not detectable by looking at it, and the two derivations differ for every base rather
+    // than at one position, so there is no partial credit here.
+    const antisenseFor = (track, lo, hi, orient) => reverseComplement(transcriptRange(track, lo, hi, orient));
+
     // THE VARIANT'S ALLELES IN THE FRAME THE TRACK IS STORED IN.
     //
     // A variant record carries its change twice over: `reference`/`alternate` are the PLUS
@@ -117,14 +144,32 @@ function () {
         }
         if (!tries.length) return { ref: '', alt: '', source: 'none', checked: false };
 
-        // What the track itself reads across the span the allele covers.
-        let have = '';
-        if (typeof readAt === 'function') {
-            for (let k = 0; k < tries[0].alt.length; k++) have += up(readAt(k));
+        // WHAT THE TRACK READS ACROSS THE SPAN THE REFERENCE ALLELE COVERS.
+        //
+        // AS MANY BASES AS THE REFERENCE IS LONG, NOT AS MANY AS THE ALTERNATE. This read
+        // alt.length bases and then compared them with ref, which is the same number only for
+        // a substitution. For CT>C it read one base and asked whether it equalled CT, which
+        // nothing can, so EVERY indel came back checked:false -- "the track reads C where the
+        // variant says CT, on either strand" -- and callers that refuse to design on an
+        // unconfirmed record refused all of them. The lengths differing is the whole point of
+        // an indel, so the span to read is the reference's.
+        //
+        // Enough bases for the longest reading are read once; each one is then compared over
+        // its own length.
+        let maxRef = 0, maxAlt = 0;
+        for (const c of tries) {
+            if (('' + c.ref).length > maxRef) maxRef = ('' + c.ref).length;
+            if (('' + c.alt).length > maxAlt) maxAlt = ('' + c.alt).length;
         }
+        let read = '';
+        if (typeof readAt === 'function') {
+            for (let k = 0; k < Math.max(maxRef, maxAlt); k++) read += up(readAt(k));
+        }
+        const have = read.slice(0, maxRef);
         if (usable(have)) {
             for (const c of tries) {
-                if (usable(c.ref) && c.ref.length === have.length && c.ref === have) {
+                const span = read.slice(0, ('' + c.ref).length);
+                if (usable(c.ref) && usable(span) && c.ref === span) {
                     return { ref: c.ref, alt: c.alt, source: c.source, checked: true };
                 }
             }
@@ -142,15 +187,17 @@ function () {
         // belong to this sequence' would stop being detectable at all. Asking it of the
         // frame's own reading keeps the claim worth making: this track reads the alt of the
         // change as it is written for this frame.
+        // The same correction here: the ALT is compared over the alternate's own length.
         const own = tries[0];
-        if (usable(have) && usable(own.alt) && own.alt !== own.ref
-            && own.alt.length === have.length && own.alt === have) {
-            return { ref: own.ref, alt: own.alt, source: own.source, checked: true, carries: 'alt', track_reads: have };
+        const ownAlt = read.slice(0, ('' + own.alt).length);
+        if (usable(ownAlt) && usable(own.alt) && own.alt !== own.ref && own.alt === ownAlt) {
+            return { ref: own.ref, alt: own.alt, source: own.source, checked: true, carries: 'alt', track_reads: ownAlt };
         }
         // Nothing agreed with the track: hand back the frame's own reading and say it is
         // unverified, so the caller can warn instead of pretending.
         return { ref: tries[0].ref, alt: tries[0].alt, source: tries[0].source, checked: false, track_reads: have };
     };
 
-    return { orientation, codingBaseAt, complement, reverseComplement, geneStrand, allelesInFrame };
+    return { orientation, codingBaseAt, complement, reverseComplement, geneStrand, allelesInFrame,
+        transcriptRange, antisenseFor };
 }

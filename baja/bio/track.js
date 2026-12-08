@@ -4,6 +4,9 @@ return new Promise(async (resolve, reject) => {
   const Annotation = await exec("flexigraph/annotation.js");
   const RNASecondaryStructure = await exec("baja/structure/rna-secondary-structure-track.js");
   const Highlighter = await exec("baja/bio/highlighter.js");
+  // WHICH STRAND THE TRACK STRING IS IN, for the antisense check on paint. Loaded here
+  // because that check runs per compound per frame and cannot await anything.
+  const StrandOf = await exec("baja/bio/track-strand.js");
   const highlighters = new Highlighter().getTrackHighlighters();
   const TrackPlot = await exec("flexigraph/track-plot.js");
   const codon = await exec("baja/bio/aa/codons.js");
@@ -4614,6 +4617,124 @@ return new Promise(async (resolve, reject) => {
       } catch (e) { o.__genomicSite = ''; }
     }
 
+    // ON EVERY OLIGO PAINT, MAKE SURE synthesisSequence IS THE ANTISENSE.
+    //
+    // A single-stranded ASO is the REVERSE COMPLEMENT of the site it binds. Several paths
+    // write the target into synthesisSequence instead, and a real compound off this canvas
+    // had it: synthesisSequence ATGATTCAGTTTATCACTCA against a target site of exactly those
+    // bases, where the molecule to make is TGAGTGATAAACTGAATCAT. The HELM in `structure`
+    // spells the same target bases, so the chemistry string agrees with the wrong strand too.
+    //
+    // That is the molecule that must never be synthesised, and on screen it is
+    // indistinguishable from the right one -- twenty plausible bases either way. So it is
+    // corrected here, where every compound passes on its way to being drawn, rather than left
+    // for whichever export reads the field next.
+    //
+    // WHICH STRAND IT IS, DECIDED BY MEASUREMENT. The field means the target in some paths and
+    // the antisense in others, so it cannot be told by its name -- compound-sequences.js
+    // carries the same warning about o.sequence. Both readings are compared against the track
+    // under the compound and the one that fits is the one it is in. No allele frame is needed
+    // for this: an allele-selective target differs from the reference by about one base while
+    // its reverse complement differs by about twenty, so the two readings are never close.
+    //
+    // The original is kept as __synthesisAsWritten and the correction is flagged, because a
+    // sequence that was silently changed is no better than one that was silently wrong.
+    // Double-stranded compounds are left alone: an siRNA keeps its strands in sense and
+    // antisense, which are fields of their own.
+    __ensureAntisense(o) {
+      try {
+        if (!o || !o.synthesisSequence) return;
+        const t = ('' + (o.type || '')).toLowerCase();
+        if (/sirna|si-rna|duplex|rnai|shrna|mirna|passenger/.test(t)) return;
+        if (o.sense || o.passenger || o.duplex || o.synthesisSequenceDuplex) return;
+
+        const seq = ('' + o.synthesisSequence).toUpperCase().replace(/[^ACGTUN]/g, '').replace(/U/g, 'T');
+        if (!seq) return;
+        // MEASURED AGAINST THE TRANSCRIPT, NOT AGAINST THE TRACK TEXT.
+        //
+        // __genomicSite is the string sliced straight out of this.sequence, and on a minus-
+        // strand gene held as the plus-strand slice -- which is what the loader produces --
+        // that text is the COMPLEMENT of what the compound hybridises to. Comparing against
+        // it inverted the verdict on every minus-strand gene: a correct antisense reads as
+        // the site, so this flipped it to its reverse complement and respelled the HELM to
+        // match, turning a right oligo into the sense strand with nothing on screen to show
+        // for it. The transcript over the compound span is the only thing worth measuring
+        // against, and track-strand.js is what knows how to read it.
+        let site = '';
+        try {
+          site = ('' + (StrandOf.transcriptRange(this, +o.xi, +o.xi + seq.length) || ''))
+            .toUpperCase().replace(/[^ACGTUN]/g, '').replace(/U/g, 'T');
+        } catch (e) { site = ''; }
+        if (site.length !== seq.length) return;       // nothing to measure against
+
+        // Cached on what was measured, so this is decided once per compound rather than per
+        // frame: a paint path is no place to do work twice.
+        const key = seq + '|' + site;
+        if (o.__antisenseKey === key) return;
+        o.__antisenseKey = key;
+
+        const COMPL = { A: 'T', C: 'G', G: 'C', T: 'A', N: 'N' };
+        const off = (a, b) => {
+          let n = 0;
+          for (let i = 0; i < a.length; i++) if (a[i] !== 'N' && b[i] !== 'N' && a[i] !== b[i]) n++;
+          return n;
+        };
+        let rc = '';
+        for (let i = seq.length - 1; i >= 0; i--) rc += (COMPL[seq[i]] || 'N');
+
+        const asTarget = off(seq, site);              // it reads as the transcript: the sense strand
+        const asAnti = off(rc, site);                 // its reverse complement does: it is the binder
+        if (asTarget >= asAnti) return;               // already the binder, or too far to tell
+        // AND IT HAS TO BE THIS SITE AT ALL. Comparing the two readings only asks which is
+        // CLOSER, and for a strand that is neither -- a compound dragged somewhere it was not
+        // designed against, a sequence typed in by hand -- one of them wins by a coin toss and
+        // the strand gets flipped on no evidence. A real reading is close: an allele-selective
+        // design differs from the reference by about one base, where its reverse complement
+        // differs by about twenty. So the winning reading must also be near the site, and a
+        // fifth of the strand is a generous ceiling on that.
+        if (asTarget > Math.floor(seq.length / 5)) return;
+
+        o.__synthesisAsWritten = o.synthesisSequence;
+        o.synthesisSequence = rc;
+        o.__synthesisFlipped = true;
+
+        // AND THE HELM IS RESPELLED TO MATCH, so the chemistry string and the sequence are
+        // never describing two different molecules.
+        //
+        // Only the BASES change. A gapmer's geometry is positional -- five 2'-O-MOE wings, a
+        // ten-base DNA gap, five more wings, with the linkages that go with them -- and that
+        // layout belongs to the molecule's positions, not to its bases. So each (X) in the
+        // chain takes the base at that position in the corrected strand, and every sugar and
+        // linkage is left exactly where the designer put it. Rewriting those would be inventing
+        // chemistry; leaving them is keeping it.
+        //
+        // The original chain is kept too. If the count of bases in the chain does not match the
+        // strand, nothing is rewritten and the disagreement is flagged instead: a chain of a
+        // different length is describing a different molecule, and this cannot tell which.
+        const respell = (helm) => {
+          const str = '' + helm;
+          const end = str.indexOf('}');
+          const body = (end < 0) ? str : str.slice(0, end);
+          const rest = (end < 0) ? '' : str.slice(end);
+          let i = 0, bad = false;
+          const out = body.replace(/\(([ACGTUacgtu])\)/g, (m) => {
+            if (i >= rc.length) { bad = true; return m; }
+            return '(' + rc[i++] + ')';
+          });
+          if (bad || i !== rc.length) return null;      // a chain of another length
+          return out + rest;
+        };
+        for (const f of ['structure', 'helm']) {
+          if (!o[f]) continue;
+          const next = respell(o[f]);
+          if (next == null) { o.__synthesisStructureStale = true; continue; }
+          o['__' + f + 'AsWritten'] = o[f];
+          o[f] = next;
+          o.__synthesisStructureRespelled = true;
+        }
+      } catch (e) { }
+    }
+
     getSequenceRange(start, end) {
       let seq_index_start = Math.floor(start) - this.xi;
       let seq_index_end = Math.floor(end) - this.xi;
@@ -4832,11 +4953,22 @@ return new Promise(async (resolve, reject) => {
       try { exec('baja/data/variant-arrival.js', snpindel); } catch (e) { }
     }
 
+    // RETURNS WHETHER IT ACTUALLY REMOVED ONE.
+    //
+    // This matched by IDENTITY and said nothing when it found nothing, so a caller holding a
+    // variant that is not the object in this array -- the same change on another track, or a
+    // copy made when the track was rebuilt -- removed nothing and could not tell. The menu
+    // above it wrapped the call in a catch and reported "Deleted ... Undo restores it"
+    // either way, so a delete that did nothing looked exactly like one that worked.
+    //
+    // Still by identity: two different changes at one base are two variants, and matching
+    // more loosely here would delete the wrong one. What changed is that a caller is now
+    // told, and can look on the track that does hold it.
     removesnp(snpindel) {
-      const index = this.snpindels.indexOf(snpindel);
-      if (index > -1) {
+        const index = this.snpindels.indexOf(snpindel);
+        if (index < 0) return false;
         this.snpindels.splice(index, 1);
-      }
+        return true;
     }
 
     gff(g) {
@@ -7707,6 +7839,7 @@ return new Promise(async (resolve, reject) => {
               try {
                 o.showOfftargets = this.showOfftargets;
                 this.__stashGenomicSite(o);
+                this.__ensureAntisense(o);
                 o.draw(graph, this.tgraph, y);
               } catch (e) {
                 // NOT silent. This is the call that draws every compound on the board, and
@@ -7923,7 +8056,7 @@ return new Promise(async (resolve, reject) => {
               }
               for (let o of visOligos) {
                 o.showOfftargets = this.showOfftargets;
-                (this.__stashGenomicSite(o), o.drawDetail(graph, this.tgraph, index, y + 0.15));
+                (this.__stashGenomicSite(o), this.__ensureAntisense(o), o.drawDetail(graph, this.tgraph, index, y + 0.15));
               }
             }
             // Draw each visible SNP/indel ONCE — not once per visible base. The old loop

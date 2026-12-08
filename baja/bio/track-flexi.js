@@ -3656,11 +3656,22 @@ return new Promise(async (resolve, reject) => {
             try { exec('baja/data/variant-arrival.js', snpindel); } catch (e) { }
         }
 
+        // RETURNS WHETHER IT ACTUALLY REMOVED ONE.
+        //
+        // This matched by IDENTITY and said nothing when it found nothing, so a caller holding a
+        // variant that is not the object in this array -- the same change on another track, or a
+        // copy made when the track was rebuilt -- removed nothing and could not tell. The menu
+        // above it wrapped the call in a catch and reported "Deleted ... Undo restores it"
+        // either way, so a delete that did nothing looked exactly like one that worked.
+        //
+        // Still by identity: two different changes at one base are two variants, and matching
+        // more loosely here would delete the wrong one. What changed is that a caller is now
+        // told, and can look on the track that does hold it.
         removesnp(snpindel) {
             const index = this.snpindels.indexOf(snpindel);
-            if (index > -1) {
-                this.snpindels.splice(index, 1);
-            }
+            if (index < 0) return false;
+            this.snpindels.splice(index, 1);
+            return true;
         }
 
         gff(g) {
@@ -5313,6 +5324,42 @@ return new Promise(async (resolve, reject) => {
                             // indistinguishable from a green one.
                             drawLine(ctx, xa, yy, Math.max(xb, xa + 1), yy,
                                 (o.color || 'gray'), 1, 'round')
+                        // ---- WHERE THE SELECTION IS, WHEN YOU CANNOT SEE THE COMPOUNDS ----
+                        // Zoomed out to the whole design a compound is a pixel or two wide, so
+                        // a selection of 43 out of 210 is invisible: the count says there is
+                        // one and the canvas does not say where. Then the only way to find them
+                        // is to zoom in somewhere and hope.
+                        //
+                        // So a selected compound gets a marker above the row -- a stem and a
+                        // caret pointing down at it -- which survives being one pixel wide
+                        // because it is drawn at a fixed size rather than scaled with the
+                        // compound. Clusters then stand out as a row of carets and the gaps
+                        // between them are real information: that is where to zoom to.
+                        //
+                        // Keyed on o.selected, which flexigraph/gene.js calls the source of
+                        // truth for what is selected, rather than on highlight__ -- that one
+                        // belongs to the lasso, whose __lassoSelection bookkeeping restores it,
+                        // and setting it from elsewhere leaves compounds stuck highlighted.
+                        if (o.selected) {
+                            try {
+                                const mx = Math.round((xa + xb) / 2) + 0.5;
+                                const top = yy - 11, tip = yy - 4;
+                                ctx.save();
+                                ctx.shadowBlur = 0;
+                                ctx.strokeStyle = '#ff8c42';     // the selection orange
+                                ctx.lineWidth = 1.5;
+                                ctx.beginPath();
+                                ctx.moveTo(mx, top);
+                                ctx.lineTo(mx, tip);
+                                ctx.stroke();
+                                ctx.beginPath();
+                                ctx.moveTo(mx - 3, tip - 3);
+                                ctx.lineTo(mx, tip);
+                                ctx.lineTo(mx + 3, tip - 3);
+                                ctx.stroke();
+                                ctx.restore();
+                            } catch (e) { try { ctx.restore(); } catch (e2) { } }
+                        }
                         if (o.flagReason) __flagged.push({ o: o, x: (xa + xb) / 2, y: yy });
                         // Out here the compound is a pixel or two wide and draws no landing
                         // ring of its own -- draw() is not called at all -- so the track paints

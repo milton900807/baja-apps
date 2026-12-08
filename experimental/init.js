@@ -549,14 +549,21 @@ function () {
                     label: 'Select all',
                     ionfunction: createIonFunction(async () => {
 
+                        // SELECT ALL SAID A NUMBER AND SELECTED NOTHING. setSelectedCompounds assigns
+                        // this.selectedCompounds and nothing else; what makes a compound selected is its
+                        // own flag, which the canvas draws from and which syncSelectionWindow rebuilds the
+                        // selection window from. So this reported Total selected: 210 over a panel showing
+                        // only whatever had been lassoed, because the lasso is the one path that flags.
                         let total = []
                         for (let t of graph.track) {
                             for (let o of t.oligos) {
                                 total.push({ 'o': o, 't': t })
                             }
                         }
-                        graph.setSelectedCompounds(total)
-                        graph.setMessage('Total selected: ' + total.length);
+                        const __did = await exec('baja/chem/select-compounds-set.js', graph, total, {});
+                        // Counted from the compounds that took the selection, not from the ones gathered.
+                        graph.setMessage('Total selected: ' + ((__did && __did.drawn) || 0)
+                            + ((__did && __did.why) ? ('. ' + __did.why) : ''));
                         graph.currentShape = null;
                     })
                 },

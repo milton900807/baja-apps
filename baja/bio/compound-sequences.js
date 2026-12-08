@@ -26,14 +26,39 @@ function () {
     // Empty strings rather than nulls: these go into CSVs and spreadsheets, and a compound
     // that has no duplex should leave a blank cell, not the word "null".
     return (async () => {
+        // THE STRAND IS NOT SOMETHING THIS CAN WORK OUT FROM THE TEXT. Whether the track
+        // string holds the transcript or the plus-strand slice of a minus-strand gene is
+        // settled by track-strand.js, from the annotations, and asking it is the only way
+        // to know which direction the ordering strand runs in.
+        let Strand = null;
+        try { Strand = await exec('baja/bio/track-strand.js'); } catch (e) { Strand = null; }
+
         const clean = (v) => ('' + (v == null ? '' : v)).trim();
         const first = (...vals) => { for (const v of vals) { const s = clean(v); if (s) return s; } return ''; };
 
         // What the compound binds. A designed one was told; a hand-placed one has to be read
         // off the track it sits on, at its own coordinates.
+        // ONE TARGET SITE, EVEN WHEN THE FIELD HOLDS TWO SEQUENCES.
+        //
+        // targetSequence is written by several paths and some of them store TWO reads of the
+        // one site, tab apart -- the two copies of an allele, differing at the single base
+        // that discriminates:
+        //
+        //     CATGATTCAGTTTATCACTC<TAB>CATGATTCAGTTCATCACTC
+        //
+        // which is the duplex storage convention reused for a single-stranded oligo. Handed
+        // back verbatim, that pair went into Copy target sequences, the XLSX, the CSV, the IDT
+        // and SynOligo codes and every other consumer, because they all read s.target from
+        // here. A target site is ONE sequence whether or not the compound is double-stranded:
+        // a duplex keeps its two strands in sense and antisense, which are their own fields.
+        //
+        // So the stored value is split and the first read is the target. The rest are kept as
+        // target_reads rather than dropped, so a field holding something other than reads of
+        // one site stays visible.
+        const readsIn = (v) => clean(v).split(/[\s,;|/]+/).map(clean).filter((x) => x.length);
         const targetOf = (o, track) => {
             const stored = first(o.targetSequence, o.targetSite, o.target_site, o.target_site_input_alphabet, o.targetSiteRna);
-            if (stored) return stored;
+            if (stored) return readsIn(stored)[0] || stored;
             try {
                 const a = +o.xi, b = +o.xf;
                 if (!isFinite(a) || !isFinite(b)) return '';
@@ -99,7 +124,7 @@ function () {
         };
 
         const of = (o, track) => {
-            if (!o) return { sequence: '', target: '', synthesis: '', sense: '', antisense: '',
+            if (!o) return { sequence: '', target: '', target_reads: [], synthesis: '', sense: '', antisense: '',
                 duplex: '', chemistry: '', synthesis_from: '', synthesis_stored: '',
                 synthesis_disagrees: false, synthesis_problem: '' };
             const antisense = first(o.antisense, o.guide);
@@ -125,10 +150,69 @@ function () {
                     problem = 'the stored synthesis sequence is not one sequence of bases: '
                         + JSON.stringify(('' + storedSingle).slice(0, 60));
                 }
-                if (t) {
-                    disagrees = !!(st && st !== rc(t));
-                    synthesis = rc(t);
-                    from = 'target';
+                // WHAT ACTUALLY BINDS THE SITE, WITH THE STRAND TAKEN INTO ACCOUNT.
+                //
+                // rc(target) is right only where the track string holds the transcript. The
+                // current loader stores the PLUS-STRAND GENOMIC SLICE, on a minus-strand gene
+                // too, and over such a span the track text ALREADY IS the oligo that binds
+                // there: reverse-complementing it returns the mRNA, the sense strand, which
+                // is the one molecule a knockdown oligo must not be. Nothing about the result
+                // looks wrong, and every base of it differs from the right answer rather than
+                // one, so there is no reading it off the screen.
+                //
+                // Derived from the coordinates when there are any, because that is what names
+                // the strand; a compound carrying only a stored target sequence has no track
+                // span to ask about and falls back to rc of it, which is all that string can
+                // support.
+                let derived = '';
+                try {
+                    if (Strand && track && isFinite(+o.xi) && isFinite(+o.xf)) {
+                        derived = norm(Strand.antisenseFor(track, +o.xi, +o.xf));
+                    }
+                } catch (e) { derived = ''; }
+                const fromSpan = !!derived;
+                if (!derived && t) derived = rc(t);
+
+                if (derived) {
+                    // A STORED STRAND THAT READS AS AN ANTISENSE IS TRUSTED OVER THE DERIVED
+                    // ONE, because the target this derives from may be the wrong ALLELE.
+                    //
+                    // Deriving rc(target) unconditionally was right about the field being
+                    // untrustworthy and wrong about what to do instead. Where a compound has no
+                    // stored targetSequence the target is read off the TRACK, which carries the
+                    // REFERENCE allele -- so for an allele-selective design this derived the
+                    // reverse complement of the wild-type copy, one base from the molecule that
+                    // was wanted, and handed it to the IDT and SynOligo exports as the strand to
+                    // order. That is the copy the design exists to spare.
+                    //
+                    // Which reading the stored field is in is measured, not assumed, the same
+                    // way track.js decides it on paint: if it reads as the SITE it is the target
+                    // and is derived from; if it reads as the site's complement it is an
+                    // antisense, of this allele or of another one, and it is the thing the
+                    // compound was built to be.
+                    const off = (a, b) => {
+                        let n = 0;
+                        const m = Math.min(a.length, b.length);
+                        if (a.length !== b.length) return Math.max(a.length, b.length);
+                        for (let i = 0; i < m; i++) if (a[i] !== b[i]) n++;
+                        return n;
+                    };
+                    // MEASURED AGAINST THE DERIVED ANTISENSE, not against the track text. On a
+                    // minus-strand gene those are opposite readings, so comparing with the text
+                    // called a correct stored oligo "the target" and replaced it with the sense
+                    // strand: right to wrong, by the step that exists to catch wrong ones.
+                    const storedIsAnti = st ? (off(st, derived) <= off(rc(st), derived)) : false;
+                    if (st && storedIsAnti) {
+                        synthesis = st;
+                        from = 'stored';
+                        // Still reported when the two differ: they differ exactly where the
+                        // design discriminates, which is the thing worth seeing.
+                        disagrees = (st !== derived);
+                    } else {
+                        disagrees = !!(st && st !== derived);
+                        synthesis = derived;
+                        from = fromSpan ? 'track' : 'target';
+                    }
                 } else if (st) {
                     synthesis = st;
                     from = 'stored';
@@ -141,9 +225,15 @@ function () {
                         + 'and no synthesis sequence of its own';
                 }
             }
+            // The whole stored value, so a consumer can say the field held more than one read
+            // of the site rather than wondering where the second sequence went.
+            const storedTarget = first(o.targetSequence, o.targetSite, o.target_site,
+                o.target_site_input_alphabet, o.targetSiteRna);
+            const targetReads = storedTarget ? readsIn(storedTarget) : (target ? [target] : []);
             return {
                 sequence: first(o.sequence, synthesis, sense, antisense, o.seq),
                 target: target,
+                target_reads: targetReads,
                 synthesis: synthesis,
                 // Where the ordering strand came from, and what was stored if the two differ.
                 // An export that is about to be sent to a vendor can say which it used.
@@ -159,6 +249,11 @@ function () {
                 chemistry: first(o.structure, o.helm),
             };
         };
+
+        // Exported so nothing else has to define splitting a sequence field for itself:
+        // baja/bio/compound-target-match.js asks the same question of the same fields, and two
+        // definitions of where one sequence ends is how this drifts apart again.
+        const splitReads = readsIn;
 
         const COLUMNS = ['sequence', 'target_sequence', 'synthesis_sequence', 'sense_strand',
             'antisense_strand', 'synthesis_duplex', 'chemistry_helm'];
@@ -181,6 +276,6 @@ function () {
             return out;
         };
 
-        return { of, row, records, COLUMNS };
+        return { of, row, records, COLUMNS, splitReads };
     })();
 }

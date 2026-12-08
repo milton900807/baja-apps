@@ -26,9 +26,37 @@ function (graph, track, snp) {
                 // all. A stale flag is left behind by any animation that did not reach its
                 // own end, so it is cleared rather than trusted.
                 try { graph.animating = false; } catch (e) { }
+                // ---- HOW TALL THE WINDOW IS, FROM WHAT IS ACTUALLY STACKED HERE ----------
+                //
+                // This framed yi - 5 to yi + 1: five units of empty canvas below the track and
+                // one above it. The compounds are stacked ABOVE the baseline, a row every 0.12,
+                // so twelve of them reach 1.44 and the window cut them off at 1 -- every row
+                // crushed into the top of the view, overlapping, while five sixths of the
+                // height showed nothing at all.
+                //
+                // DERIVED, BECAUSE THE RIGHT HEIGHT IS NOT A CONSTANT. Three compounds and
+                // twenty-four need different windows, and either number can be on the track.
+                // The top comes from the highest row actually drawn plus the headroom its
+                // labels need, and the bottom from what sits below the baseline -- the
+                // sequence row and the variant's own lollipop -- rather than from five units
+                // of nothing.
+                let __lo = track.tgraph.yi - 5, __hi = track.tgraph.yi + 1;
+                try {
+                    let top = 0;
+                    for (const o of (track.oligos || [])) {
+                        const y = +((o && o.y) || 0);
+                        if (isFinite(y) && y > top) top = y;
+                    }
+                    if (top > 0) {
+                        // A row's own height plus the gene labels above it, in world units at
+                        // the step the designer lays rows out on.
+                        __hi = track.tgraph.yi + top + 0.45;
+                        __lo = track.tgraph.yi - 1.2;
+                    }
+                } catch (e) { }
                 return Promise.resolve(graph.animateTo(
                     track.tgraph.X(snp.xi) - 10, track.tgraph.X(snp.xf) + 10,
-                    track.tgraph.yi - 5, track.tgraph.yi + 1, 1000))
+                    __lo, __hi, 1000))
                     .then(() => {
                         try { exec('baja/manchester/menu/focus-mutation.js', graph, snp, 10000); } catch (e) { }
                     })
@@ -407,6 +435,91 @@ function (graph, track, snp) {
             move: () => { }
         });
 
+        // ---- THE SAME CHANGE, ON THE CANVAS TWICE ------------------------------------------
+        //
+        // Loading ClinVar over a track that already carries it, or two overlapping sets, leaves
+        // two lollipops on one base: two cards saying the same thing and every count inflated.
+        // There was nothing to do about it from the marker itself -- the bulk de-duplicator in
+        // the Data menu was the only way, and it acts on the whole canvas, which is a lot to
+        // reach for when the duplicate is the one under the pointer.
+        //
+        // OFFERED ONLY WHEN THERE IS ONE. A menu item that is always there and usually does
+        // nothing teaches people to ignore it, so this appears only when another variant on the
+        // same track really is the same change.
+        //
+        // THE SAME CHANGE, NOT THE SAME PLACE. Position, kind, reference and alternate all have
+        // to match -- the definition remove-duplicate-variants.js already uses, taken from it
+        // rather than written again here. Two DIFFERENT changes at one base are two variants,
+        // and merging them would throw one away: c.943G>A and c.943G>C both sit on the same
+        // base and are not the same mutation.
+        const dnaOf = (x) => ('' + (x == null ? '' : x)).toUpperCase().replace(/U/g, 'T');
+        const sigOf = (sn) => [
+            ('' + (sn.type || 'snp')).toLowerCase(),
+            Math.floor(+sn.xi), Math.floor(+sn.xf),
+            dnaOf(sn.reference), dnaOf(sn.alternate != null ? sn.alternate : sn.sequence)
+        ].join('|');
+        const twins = (() => {
+            try {
+                const mine = sigOf(snp);
+                return (track.snpindels || []).filter((o) => o && o !== snp && sigOf(o) === mine);
+            } catch (e) { return []; }
+        })();
+
+        if (twins.length) {
+            menuList.push({
+                label: 'Merge with duplicate' + (twins.length > 1 ? 's (' + twins.length + ')' : ''),
+                click: async () => {
+                    const n = twins.length;
+                    const what = n === 1 ? 'the other copy' : ('the other ' + n + ' copies');
+                    const doMerge = async () => {
+                        try {
+                            // The one de-duplicator, scoped to this variant's group: everything
+                            // the other copies know is filled into the blanks on the copy that
+                            // is kept, and nothing already set on it is overwritten.
+                            const r = await exec('baja/bio/variants/remove-duplicate-variants.js',
+                                graph, [track], { by: 'nucleotide', only: snp, quiet: true });
+                            try { graph.showSideMenu(null); } catch (e) { }
+                            try { if (graph.wake) graph.wake(); } catch (e) { }
+                            try { if (graph.rescale) graph.rescale(); } catch (e) { }
+                            // SAID AS IT HAPPENED, like the delete beside it: a merge that
+                            // removed nothing must not report that it did.
+                            const removed = (r && +r.removed) || 0;
+                            const filled = (r && +r.filled) || 0;
+                            if (!r || r.ok === false) {
+                                graph.setMessage(' Not merged: ' + ((r && r.why) || 'it did not run')
+                                    + ' ');
+                            } else if (!removed) {
+                                graph.setMessage(' Nothing was merged: the other copies are no '
+                                    + 'longer there. ');
+                            } else {
+                                graph.setMessage(' Merged ' + removed + ' duplicate'
+                                    + (removed === 1 ? '' : 's') + ' into this one'
+                                    + (filled ? (', carrying across ' + filled + ' field'
+                                        + (filled === 1 ? '' : 's')) : '')
+                                    + '. Undo restores them. ');
+                            }
+                        } catch (e) {
+                            try { graph.setMessage(' Not merged: ' + ((e && e.message) || e) + ' '); }
+                            catch (e2) { }
+                        }
+                    };
+                    try {
+                        const c = await exec('baja/lib/confirm.js',
+                            'Merge ' + what + ' of this change into this one? Anything they know '
+                            + 'and this one does not is carried across, and they are removed.',
+                            () => { doMerge(); }, 'Merge');
+                        showModal(c);
+                    } catch (e) {
+                        // No confirmation available: do NOT merge silently, for the same reason
+                        // the delete beside it does not.
+                        try { graph.setMessage(' Could not open the confirmation: ' + e + ' '); }
+                        catch (e2) { }
+                    }
+                },
+                move: () => { }
+            });
+        }
+
         // Delete this variant from the track. Destructive, so it CONFIRMS first, and pushes
         // onto the history stack before touching anything so an accepted delete is undoable.
         menuList.push(
@@ -416,13 +529,74 @@ function (graph, track, snp) {
                     const label = ('' + (snp.name || snp.id
                         || ([snp.ref, snp.alt].filter(Boolean).join('>')) || 'this variant'));
                     const where = (track && track.name) ? (' from ' + track.name) : ' from the track';
+                    // WHETHER IT WAS ACTUALLY REMOVED DECIDES WHAT IS SAID.
+                    //
+                    // This called track.removesnp(snp) inside a catch that swallowed everything
+                    // and then reported "Deleted ... Undo restores it" unconditionally. removesnp
+                    // matches by identity and used to say nothing when it found nothing, so a
+                    // variant that is not the object in THIS track's array -- which is what
+                    // happens when the menu was opened over one track and the variant belongs to
+                    // another, as it does on an mRNA drawn beside its gene -- was never removed
+                    // and the message said it had been. A delete that did nothing and one that
+                    // worked looked identical.
+                    //
+                    // THE TRACK THAT ACTUALLY HOLDS IT. The menu is given the track under the
+                    // pointer, which is not always the one carrying the variant. Still by
+                    // identity, across the open tracks: two different changes at one base are two
+                    // variants, and matching more loosely to find something to delete would
+                    // delete the wrong one.
+                    const holders = () => {
+                        const out = [];
+                        try {
+                            for (const t of (graph.track || [])) {
+                                if (t && (t.snpindels || []).indexOf(snp) >= 0) out.push(t);
+                            }
+                        } catch (e) { }
+                        return out;
+                    };
                     const doDelete = () => {
                         try { if (graph.pushOntoHistory) graph.pushOntoHistory(); } catch (e) { }
-                        try { track.removesnp(snp); } catch (e) { }
+
+                        let gone = false;
+                        let why = '';
+                        try {
+                            // The track the menu was opened on first, then any other that holds
+                            // the same object -- an mRNA and its gene can both draw it.
+                            const seen = {};
+                            const list = [track].concat(holders()).filter((t) => {
+                                if (!t || seen[t.id != null ? t.id : (t.name || '')]) return false;
+                                seen[t.id != null ? t.id : (t.name || '')] = true;
+                                return true;
+                            });
+                            for (const t of list) {
+                                if (!t || typeof t.removesnp !== 'function') continue;
+                                // removesnp reports whether it held it. An older track class that
+                                // returns nothing is treated as having worked when the variant is
+                                // no longer in its array, which is the only thing that matters.
+                                const before = (t.snpindels || []).indexOf(snp);
+                                const said = t.removesnp(snp);
+                                const after = (t.snpindels || []).indexOf(snp);
+                                if (said === true || (before >= 0 && after < 0)) gone = true;
+                            }
+                        } catch (e) { why = '' + ((e && e.message) || e); }
+
                         try { graph.showSideMenu(null); } catch (e) { }
                         try { if (graph.wake) graph.wake(); } catch (e) { }
                         try { if (graph.rescale) graph.rescale(); } catch (e) { }
-                        try { graph.setMessage(' Deleted ' + label + where + '. Undo restores it. '); } catch (e) { }
+
+                        // SAID AS IT HAPPENED. A variant still on screen after being told it was
+                        // deleted is the worst of the three outcomes, because the next thing
+                        // somebody does is press it again.
+                        try {
+                            if (gone) {
+                                graph.setMessage(' Deleted ' + label + where + '. Undo restores it. ');
+                            } else if (why) {
+                                graph.setMessage(' Could not delete ' + label + ': ' + why + ' ');
+                            } else {
+                                graph.setMessage(' ' + label + ' was not removed: no open track holds '
+                                    + 'it. It may be drawn from another track. ');
+                            }
+                        } catch (e) { }
                     };
                     try {
                         const c = await exec('baja/lib/confirm.js',

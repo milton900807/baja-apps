@@ -218,14 +218,21 @@ let screenActions = {
             label: 'Select all',
             ionfunction: createIonFunction(async () => {
 
+                // SELECT ALL SAID A NUMBER AND SELECTED NOTHING. setSelectedCompounds assigns
+                // this.selectedCompounds and nothing else; what makes a compound selected is its
+                // own flag, which the canvas draws from and which syncSelectionWindow rebuilds the
+                // selection window from. So this reported Total selected: 210 over a panel showing
+                // only whatever had been lassoed, because the lasso is the one path that flags.
                 let total = []
                 for (let t of graph.track) {
                     for (let o of t.oligos) {
                         total.push({ 'o': o, 't': t })
                     }
                 }
-                graph.setSelectedCompounds(total)
-                graph.setMessage('Total selected: ' + total.length);
+                const __did = await exec('baja/chem/select-compounds-set.js', graph, total, {});
+                // Counted from the compounds that took the selection, not from the ones gathered.
+                graph.setMessage('Total selected: ' + ((__did && __did.drawn) || 0)
+                    + ((__did && __did.why) ? ('. ' + __did.why) : ''));
                 graph.currentShape = null;
             })
         },
@@ -245,13 +252,18 @@ let screenActions = {
                         if (o && (o.color === 'red' || o.flagReason)) total.push({ 'o': o, 't': t });
                     }
                 }
-                graph.setSelectedCompounds(total);
-                graph.setMessage(total.length
-                    ? ('Selected ' + total.length + ' flagged compound' + (total.length === 1 ? '' : 's')
-                        + ' of ' + seen)
-                    : ('Nothing is flagged: none of the ' + seen + ' compound'
-                        + (seen === 1 ? ' is' : 's are') + ' red'));
-                graph.currentShape = null;
+                // Through the one selector: assigning the array selects nothing, which is why
+                // this reported a count over an unchanged selection window.
+                const __did = await exec('baja/chem/select-compounds-set.js', graph, total, {});
+                const __n = (__did && __did.drawn) || 0;
+                graph.setMessage(__n
+                    ? ('Selected ' + __n + ' flagged compound' + (__n === 1 ? '' : 's')
+                        + ' of ' + seen + ((__did && __did.why) ? ('. ' + __did.why) : ''))
+                    : (total.length
+                        ? ('Found ' + total.length + ' flagged compound' + (total.length === 1 ? '' : 's')
+                            + ' but none of them took the selection')
+                        : ('Nothing is flagged: none of the ' + seen + ' compound'
+                            + (seen === 1 ? ' is' : 's are') + ' red')));
             })
         },
         {
@@ -261,6 +273,39 @@ let screenActions = {
             label: 'Select by criteria\u2026',
             ionfunction: createIonFunction(async () => {
                 await exec('baja/manchester/menu/select-compounds-by.js', graph, null);
+            })
+        },
+        {
+            // NOT ALLELE-SELECTIVE, DECIDED FROM THE SEQUENCES. A compound whose target is
+            // the reference under it binds the wild-type allele exactly as well as the
+            // mutant one. The allele_only tick on Select by criteria cannot answer this: it
+            // reads a record the allele-selective designer wrote, and a pasted or imported
+            // compound has none. This asks the two sequences instead.
+            label: 'Select the ones that are not allele-selective\u2026',
+            ionfunction: createIonFunction(async () => {
+                await exec('baja/manchester/menu/select-compounds-on-reference.js', graph, { mode: 'not_selective' });
+            })
+        },
+        {
+            label: 'Select the allele-selective ones\u2026',
+            ionfunction: createIonFunction(async () => {
+                await exec('baja/manchester/menu/select-compounds-on-reference.js', graph, { mode: 'selective' });
+            })
+        },
+        {
+            // GETTING TO THE SELECTION. A count in the panel does not say where, and zoomed
+            // out to a whole gene a compound is a pixel or two wide.
+            label: 'Zoom to the selected ones\u2026',
+            ionfunction: createIonFunction(async () => {
+                await exec('baja/manchester/menu/zoom-to-selected-compounds.js', graph);
+            })
+        },
+        {
+            // The badge rather than the selection: on a canvas of 210 compounds, which ones
+            // discriminate is a thing to SEE, and a selection only says how many.
+            label: 'Mark the allele-selective ones (AS)\u2026',
+            ionfunction: createIonFunction(async () => {
+                await exec('baja/manchester/menu/select-compounds-on-reference.js', graph, { markOnly: true });
             })
         },
         {

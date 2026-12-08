@@ -766,6 +766,51 @@ function () {
                 try { __flagWidth = Math.abs(graph.X(tgraph.X(this.xf)) - graph.X(tgraph.X(this.xi))); } catch (e) { __flagWidth = 0; }
                 const __flagged = this.labelAttribute === 'flagReason' && this.flagReason
                     && __flagWidth >= FLAG_MIN_PX;
+                // ---- THE AS BADGE ----------------------------------------------------------
+                // An allele-selective compound binds the mutant copy and not the wild-type one:
+                // its target is the sequence under it with the variant's alternate allele
+                // written in. That is the single most important thing about a compound on a
+                // canvas full of them, and until now it could only be found by running a
+                // selection and reading a count.
+                //
+                // The verdict is NOT computed here. baja/bio/compound-target-match.js settles
+                // it -- reading the sequences, walking the variants under the compound and
+                // resolving an allele frame per variant -- and leaves __alleleSelective behind.
+                // Doing that per frame would be absurd; reading a flag is free.
+                //
+                // Drawn only when TRUE. A compound that was judged not selective gets no badge
+                // rather than a negative one, and a compound the question could not be answered
+                // for carries no flag at all, so nothing is asserted about it either way. The
+                // badge goes at the right-hand end so it does not sit over the bases, and it is
+                // dropped when the compound is too narrow to carry it, like every other label
+                // here.
+                if (this.__alleleSelective === true && __flagWidth >= 34) {
+                    try {
+                        ctx.save();
+                        ctx.shadowBlur = 0;
+                        ctx.font = 'bold 9px Arial';
+                        const t = 'AS';
+                        const tw = ctx.measureText(t).width;
+                        const padX = 4, h = 13;
+                        const w = tw + padX * 2;
+                        const x = Math.round(Math.max(screenX1, screenX2)) + 5;
+                        const yTop = Math.round(screenY - h / 2);
+                        ctx.beginPath();
+                        if (ctx.roundRect) ctx.roundRect(x, yTop, w, h, 3);
+                        else ctx.rect(x, yTop, w, h);
+                        ctx.fillStyle = '#7c3aed';           // violet: not the red a flag uses
+                        ctx.fill();
+                        ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+                        ctx.lineWidth = 1;
+                        ctx.stroke();
+                        ctx.fillStyle = '#ffffff';
+                        ctx.textAlign = 'left';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText(t, x + padX, Math.round(screenY) + 1);
+                        ctx.restore();
+                    } catch (e) { try { ctx.restore(); } catch (e2) { } }
+                }
+
                 const generalLabel = (graph.showOligoLabels || __flagged)
                     ? this.getDisplayLabelValue() : null;
                 if (generalLabel != null) {

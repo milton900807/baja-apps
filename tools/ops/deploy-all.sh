@@ -190,11 +190,41 @@ if [[ $DO_API -eq 1 ]]; then
   # share a path. The screens bring anything that was in the old per-person file across
   # the first time somebody opens them, and report rather than merge a name somebody else
   # already holds.
+  # A SUBSCRIPTION AN ADMINISTRATOR WROTE COUNTS AS ONE, AND "all" MEANS ALL.
+  #
+  # Two faults, both found by granting a whole domain a subscription and watching
+  # nothing happen. "all" was not a wildcard: the app match was strict, so a licence
+  # written {"app": "all"} matched an app NAMED all and nothing else, and the only sign
+  # was denied_no_license_for_app in a log. And the FREE PLAN badge never read these
+  # files at all -- /free-quota asks subscriptionSource, which asked Stripe and the
+  # comped list, while the files are read by determineLicenseStatus. So a correct grant
+  # licensed the apps and left the badge exactly as it was.
+  step "A subscription on file counts as one, and all means all"
+  if curl -fsSL "$RAW/$REF/tools/hotfix/install-file-entitlement.py" -o "$TMP/fe.py" 2>/dev/null; then
+    python3 "$TMP/fe.py" "$SERVER_DIR" || say "  Not applied (see above). Everything else carries on."
+  else
+    say "  install-file-entitlement.py is not at ${REF:0:12}; skipped."
+  fi
+
   step "Groups that are global, with names that cannot clash"
   if curl -fsSL "$RAW/$REF/tools/hotfix/install-global-groups.py" -o "$TMP/ggr.py" 2>/dev/null; then
     python3 "$TMP/ggr.py" "$SERVER_DIR" || say "  Not applied (see above). Everything else carries on."
   else
     say "  install-global-groups.py is not at ${REF:0:12}; skipped."
+  fi
+
+  # A member named in the group was a stranger to every file. /groups/members writes the group
+  # document and nothing else, while collabUserMayAccess allowed the owner, the folder .share
+  # and /public -- so somebody added to a group after a project was shared with it saw the
+  # project listed and was refused when opening it. The check reads the group itself rather
+  # than copying membership into .share files, where it would drift: removing a member would
+  # leave the grant behind, and a project shared later would miss it. A patch rather than a
+  # copy, because /opt/baja-server has no src/; it refuses any build it does not recognise.
+  step "A member of a group may open the projects shared with it"
+  if curl -fsSL "$RAW/$REF/tools/hotfix/install-group-file-access.py" -o "$TMP/gfa.py" 2>/dev/null; then
+    python3 "$TMP/gfa.py" "$SERVER_DIR" || say "  Not applied (see above). Everything else carries on."
+  else
+    say "  install-group-file-access.py is not at ${REF:0:12}; skipped."
   fi
 
   step "Administering subscriptions, and a subscription for a whole domain"
@@ -2901,6 +2931,81 @@ fi
   # the other's projects in it. The server now holds them, one file per group, and these
   # screens read and write that: there is no local document to save, and no rename,
   # because the name IS the group.
+  # ---- the work itself, on the home page ------------------------------------------
+  #
+  # The four doors said what this application can do and nothing about what is in it, so
+  # somebody coming back to a project went through Project, then Projects already under
+  # way, to find out which one. The three the projects page would put at the top are on
+  # the splash page now, in the same order, each with a small chart of its schedule where
+  # there is one -- the stages as thin tracks, the milestones as marks, and today, which
+  # is the whole point: a thumbnail without it is a picture of a schedule rather than of
+  # where the work has got to. Pressing one opens that project.
+  #
+  # The thumbnail lives beside the full plan view, sharing its cleaning and its rule about
+  # what a faint bar means, so the small chart and the one it links to cannot disagree.
+  # ---- a variant that is already on a track ---------------------------------------
+  #
+  # Naming a variant asked "Put it on which track?" whether or not that variant was
+  # already sitting on one of the tracks in front of the person, so the only way to find
+  # out was to add a second copy and notice. A track carrying the same change twice has
+  # every count wrong by one and two markers on the same base.
+  #
+  # The copies already there are offered as somewhere to GO, before adding is offered.
+  # The matching sees through notation -- R237W and p.Arg237Trp are one change -- because
+  # what is on a track was written by whatever put it there and almost never in the words
+  # somebody now types.
+  # ---- deleting a variant says whether it was deleted -----------------------------
+  #
+  # The Delete item called track.removesnp(snp) inside a catch that swallowed
+  # everything, then reported "Deleted ... Undo restores it" unconditionally. removesnp
+  # matches by identity and said nothing when it found nothing, so a variant that is not
+  # the object in THAT track's array -- which is what happens on an mRNA drawn beside its
+  # gene, where the menu is given the track under the pointer -- was never removed and
+  # the message said it had been.
+  #
+  # removesnp reports now, the menu looks for the track that actually holds the variant,
+  # and the success message sits behind that answer. Still matched by identity: two
+  # different changes at one base are two variants, and matching more loosely to find
+  # something to delete would delete the wrong one.
+  # ---- merge a variant with its duplicate, from the marker ------------------------
+  #
+  # Loading ClinVar over a track that already carries it leaves two lollipops on one
+  # base. The bulk de-duplicator was the only way to deal with it and acts on the whole
+  # canvas, which is a lot to reach for when the duplicate is the one under the pointer.
+  #
+  # Offered only when another variant on that track really is the same change -- position,
+  # kind, reference and alternate, the definition the de-duplicator already uses. Two
+  # DIFFERENT changes at one base are two variants.
+  #
+  # And it MERGES rather than only removing: everything the dropped copies know is filled
+  # into the blanks on the one that is kept. The module said de-duplicating never costs an
+  # annotation, and it did -- a ClinVar record has the clinical call, a described change
+  # has somebody's words in its comment, and keeping the richer copy threw the note away.
+  # Only into blanks, so a field the copies disagree about keeps the keeper's value.
+  install_group "merge a variant with its duplicate from the marker" \
+    "baja/manchester/menu/snp-menu.js:THE SAME CHANGE, ON THE CANVAS TWICE" \
+    "baja/bio/variants/remove-duplicate-variants.js:WHAT THE COPIES BEING DROPPED KNOW IS CARRIED ACROSS FIRST" \
+    "baja/bio/variants/remove-duplicate-variants.js:ONLY THE SET THE CALLER ASKED ABOUT"
+
+  install_group "deleting a variant says whether it was deleted" \
+    "baja/bio/track.js:RETURNS WHETHER IT ACTUALLY REMOVED ONE" \
+    "baja/bio/track-flexi.js:RETURNS WHETHER IT ACTUALLY REMOVED ONE" \
+    "baja/bio/track-composite.js:Whether ANY of them held it" \
+    "baja/manchester/menu/snp-menu.js:WHETHER IT WAS ACTUALLY REMOVED DECIDES WHAT IS SAID" \
+    "baja/bio/variants/remove-duplicate-variants.js:removesnp matches by identity and used to return"
+
+  install_group "go to a variant that is already on a track, rather than adding it twice" \
+    "baja/data/variant-search.js:IS THIS CHANGE ALREADY ON A TRACK" \
+    "baja/manchester/menu/editor-capabilities.js:THE COPIES OF A NAMED CHANGE THAT ARE ALREADY ON A TRACK" \
+    "baja/manchester/menu/editor-capabilities.js:WHAT IS ALREADY ON A TRACK COMES FIRST"
+
+  install_group "the three projects to pick up, with their schedules" \
+    "fundraise/plan-view.js:THE SAME PLAN, SMALL ENOUGH TO SIT ON A TILE" \
+    "fundraise/plan-view.js:A ROW IS THE SAME THICKNESS WHATEVER THE PLAN" \
+    "baja/home.js:THE THREE PROJECTS MOST LIKELY TO BE WANTED, WITH THEIR SCHEDULES" \
+    "baja/home.js:ONE PROJECT, BY PATH" \
+    "baja/home.js:A PROJECT IN A GROUP IS ONE OF THIS PERSON"
+
   install_group "groups are global and their names cannot clash" \
     "project/groups.js:THE GROUPS ARE GLOBAL, AND THE NAME IS THE IDENTITY" \
     "project/groups.js:the groups somebody already had, before they were global" \
@@ -3071,6 +3176,7 @@ fi
     "admin/subscriptions.js:THREE STATES, NOT TWO" \
     "admin/admins.js:WHO MAY ADMINISTER SUBSCRIPTIONS" \
     "admin/admins.js:AND THE GATE IS THIS FILE, NOT A SESSION" \
+    "admin/subscriptions.js:Write <b>all</b> in Apps for every app" \
     "baja/home.js:ADMINISTRATION, FOR THE PEOPLE WHO DO IT" \
     "baja/applications.js:NO ADMINISTRATOR LIST HERE"
 
@@ -3166,6 +3272,203 @@ fi
     "project/pick-from-files.js:TWO LIMITS, BECAUSE THERE ARE TWO ROUTES" \
     "project/slots.js:WHAT THE SYSTEM FILE PICKER SHOULD OFFER" \
     "project/console.js:WHAT THE SYSTEM PICKER OFFERS, AND WHAT TO SAY WHEN THE WRONG KIND IS"
+
+  install_group "one bookmark panel: corner, bottom panel or a main window" \
+    "baja/manchester/menu/bookmark-panel.js:THE ONE BOOKMARK PANEL" \
+    "baja/manchester/menu/bookmark-panel.js:in any of THREE HOSTS" \
+    "baja/manchester/menu/bookmark-nav.js:one face of baja/manchester/menu/bookmark-panel.js" \
+    "baja/manchester/modal/show-bookmarks.js:THE OLD BOOKMARK WINDOW, RETIRED INTO THE PANEL" \
+    "baja/manchester/menu/editor-capabilities.js:CAMERA POSITIONS kept with the design" \
+    "baja/manchester/menu/editor-capabilities.js:THE CORNER IS WHAT A PLAIN REQUEST MEANS" \
+    "manchester/editor.js:THE PANEL SAVES NOW" \
+    "baja/manchester/menu/bookmark-panel.js:THERE ARE TWO BOOKMARK STORES"
+
+  install_group "select the compounds whose target is the sequence under them" \
+    "baja/bio/compound-target-match.js:IS THIS COMPOUND ALLELE-SELECTIVE?" \
+    "baja/bio/compound-target-match.js:THE QUESTION ONLY EXISTS WHERE THERE IS A MUTATION" \
+    "baja/bio/compound-target-match.js:THE ALLELE FRAME IS NOT A FIELD TO READ" \
+    "baja/manchester/menu/select-compounds-on-reference.js:SELECT THE COMPOUNDS BY WHETHER THEY ARE ALLELE-SELECTIVE" \
+    "baja/manchester/menu/select-compounds-on-reference.js:THIS IS NOT THE allele_only FILTER on select_compounds" \
+    "baja/manchester/menu/editor-capabilities.js:ALLELE-SELECTIVITY IS DECIDED FROM THE SEQUENCES, BOTH WAYS ROUND" \
+    "baja/manchester/menu/compounds-editor.js:NOT ALLELE-SELECTIVE, DECIDED FROM THE SEQUENCES"
+
+  install_group "every compound selector actually selects, not just counts" \
+    "baja/chem/select-compounds-set.js:SELECT A SET OF COMPOUNDS, SO THAT THEY ARE ACTUALLY SELECTED" \
+    "baja/chem/select-compounds-set.js:AND RECONCILE THE SELECTION WINDOW, which is the step every one of the three" \
+    "baja/manchester/menu/select-compounds-on-reference.js:THROUGH THE ONE SELECTOR. setSelectedCompounds only assigns the array" \
+    "baja/manchester/menu/select-compounds-by.js:AND PUT NOTHING IN IT" \
+    "baja/manchester/menu/editor-capabilities.js:over a selection panel showing the one" \
+    "baja/manchester/menu/compounds-editor.js:SELECT ALL SAID A NUMBER AND SELECTED NOTHING" \
+    "baja/manchester/menu/compound-ai-filter.js:reported a count over an unchanged canvas and selection window" \
+    "baja/manchester/annotation/dynamic-rule-application.js:SELECT ALL SAID A NUMBER AND SELECTED NOTHING" \
+    "baja/manchester/open-screen-noli.js:SELECT ALL SAID A NUMBER AND SELECTED NOTHING" \
+    "baja/manchester/open-screen-minimal.js:SELECT ALL SAID A NUMBER AND SELECTED NOTHING: setSelectedCompounds assigns the" \
+    "baja/manchester/open-screen-m.js:SELECT ALL SAID A NUMBER AND SELECTED NOTHING: setSelectedCompounds assigns the" \
+    "experimental/init.js:SELECT ALL SAID A NUMBER AND SELECTED NOTHING"
+
+  install_group "say when the compounds and the variants are on different tracks" \
+    "baja/bio/compound-target-match.js:IS THERE A VARIANT OVER THIS SPAN ON SOME OTHER TRACK" \
+    "baja/bio/compound-target-match.js:ONE FIELD CAN HOLD MORE THAN ONE SEQUENCE, and dropping the separator welds them into" \
+    "baja/bio/compound-target-match.js:The shared splitter decides where one sequence ends" \
+    "baja/bio/compound-sequences.js:ONE TARGET SITE, EVEN WHEN THE FIELD HOLDS TWO SEQUENCES" \
+    "baja/manchester/menu/select-compounds-on-reference.js:The open tracks go in too, so a compound whose variants are on ANOTHER track"
+
+  install_group "allele-selectivity does not depend on which read was stored first" \
+    "baja/bio/compound-target-match.js:EVERY READ THE COMPOUND CARRIES, NOT JUST THE FIRST" \
+    "baja/bio/compound-target-match.js:EVERY FIELD THAT CARRIES A READ OF THE SITE, not the first one that is filled in" \
+    "baja/manchester/menu/select-compounds-on-reference.js:SHOW THE WORKING WHEN THERE IS NOTHING TO SHOW"
+
+  install_group "not allele-selective means the complement, so the counts add up" \
+    "baja/manchester/menu/select-compounds-on-reference.js:NOT ALLELE-SELECTIVE MEANS NOT ALLELE-SELECTIVE" \
+    "baja/manchester/menu/select-compounds-on-reference.js:WHERE THE ANSWER GOES. setResultMessage puts it in the result area, which stays" \
+    "baja/manchester/menu/editor-capabilities.js:is the COMPLEMENT of selective: every compound that could be answered"
+
+  install_group "an AS badge on every allele-selective compound" \
+    "flexigraph/oligo.js:---- THE AS BADGE ----" \
+    "baja/bio/compound-target-match.js:MARK THE COMPOUND WITH ITS VERDICT, so the canvas can draw an AS badge" \
+    "baja/bio/compound-target-match.js:XF IS EXCLUSIVE ON AN OLIGO, and reading it as inclusive refused every compound" \
+    "baja/bio/compound-target-match.js:each read is compared against a window of ITS length, and a compound is only" \
+    "baja/bio/track-flexi.js:WHERE THE SELECTION IS, WHEN YOU CANNOT SEE THE COMPOUNDS" \
+    "baja/manchester/menu/zoom-to-selected-compounds.js:ZOOM TO THE SELECTED COMPOUNDS" \
+    "baja/manchester/menu/zoom-to-selected-compounds.js:Framed one TRACK at a time" \
+    "baja/manchester/menu/editor-capabilities.js:GETTING TO THE SELECTION, not just being told it exists" \
+    "baja/manchester/menu/compounds-editor.js:GETTING TO THE SELECTION. A count in the panel does not say where" \
+    "baja/bio/track.js:ON EVERY OLIGO PAINT, MAKE SURE synthesisSequence IS THE ANTISENSE" \
+    "baja/bio/track.js:AND THE HELM IS RESPELLED TO MATCH, so the chemistry string and the sequence are" \
+    "baja/bio/compound-sequences.js:A STORED STRAND THAT READS AS AN ANTISENSE IS TRUSTED OVER THE DERIVED" \
+    "baja/manchester/menu/select-compounds-on-reference.js:MARK ONLY: work out every verdict and draw the AS badges" \
+    "baja/manchester/menu/compounds-editor.js:The badge rather than the selection" \
+    "baja/manchester/menu/allele-selective-design.js:ALLELE-SELECTIVE BY CONSTRUCTION" \
+    "baja/manchester/menu/editor-capabilities.js:draw an AS badge beside every allele-selective compound"
+
+  install_group "non-allele-selective is askable, and the flag that cannot answer it says so" \
+    "baja/manchester/menu/editor-capabilities.js:SELECT COMPOUNDS BY WHETHER THEY ARE ALLELE-SELECTIVE, decided from" \
+    "baja/manchester/menu/editor-capabilities.js:IT DOES NOT NEGATE: false is ignored and" \
+    "baja/manchester/menu/editor-capabilities.js:AND THE SAME GUARD, WHICH MATTERS MORE HERE"
+
+  install_group "nothing found offers to add it, when the query names a variant" \
+    "baja/data/variant-search.js:DOES THIS TEXT NAME A VARIANT AT ALL" \
+    "baja/data/variant-search.js:offering to add a variant called ASO-14 is worse than the refusal" \
+    "baja/manchester/menu/editor-capabilities.js:NOTHING FOUND, SO OFFER TO ADD IT" \
+    "baja/manchester/menu/editor-capabilities.js:A FUNCTION WHEN THE OFFER DEPENDS ON WHAT WAS ASKED"
+
+  install_group "the off-targets menus are centred, and carry no title pill" \
+    "baja/manchester/menu/run-off-targets.js:CENTRED, AND WITHOUT THE TITLE PILL" \
+    "baja/manchester/menu/floating-menu.js:CENTRED, FOR A MENU THAT IS NOT COMING FROM A POINTER" \
+    "flexigraph/gene.js:can ask for the menu to be centred instead of put in a corner"
+
+  install_group "export the compounds on one named track, counted the same way it writes" \
+    "baja/bio/compound-export-scope.js:ONE RESOLVER BECAUSE THE PREVIEW AND THE FILE MUST AGREE" \
+    "baja/bio/compound-export-scope.js:A NAME MAY FIT MORE THAN ONE TRACK" \
+    "baja/manchester/menu/export-compounds.js:SCOPED IN ONE PLACE, shared with the Ask box" \
+    "baja/manchester/menu/export-compounds.js:NAMED AFTER THE TRACK IT CAME FROM" \
+    "baja/manchester/menu/editor-capabilities.js:THE EXPORT SCOPE, resolved by the same module the exporter itself uses" \
+    "baja/manchester/menu/editor-capabilities.js:COUNTED FROM THE TRACK WHEN ONE IS NAMED, not from the selection"
+
+  install_group "the ordering strand takes the gene strand into account" \
+    "baja/bio/track-strand.js:A span of track x is a span of GENOMIC coordinates" \
+    "baja/bio/track-strand.js:THIS IS WHY IT CANNOT BE rc OF THE TRACK TEXT" \
+    "baja/bio/compound-sequences.js:WHAT ACTUALLY BINDS THE SITE, WITH THE STRAND TAKEN INTO ACCOUNT" \
+    "baja/bio/compound-sequences.js:MEASURED AGAINST THE DERIVED ANTISENSE, not against the track text" \
+    "baja/bio/track.js:MEASURED AGAINST THE TRANSCRIPT, NOT AGAINST THE TRACK TEXT" \
+    "baja/bio/track.js:AND IT HAS TO BE THIS SITE AT ALL"
+
+  install_group "no model or vendor name reaches the screen" \
+    "lib/core.js:A FILE NAME MADE FIT TO SHOW SOMEBODY" \
+    "lib/core.js:NO MODEL OR VENDOR NAME REACHES THE SCREEN" \
+    "baja/manchester/menu/my-claude-usage.js:THE SAME SCRUBBER THE WAITING BADGE USES" \
+    "py/ion-lib/claude_chat.py:THESE MESSAGES ARE SHOWN TO THE USER"
+
+  install_group "a transposable element layer can be asked for in the prompt" \
+    "baja/data/repeat-track.js:THE LOOKUP IS GENOMIC, AND A SPLICED TRACK IS NOT" \
+    "baja/data/repeat-track.js:THE GENE STRAND, NOT THE SLICE STRAND" \
+    "baja/manchester/menu/editor-capabilities.js:LOAD TRANSPOSABLE ELEMENTS AND REPEATS onto a track" \
+    "baja/manchester/menu/editor-capabilities.js:REPORTED FROM WHAT WAS DRAWN"
+
+  install_group "the compound rows make room for the off-target labels" \
+    "baja/manchester/menu/spread-compound-rows.js:GIVE THE COMPOUND ROWS ENOUGH ROOM FOR THE LABELS" \
+    "baja/manchester/menu/spread-compound-rows.js:THE STEP IS MEASURED, NOT PICKED" \
+    "baja/manchester/menu/run-off-targets.js:ROOM FOR THE LABELS BEFORE THEY START ARRIVING"
+
+  install_group "allele-selective design covers length-changing variants" \
+    "baja/bio/mutant-window.js:THE MUTANT COPY OF A WINDOW, AND WHERE EVERY BASE OF IT CAME FROM" \
+    "baja/bio/mutant-window.js:WHICH MEANS THE INDEX IS NO LONGER THE POSITION" \
+    "baja/manchester/menu/allele-selective-design.js:A SUBSTITUTION IS NOT THE ONLY THING WORTH DESIGNING AGAINST" \
+    "baja/manchester/menu/allele-selective-design.js:THE REFERENCE ALLELE MATTERS NOW TOO" \
+    "baja/manchester/menu/allele-selective-design.js:WHERE THIS CANDIDATE SITS ON THE TRACK" \
+    "baja/manchester/menu/allele-selective-design.js:THE OLIGO AND ITS FOOTPRINT ARE DIFFERENT LENGTHS ACROSS A JUNCTION"
+
+  install_group "the target is the reference frame and the synthesis strand is derived" \
+    "baja/bio/compound-frames.js:THE TWO SEQUENCE FIELDS A DESIGNER WRITES, EACH MEANING ONE THING" \
+    "baja/bio/compound-frames.js:AND THE SYNTHESIS STRAND IS DERIVED, NOT TAKEN" \
+    "baja/manchester/menu/track-design-menu.js:THE TARGET IN THE REFERENCE GENOME FRAME, AND THE ORDERING" \
+    "baja/manchester/menu/track-design-menu.js:sequence IS THE TARGET, in the REFERENCE GENOME frame"
+
+  install_group "fix all compounds is askable, and reports what it changed" \
+    "baja/chem/fix-compounds.js:BRING EVERY COMPOUND BACK INTO AGREEMENT WITH THE TRACK UNDER IT" \
+    "baja/chem/fix-compounds.js:A RECORD THE TRACK CANNOT CONFIRM IS NOT APPLIED" \
+    "baja/chem/fix-compounds.js:IT REPORTS WHAT IT CHANGED, PER COMPOUND" \
+    "baja/manchester/menu/editor-capabilities.js:FIX THE COMPOUNDS: rebuild every" \
+    "baja/manchester/menu/editor-capabilities.js:REPORTED FROM WHAT CHANGED, not from what was asked"
+
+  install_group "an indel allele is settled against the reference span" \
+    "baja/bio/track-strand.js:AS MANY BASES AS THE REFERENCE IS LONG, NOT AS MANY AS THE ALTERNATE" \
+    "baja/bio/track-strand.js:The same correction here: the ALT is compared over the alternate"
+
+  install_group "a compound across a deletion gets a verdict instead of a refusal" \
+    "baja/bio/compound-target-match.js:AN INDEL MAKES THE TWO COPIES DIFFERENT LENGTHS, AND THAT IS NOT A REASON TO" \
+    "baja/bio/compound-target-match.js:Enough window either side for the compound plus whatever the allele adds"
+
+  install_group "zoom into snp makes room for what is stacked above the track" \
+    "baja/manchester/menu/snp-menu.js:HOW TALL THE WINDOW IS, FROM WHAT IS ACTUALLY STACKED HERE" \
+    "baja/manchester/menu/snp-menu.js:DERIVED, BECAUSE THE RIGHT HEIGHT IS NOT A CONSTANT"
+
+  install_group "a motif in the strand that gets made is selectable" \
+    "baja/bio/compound-filter.js:A MOTIF IS LOOKED FOR IN THE STRAND THAT GETS MADE" \
+    "baja/bio/compound-filter.js:run reads as CCCC, so asking the target would answer a different question" \
+    "baja/manchester/menu/editor-capabilities.js:A RUN OF BASES IN THE STRAND THAT GETS MADE"
+
+  install_group "filter compounds by chemistry, with the reason for each rule" \
+    "baja/chem/chemistry-of.js:WHAT A COMPOUND IS MADE OF, READ OFF ITS HELM" \
+    "baja/chem/chemistry-of.js:ONE READER, BECAUSE THE VOCABULARY IS ALREADY IN FOUR PLACES" \
+    "baja/chem/chemistry-rules.js:THE DESIGN RULES, EACH WITH THE REASON IT EXISTS" \
+    "baja/chem/chemistry-rules.js:A RULE THAT CANNOT BE JUDGED IS NOT A RULE THAT PASSED" \
+    "baja/chem/chemistry-rules-panel.js:THE THIRD COLUMN IS THE ONE THAT MATTERS" \
+    "baja/bio/compound-filter.js:A NAMED SUGAR, MATCHED THE WAY SOMEBODY WRITES IT" \
+    "baja/manchester/menu/editor-capabilities.js:SHOW THE CHEMISTRY DESIGN RULES, what each one is for"
+
+  # ---- a project shared with a group is in the member's list, and opens ------------
+  #
+  # Reported as "since jeffmilto@gmail.com is a member of the VRI group that user should
+  # see the same thing on the project page". Two separate faults, either of which alone
+  # looks like the whole bug.
+  #
+  # The LISTING walked the signed-in person's own folders and nothing else, so a project
+  # owned by somebody else and shared with a group was never looked for. The group
+  # already records each project's path and owner, so the list is read from the group
+  # rather than by walking another person's drive, and only for groups the server says
+  # are theirs -- group names are global, so the list of groups is not the list of
+  # groups whose work is theirs.
+  #
+  # The ACCESS CHECK is the server half and is patched below: listing a project somebody
+  # cannot open would have turned one fault into a row that fails when pressed.
+  # ---- the BajaSplice exon finder, in the ML menu and as a prompt -----------------
+  #
+  # cryptic-exon-candidates.js already found these, and exon-plan-search.js already built
+  # plans from them, but nothing offered them on their own: the only cryptic exon finder a
+  # person could reach was the older conservation-model one on the exon right-click menu.
+  # The finding stays where it was and the new module only draws it, so the menu and the
+  # planner cannot disagree about where the candidates are.
+  install_group "the BajaSplice exon finder" \
+    "baja/bio/splicing/cryptic-exon-layer.js:THE CRYPTIC EXON CANDIDATES, DRAWN ON THE TRACK THEY WERE FOUND IN" \
+    "baja/bio/splicing/cryptic-exon-layer.js:NOTHING FOUND HAS MORE THAN ONE CAUSE" \
+    "baja/manchester/menu/trackdb.js:THE BAJASPLICE FINDER, which is the one that needs no training" \
+    "baja/manchester/menu/editor-capabilities.js:FIND CANDIDATE CRYPTIC EXONS in a track"
+
+  install_group "a project shared with a group is in the member's list" \
+    "project/projects-screen.js:A PROJECT SHARED WITH A GROUP IS IN THE LIST, WHOEVER OWNS THE FOLDER IT LIVES IN" \
+    "project/projects-screen.js:THE GROUPS FIRST, because they are part of WHERE the list comes from" \
+    "project/projects-screen.js:A REFUSAL IS NOT A CORRUPT FILE"
 
 # ---- 2c: the karyotype view: which variants go to the oligo editor ----------------
 #
@@ -3340,6 +3643,45 @@ print("  donation endpoint: stripeConfigured=%s  separate account=%s"
 ' 2>/dev/null || true
   else
     say "  the endpoint did not answer on port $PORT (re-run with PORT=<port> if the API listens elsewhere)."
+  fi
+fi
+
+# ---- proving the SERVER PATCH is the code that is running ---------------------
+#
+# The patch steps above print applied, skipped or REFUSED per piece, and a refusal is followed
+# by "Everything else carries on" -- which is right for a deploy and wrong for the person
+# reading it, because the deploy then ends saying it worked. A patch that did not land has now
+# cost four rounds of fixing code that was already correct in git.
+#
+# So the running server is ASKED. /access/why with no path prints its own functions back and
+# reports each fix by a feature its code contains, which is a fact about the process rather than
+# about this checkout.
+if [[ $DO_API -eq 1 && $DO_RESTART -eq 1 ]]; then
+  step "Checking the group access fix is the code that is running"
+  FP="$(curl -fsS "localhost:$PORT/access/why" -H "x-user-id: deploy@localhost" 2>/dev/null || true)"
+  if [[ -z "$FP" ]]; then
+    say "  /access/why did not answer. If this deploy was meant to install it, the patch did not land."
+  else
+    printf '%s' "$FP" | python3 -c '
+import json, sys
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    print("  /access/why answered something that is not JSON; the patch may be half applied.")
+    raise SystemExit(0)
+r = d.get("running") or {}
+if not r:
+    print("  /access/why answered without a running block: an older version of the route.")
+    raise SystemExit(0)
+bad = [k for k, v in r.items() if not v]
+for k in sorted(r):
+    print("  %-46s %s" % (k, "yes" if r[k] else "NO"))
+if bad:
+    print("  ^ the ones marked NO are not in the running code. The patch above did not land;")
+    print("    re-read the group access step and do not spend time on the application yet.")
+else:
+    print("  every piece of the group access fix is live in the running process.")
+' 2>/dev/null || say "  could not read the answer from /access/why."
   fi
 fi
 

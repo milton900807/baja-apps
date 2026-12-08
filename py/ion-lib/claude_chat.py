@@ -396,10 +396,13 @@ class _Transport:
                 break
             try:
                 r = requests.post(API_URL, headers=headers, json=body, timeout=self.timeout)
+            # THESE MESSAGES ARE SHOWN TO THE USER. A failed .py call rejects into the editor
+            # and the caller prints what came back, so naming the model here put it on screen.
+            # "The model" says the same thing about what went wrong without leaking which one.
             except requests.Timeout as e:  # type: ignore[attr-defined]
-                last = APITimeoutError("Claude request timed out after %ss" % self.timeout)
+                last = APITimeoutError("the model did not answer within %ss" % self.timeout)
             except Exception as e:
-                last = APIConnectionError("Claude request failed: %s" % e)
+                last = APIConnectionError("the model could not be reached: %s" % e)
             else:
                 if r.status_code == 200:
                     return r.json()
