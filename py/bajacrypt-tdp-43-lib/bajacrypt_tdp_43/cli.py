@@ -62,6 +62,8 @@ def main(argv=None, prog="bajacrypt-tdp-43"):
     m.add_argument("runs", nargs="+", help="identify --out prefixes, each optionally as LABEL=PREFIX")
     m.add_argument("--min-host", type=float, default=10.0,
                    help="reads per loss sample spanning an exon for a dataset to count as able to show it")
+    m.add_argument("--no-thresholds", action="store_true",
+                   help="count every absence against an exon, even a low-threshold exon in a run too shallow for its class")
     m.add_argument("--out")
     a = p.parse_args(argv)
 
@@ -179,10 +181,18 @@ def _merge(a, pd):
               f"strict junctions {f.get('strict_junctions', '?')} against {v.get('strict_junctions', '?')} swapped; {how}{note}")
     hide = ("in_frame", "pair_score", "n_tested", "n_released", "n_same_direction", "n_against", "length", "strand")
     fmt = lambda v: f"{v:.3g}"
-    M = mg.merge(runs, a.min_host)
+    M = mg.merge(runs, a.min_host, thresholds=not a.no_thresholds)
     if not len(M):
         print("no exons in any directional run")
     else:
+        tc = M.attrs.get("threshold_classes", {})
+        if tc:
+            print(f"\nLOW-THRESHOLD EXONS (predicted T50 under {mg.LOW_T50:g}) against the rest, present / absent per run")
+            for lab, c in tc.items():
+                note = "  <- too shallow for the low-threshold class; their absence is not counted" if c["shallow"] else ""
+                print(f"{lab:<22}low {c['low_present']:>3} / {c['low_absent']:<3} rest {c['other_present']:>3} / {c['other_absent']:<3}{note}")
+        elif not a.no_thresholds:
+            print("\nno predicted thresholds in these runs (identify --sequence adds them), so every absence counts")
         print("\nEXONS")
         print(M.verdict.value_counts().to_string())
         print()
@@ -201,8 +211,8 @@ def _merge(a, pd):
         M.to_csv(a.out, sep="\t", index=False)
         S.to_csv(stem + ".single_sites.tsv", sep="\t", index=False)
         print(f"\nwrote {a.out} and {stem}.single_sites.tsv (with a _detail column per run: reads behind each status)")
-    print("\nabsent and not up count against an event; not testable and few reads say nothing. An exon with a low")
-    print("threshold can be absent from a partial knockdown and still be real. Events are matched on exact coordinates.")
+    print("\nabsent and not up count against an event; not testable, few reads and below threshold say nothing.")
+    print("Events are matched on exact coordinates.")
     return 0
 
 

@@ -118,6 +118,7 @@ dataset:
 | not up | its junctions carry reads and are no higher on loss | against |
 | absent | no reads, while junctions spanning the exon show the gene is expressed | against |
 | few reads, not testable | too few reads on the exon, or spanning it, to say anything | nothing |
+| below threshold | absent, in a run where the whole low-threshold class is absent | nothing |
 | not directional | the run failed its swapped-group null | nothing |
 
 The verdict is `replicated` when two runs release the event with nothing against,
@@ -139,9 +140,27 @@ chr6:166.40 to 166.41 Mb, ACOT11 chr1:54,600,963-54,601,072, PPP2R2D
 chr10:131,956,087-131,956,211, SEMA4D chr9:89,474,539-89,474,623 and
 chr1:161,133,446-161,133,586.
 
-Two cautions. An exon with a low threshold can be absent from a partial knockdown and
-still be real, so `absent` weighs less in a shallow knockdown than in nuclei that lost the
-protein. And events are matched on exact coordinates: the same acceptor with a different
+**Thresholds.** Repressor exons differ in how much TDP-43 must be lost before they appear,
+and a knockdown is not a loss. When the runs carry predicted thresholds (`--sequence`),
+`merge` asks of each run how it treats the low-threshold class, the exons predicted to
+need the deepest loss (T50 under 14). If nearly all of them are absent there while the
+other exons are nearly all present, the run is too shallow for that class, and an absent
+low-threshold exon is labeled `below threshold` and not counted against. The class is
+judged without the exon in question. `--no-thresholds` turns this off.
+
+| Run | Low-threshold exons, present / absent | Other exons, present / absent |
+| --- | --- | --- |
+| Neuronal nuclei, nuclear TDP-43 lost | 13 / 0 | 51 / 4 |
+| siRNA, motor neurons | 6 / 2 | 43 / 1 |
+| siRNA, SH-SY5Y | 6 / 1 | 36 / 3 |
+| shRNA, SH-SY5Y | 0 / 8 | 23 / 1 |
+
+Only the last is called shallow (Fisher P = 9e-7). The eight absent exons include two that
+are in neither the catalog nor the calibration set (LRP1B, NUP188); some of the others are
+calibration exons, so this is support for the occupancy score from new datasets, not a
+fully independent test of it. Knockdown depth is inferred from the exons here, not measured.
+
+One caution. Events are matched on exact coordinates: the same acceptor with a different
 donor shows as `up on loss`, not as released.
 
 ## The occupancy score

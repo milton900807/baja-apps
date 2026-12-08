@@ -145,3 +145,55 @@ def test_pooled_exons_count_as_released_only_in_a_run_with_a_pooled_tier():
     b.pooled = True
     r = one(merge([a, b]))
     assert r.b == "released" and "pooled tier" in r.b_detail and r.verdict == "replicated"
+
+
+def many(spec):
+    """One dataset holding several exons. spec: list of (loss reads on the exon's junctions, T50_median)."""
+    rows, R = [], []
+    for k, (reads, _) in enumerate(spec):
+        o = 10000 * (k + 1)
+        rows += [("chr1", o + 1, o + 2000, "+", False, False), ("chr1", o + 1, o + 1200, "+", False, True),
+                 ("chr1", o + 1301, o + 2000, "+", True, False)]
+        R += [[50, 60, 55, 100, 110, 105], [reads] * 3 + [0] * 3, [reads] * 3 + [0] * 3]
+    J = Junctions(pd.DataFrame(rows, columns=COLS), np.array(R, float), [0, 1, 2], [3, 4, 5], total=np.full(6, 1e6))
+    return J
+
+
+def with_t50(r, spec):
+    t50 = {10000 * (k + 1) + 1201: t for k, (_, t) in enumerate(spec)}
+    r.exons["T50_median"] = r.exons.exon_start.map(t50)
+    return r
+
+
+def test_absence_of_a_low_threshold_exon_is_not_counted_in_a_run_too_shallow_for_its_class():
+    t = [13.1] * 4 + [26.0] * 4
+    deep = [(20, x) for x in t]                              # nuclei: everything released
+    shallow = [(0, x) for x in t[:4]] + [(20, x) for x in t[4:]]     # knockdown: the low-threshold class is gone
+    a, b = with_t50(run("a", many(deep)), deep), with_t50(run("b", many(shallow)), shallow)
+    M = merge([a, b])
+    low = M[M.T50_median < 14]
+    assert set(low.b) == {"below threshold"} and set(low.verdict) == {"one dataset, untested elsewhere"}
+    assert set(M[M.T50_median > 14].verdict) == {"replicated"}
+    c = M.attrs["threshold_classes"]["b"]
+    assert (c["low_present"], c["low_absent"], c["other_present"], c["other_absent"], c["shallow"]) == (0, 4, 4, 0, True)
+    assert not M.attrs["threshold_classes"]["a"]["shallow"]
+    assert set(merge([a, b], thresholds=False)[lambda d: d.T50_median < 14].verdict) == {"not replicated"}
+
+
+def test_one_absent_low_threshold_exon_among_present_ones_still_counts_against():
+    t = [13.1] * 4 + [26.0] * 4
+    deep = [(20, x) for x in t]
+    one_gone = [(0, 13.1)] + [(20, 13.1)] * 3 + [(20, 26.0)] * 4
+    a, b = with_t50(run("a", many(deep)), deep), with_t50(run("b", many(one_gone)), one_gone)
+    M = merge([a, b])
+    assert (M.b == "absent").sum() == 1 and (M.b == "below threshold").sum() == 0
+    assert (M.verdict == "not replicated").sum() == 1
+
+
+def test_a_run_that_loses_exons_of_every_class_is_not_called_shallow():
+    t = [13.1] * 4 + [26.0] * 4
+    deep = [(20, x) for x in t]
+    poor = [(0, 13.1)] * 4 + [(0, 26.0)] * 3 + [(20, 26.0)]
+    a, b = with_t50(run("a", many(deep)), deep), with_t50(run("b", many(poor)), poor)
+    M = merge([a, b])
+    assert (M.b == "below threshold").sum() == 0 and (M.b == "absent").sum() == 7

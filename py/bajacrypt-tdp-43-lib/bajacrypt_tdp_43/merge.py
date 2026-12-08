@@ -31,6 +31,22 @@ The verdict is `replicated` for two releases with nothing against, `supported`
 for one release with the same direction in at least two other datasets and
 nothing against, and `mixed` when datasets point both ways.
 
+THRESHOLDS. Repressor exons differ in how much TDP-43 must be lost before they
+appear, and a knockdown is not a loss. When the exons carry a predicted
+threshold (`identify --sequence`), each run is asked how it treats the
+low-threshold class, the exons predicted to need the deepest loss (T50_median
+under 14): if nearly all of them are absent there while the other exons are
+nearly all present, the run is too shallow for that class, and an absent
+low-threshold exon gets
+
+    below threshold absent, in a run where its whole class is absent: says
+                    nothing about the exon
+
+The class is judged without the exon in question, so no exon excuses itself.
+In an shRNA knockdown of SH-SY5Y all eight low-threshold exons are absent and
+23 of the other 24 are present; in nuclei that lost the protein all thirteen
+are present.
+
 `not up` and `absent` are failed replications, with one caveat that the reads
 cannot settle: repressor exons differ in how much TDP-43 must be lost before
 they appear, so an exon with a low threshold (T50_median) can be absent from a
@@ -62,6 +78,10 @@ MIN_HOST = 10.0        # spanning reads per loss sample for a dataset to count a
 MIN_READS = 2          # pooled loss reads on the exon's junctions for it to count as seen at all
 MIN_JUDGE = 5          # pooled reads, loss plus control, before the direction of a difference is read
 UP = 2.0               # loss over control, mean reads per million, to count as the same direction
+LOW_T50 = 14.0         # T50_median below this: the calibration's deepest band, exons that need the most loss
+CLASS_MIN = 3          # exons of a class that a run must be able to test before the class is judged
+CLASS_GONE, CLASS_KEPT = 0.75, 0.25    # share absent: at least this in the low class, at most this in the rest
+PRESENT = ("released", "relaxed only", "up on loss")
 KEY = ["chrom", "strand", "exon_start", "exon_end"]
 CARRY = ["gene", "length", "in_frame", "known", "ug_occupancy", "T50_median", "pair_score"]
 
@@ -232,7 +252,8 @@ def _runs(runs):
     return runs
 
 
-def _merge(runs, tables, key, carry, status, min_host, min_reads):
+def _statuses(runs, tables, key, carry, status, min_host, min_reads):
+    """One row per event with its status and the reads behind it in every run; no counts or verdict yet."""
     frames = [t.assign(_run=i) for i, (r, t) in enumerate(zip(runs, tables)) if r.counts and len(t)]
     if not frames:
         return pd.DataFrame()
@@ -244,42 +265,79 @@ def _merge(runs, tables, key, carry, status, min_host, min_reads):
         for c in carry:
             if c in g.columns and g[c].notna().any():
                 row[c] = g[c].dropna().iloc[0]
-        st, detail = [], {}
         for r in runs:
-            s, d = status(r, first, min_host, min_reads)
-            st.append(s)
-            row[r.label] = s
-            detail[r.label + "_detail"] = d
-        row["n_released"] = sum(s == "released" for s in st)
-        row["n_same_direction"] = sum(s in ("up on loss", "relaxed only") for s in st)
-        row["n_against"] = sum(s in ("absent", "not up") for s in st)
-        row["n_tested"] = sum(s in TESTED for s in st)
-        row["verdict"] = _verdict(st)
-        row.update(detail)
+            row[r.label], row[r.label + "_detail"] = status(r, first, min_host, min_reads)
         rows.append(row)
-    M = pd.DataFrame(rows)
+    return pd.DataFrame(rows)
+
+
+def _below_threshold(M, labels):
+    """Relabel absent low-threshold exons in runs too shallow for their class. Returns (M, per-run class counts)."""
+    report = {}
+    if not len(M) or "T50_median" not in M.columns or M.T50_median.isna().all():
+        return M, report
+    M = M.copy()
+    low = (M.T50_median < LOW_T50).to_numpy()
+    locus = (M.chrom.astype(str) + M.strand.astype(str) + (M.exon_start // 2000).astype(str)).to_numpy()
+    for lab in labels:
+        st = M[lab].to_numpy()
+        present, absent = np.isin(st, PRESENT), st == "absent"
+
+        def count(mask, skip=None):
+            keep = mask if skip is None else mask & (locus != skip)
+            return len(set(locus[keep & present]) - set(locus[keep & absent])), len(set(locus[keep & absent]))
+
+        (lp, la), (op, oa) = count(low), count(~low)
+        shallow = False
+        for i in np.flatnonzero(low & absent):
+            p, a = count(low, locus[i])                      # the class without this exon
+            if p + a >= CLASS_MIN and a >= CLASS_GONE * (p + a) and op + oa >= CLASS_MIN and oa <= CLASS_KEPT * (op + oa):
+                M.loc[M.index[i], lab] = "below threshold"
+                M.loc[M.index[i], lab + "_detail"] = (f"{M[lab + '_detail'].iloc[i]}; low-threshold exons here: "
+                                                      f"{p} present, {a} absent, without this one")
+                shallow = True
+        report[lab] = {"low_present": lp, "low_absent": la, "other_present": op, "other_absent": oa, "shallow": shallow}
+    return M, report
+
+
+def _finish(M, runs, key):
+    if not len(M):
+        return M
+    labels = [r.label for r in runs]
+    st = M[labels]
+    M = M.assign(n_released=(st == "released").sum(axis=1), n_same_direction=st.isin(("up on loss", "relaxed only")).sum(axis=1),
+                 n_against=st.isin(("absent", "not up")).sum(axis=1), n_tested=st.isin(TESTED).sum(axis=1),
+                 verdict=[_verdict(list(v)) for v in st.to_numpy()])
     if "gene" in M.columns:
         M["gene"] = M.gene.fillna("")
     order = {v: i for i, v in enumerate(ORDER)}
     lead = [c for c in ["gene"] + key + ["length", "verdict", "n_released", "n_same_direction", "n_against", "n_tested"]
             if c in M.columns]
-    labels = [r.label for r in runs]
     rest = [c for c in M.columns if c not in lead + labels and not c.endswith("_detail")]
     M = M.assign(_o=M.verdict.map(order)).sort_values(["_o", "n_released", "n_same_direction", "chrom", key[2]],
                                                       ascending=[True, False, False, True, True]).drop(columns="_o")
     return M[lead + labels + rest + [l + "_detail" for l in labels]].reset_index(drop=True)
 
 
-def merge(runs, min_host=MIN_HOST, min_reads=MIN_READS):
+def merge(runs, min_host=MIN_HOST, min_reads=MIN_READS, thresholds=True):
     """One row per exon called in any run, with its status in every run and a verdict.
 
     runs: Run objects, or {label: prefix}. Sorted with replicated exons first.
+    thresholds=False leaves every absence as an absence. The per-run class
+    counts behind `below threshold` are in the result's attrs["threshold_classes"].
     """
     runs = _runs(runs)
-    return _merge(runs, [r.exons for r in runs], KEY, CARRY, status_in_run, min_host, min_reads)
+    M = _statuses(runs, [r.exons for r in runs], KEY, CARRY, status_in_run, min_host, min_reads)
+    report = {}
+    if thresholds:
+        M, report = _below_threshold(M, [r.label for r in runs])
+    M = _finish(M, runs, KEY)
+    M.attrs["threshold_classes"] = report
+    return M
 
 
 def merge_sites(runs, min_host=MIN_HOST, min_reads=MIN_READS):
     """The same for single novel splice sites: one row per site and kind (acceptor only, donor only)."""
     runs = _runs(runs)
-    return _merge(runs, [r.sites for r in runs], SITE_KEY, ["gene"], site_status_in_run, min_host, min_reads)
+    return _finish(_statuses(runs, [r.sites for r in runs], SITE_KEY, ["gene"], site_status_in_run, min_host, min_reads),
+                   runs, SITE_KEY)
