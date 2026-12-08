@@ -21,6 +21,15 @@ function (graph, genegraph_panel_layout, presetTrack, opts) {
     //
     // Nothing here says the spliceosome uses a candidate. ExonNet says the pair looks like
     // an exon, and for the exon_cryptic checkpoint, like a TDP-43 repressed one.
+    //
+    // THE OTHER ENTRY POINT, and how this differs. BajaCrypticFinder
+    // (baja/bio/splicing/bajacryptfinder.js, in the models library) runs the SAME enumeration
+    // -- bajacrypt_tdp_43.find calls find_exons too -- and then ranks the candidates by
+    // UG-tract occupancy and gives each a TDP-43 threshold band. It answers BY GENE, into a
+    // table. This draws the candidates where they are on the track, which is the question
+    // "what is in this intron" rather than "which of these releases first". When the ranking
+    // or the threshold is what somebody wants, that panel is the better answer and this one
+    // should not be mistaken for it.
     return new Promise(async (resolve, reject) => {
         if (Array.isArray(presetTrack)) presetTrack = presetTrack.filter(Boolean)[0] || null;
         const o = opts || {};

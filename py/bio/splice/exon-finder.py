@@ -29,6 +29,13 @@ Params (after the EngineMonitor at param(0)):
     param(8) : minimum and maximum exon length, JSON [min, max]; the defaults are
                the module's
 
+Thinner than py/bio/cryptic/bajacrypt-finder.py on purpose. That script calls
+bajacrypt_tdp_43.find, which calls this same find_exons and then adds UG-tract
+occupancy and a TDP-43 threshold band per candidate; it answers by gene, into a
+table. This returns the candidates themselves, for a track layer. If the layer
+ever needs the occupancy or the threshold, the answer is to call that script
+rather than to grow a second copy of it here.
+
 GENE MODE MASKS THE ANNOTATION, so the list is novel exons, which is what
 cryptic exon discovery means. REGION MODE MASKS NOTHING and will return
 annotated exons alongside novel ones; each row says which, in
