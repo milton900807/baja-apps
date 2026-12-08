@@ -169,7 +169,7 @@ def _merge(a, pd):
     print()
     print(M.verdict.value_counts().to_string())
     print()
-    show = [c for c in M.columns if not c.endswith("_detail") and c not in ("in_frame", "pair_score", "n_tested")]
+    show = [c for c in M.columns if not c.endswith("_detail") and c not in ("in_frame", "pair_score", "n_tested", "n_released", "n_same_direction", "n_against", "length", "strand")]
     print(M[show].to_string(index=False, float_format=lambda v: f"{v:.3g}"))
     if a.out:
         M.to_csv(a.out, sep="\t", index=False); print(f"\nwrote {a.out} (with a _detail column per run: reads behind each status)")

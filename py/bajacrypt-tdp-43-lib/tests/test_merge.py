@@ -100,3 +100,16 @@ def test_runs_written_before_junction_tables_are_flagged(tmp_path):
     assert r.y == "no junctions"
     with pytest.raises(ValueError):
         merge([runs[0], runs[0]])
+
+
+def test_supported_needs_two_datasets_in_the_same_direction_and_none_against():
+    up = lambda: dataset(cryptic=(6, 0, 0))
+    gone = lambda: dataset(cryptic=(0, 0, 0))
+    r = one(merge([run("a", dataset()), run("b", up()), run("c", up())]))
+    assert r.verdict == "supported" and (r.n_same_direction, r.n_against) == (2, 0)
+    r = one(merge([run("a", dataset()), run("b", up()), run("c", gone())]))
+    assert r.verdict == "mixed" and (r.n_same_direction, r.n_against) == (1, 1)
+    r = one(merge([run("a", dataset()), run("b", up()), run("c", up()), run("d", gone())]))
+    assert r.verdict == "mixed"
+    M = merge([run("a", dataset()), run("b", dataset()), run("c", up())])
+    assert one(M).verdict == "replicated"

@@ -99,18 +99,22 @@ the outputs of several `identify --out` runs and gives every exon one status per
 | few reads, not testable | too few reads on the exon, or spanning it, to say anything | nothing |
 | not directional | the run failed its swapped-group null | nothing |
 
-The verdict is `replicated` when two runs release the exon. Whether a dataset could have
-shown an exon is measured without an annotation: the reads of every same-strand junction
-whose intron contains the exon, per loss sample (`--min-host`, default 10). A `_detail`
-column per run in the output file holds the reads behind each status.
+The verdict is `replicated` when two runs release the exon with nothing against,
+`supported` when one releases it and at least two others show the same direction with
+nothing against, and `mixed` when runs point both ways. Whether a dataset could have shown
+an exon is measured without an annotation: the reads of every same-strand junction whose
+intron contains the exon, per loss sample (`--min-host`, default 10). A `_detail` column
+per run in the output file holds the reads behind each status.
 
-On the two TDP-43 datasets above (neuronal nuclei, and shRNA knockdown in SH-SY5Y), 22 exons
-are called in one or the other and none in both. Fifteen could not be tested in the other
-dataset, mostly neuronal genes that SH-SY5Y does not express. Two are short of the rule in
-the same direction (a KALRN exon, and a new exon in ACOT11). Five count against: an AKT3
-and an LRP1B exon released in nuclei are absent from the knockdown although both genes are
-expressed there, and three variants of one chr8 exon called in the knockdown are used as
-much in control nuclei.
+Across four TDP-43 datasets (neuronal nuclei SRP185789, shRNA and siRNA knockdown in
+SH-SY5Y SRP169127 and SRP167447, siRNA in stem-cell-derived motor neurons SRP166282), 32
+exons are called in at least one. The catalog exons calibrate the verdicts: only AGRN and
+PXDN pass the release rule twice, while UNC13A, KALRN, CEP290, ELAVL3, ATG4B and MADD are
+released once and up on loss wherever else they can be tested. Of the new exons, one in
+ACOT11 (chr1:54,600,963-54,601,072) and two at chr6:166.41 Mb behave the same way and are
+`supported`. Three variants of an exon in ZNF517 are used as much in controls in every
+other dataset and drop out. An LRP1B exon released in nuclei is absent from one knockdown
+and could not be tested in the other two.
 
 Two cautions. An exon with a low threshold can be absent from a partial knockdown and
 still be real, so `absent` weighs less in a shallow knockdown than in nuclei that lost the

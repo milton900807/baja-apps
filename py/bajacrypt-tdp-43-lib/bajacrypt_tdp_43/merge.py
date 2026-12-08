@@ -26,6 +26,10 @@ So for every exon called in any run, each run gets one status:
     no junctions    the run was made before junction tables were written; rerun
                     `identify --out` to fill this in
 
+The verdict is `replicated` for two releases with nothing against, `supported`
+for one release with the same direction in at least two other datasets and
+nothing against, and `mixed` when datasets point both ways.
+
 `not up` and `absent` are failed replications, with one caveat that the reads
 cannot settle: repressor exons differ in how much TDP-43 must be lost before
 they appear, so an exon with a low threshold (T50_median) can be absent from a
@@ -138,19 +142,30 @@ def status_in_run(run, exon, min_host=MIN_HOST, min_reads=MIN_READS):
 
 
 TESTED = ("released", "relaxed only", "up on loss", "not up", "absent")
-ORDER = ["replicated", "replicated, against elsewhere", "one dataset, same direction elsewhere",
-         "one dataset, untested elsewhere", "not replicated", "relaxed tier only"]
+ORDER = ["replicated", "supported", "replicated, against elsewhere", "one dataset, same direction elsewhere",
+         "one dataset, untested elsewhere", "mixed", "not replicated", "relaxed tier only"]
 
 
 def _verdict(st):
+    """One line per exon from its statuses.
+
+    replicated   released in two datasets, nothing against
+    supported    released in one, the same direction in at least two others,
+                 nothing against. This is where most catalog exons land: the
+                 release rule is strict, and a real exon usually passes it in
+                 one dataset and falls just short in the rest
+    mixed        released in one, with datasets both for and against
+    """
     rel = sum(s == "released" for s in st)
     against = sum(s in ("absent", "not up") for s in st)
     support = sum(s in ("up on loss", "relaxed only") for s in st)
     if rel >= 2:
         return "replicated" if not against else "replicated, against elsewhere"
     if rel == 1:
+        if support and against:
+            return "mixed"
         if support:
-            return "one dataset, same direction elsewhere"
+            return "supported" if support >= 2 else "one dataset, same direction elsewhere"
         return "not replicated" if against else "one dataset, untested elsewhere"
     return "relaxed tier only"
 
@@ -182,6 +197,8 @@ def merge(runs, min_host=MIN_HOST, min_reads=MIN_READS):
             row[r.label] = s
             detail[r.label + "_detail"] = d
         row["n_released"] = sum(s == "released" for s in st)
+        row["n_same_direction"] = sum(s in ("up on loss", "relaxed only") for s in st)
+        row["n_against"] = sum(s in ("absent", "not up") for s in st)
         row["n_tested"] = sum(s in TESTED for s in st)
         row["verdict"] = _verdict(st)
         row.update(detail)
@@ -190,7 +207,7 @@ def merge(runs, min_host=MIN_HOST, min_reads=MIN_READS):
     if "gene" in M.columns:
         M["gene"] = M.gene.fillna("")
     order = {v: i for i, v in enumerate(ORDER)}
-    lead = [c for c in ["gene"] + KEY + ["length", "verdict", "n_released", "n_tested"] if c in M.columns]
+    lead = [c for c in ["gene"] + KEY + ["length", "verdict", "n_released", "n_same_direction", "n_against", "n_tested"] if c in M.columns]
     labels = [r.label for r in runs]
     rest = [c for c in M.columns if c not in lead + labels and not c.endswith("_detail")]
     M = M.assign(_o=M.verdict.map(order)).sort_values(["_o", "n_released", "chrom", "exon_start"],
