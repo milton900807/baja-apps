@@ -3452,6 +3452,19 @@ fi
   #
   # The ACCESS CHECK is the server half and is patched below: listing a project somebody
   # cannot open would have turned one fault into a row that fails when pressed.
+  # ---- the BajaSplice exon finder, in the ML menu and as a prompt -----------------
+  #
+  # cryptic-exon-candidates.js already found these, and exon-plan-search.js already built
+  # plans from them, but nothing offered them on their own: the only cryptic exon finder a
+  # person could reach was the older conservation-model one on the exon right-click menu.
+  # The finding stays where it was and the new module only draws it, so the menu and the
+  # planner cannot disagree about where the candidates are.
+  install_group "the BajaSplice exon finder" \
+    "baja/bio/splicing/cryptic-exon-layer.js:THE CRYPTIC EXON CANDIDATES, DRAWN ON THE TRACK THEY WERE FOUND IN" \
+    "baja/bio/splicing/cryptic-exon-layer.js:NOTHING FOUND HAS MORE THAN ONE CAUSE" \
+    "baja/manchester/menu/trackdb.js:THE BAJASPLICE FINDER, which is the one that needs no training" \
+    "baja/manchester/menu/editor-capabilities.js:FIND CANDIDATE CRYPTIC EXONS in a track"
+
   install_group "a project shared with a group is in the member's list" \
     "project/projects-screen.js:A PROJECT SHARED WITH A GROUP IS IN THE LIST, WHOEVER OWNS THE FOLDER IT LIVES IN" \
     "project/projects-screen.js:THE GROUPS FIRST, because they are part of WHERE the list comes from" \

@@ -3096,6 +3096,59 @@ function (graph, genegraph_panel_layout) {
             },
 
             {
+                name: 'find_cryptic_exons',
+                summary: 'FIND CANDIDATE CRYPTIC EXONS in a track\u2019s own introns with the '
+                    + 'BajaSplice splice-site model and draw them as a layer. This is the answer '
+                    + 'to "bajasplice exon finder", "find cryptic exons", "cryptic exon '
+                    + 'finder", "bajasplice cryptic exon finder", "run the exon finder", "add a '
+                    + 'cryptic exon layer", "show pseudo-exons", "where could a '
+                    + 'cryptic exon form", "any cryptic splice sites in this gene". A candidate '
+                    + 'is an unannotated ACCEPTOR paired with an unannotated DONOR in the same '
+                    + 'intron, the right way round and far enough apart to be an exon; it is '
+                    + 'scored by its WEAKER end, because a perfect donor with no acceptor in '
+                    + 'front of it splices nothing. NEEDS THE TRANSCRIPT STRUCTURE: with fewer '
+                    + 'than two annotated exons there is no intron to look in, and the answer '
+                    + 'says so rather than reporting nothing found. Each candidate is labelled '
+                    + 'with its length mod 3, since a length that is not a multiple of three '
+                    + 'means the included and skipped forms cannot read in the same frame, '
+                    + 'which is what makes a pseudo-exon worth an oligo. The model says the ends '
+                    + 'look like splice sites; it does not say the exon is spliced. This is the '
+                    + 'BajaSplice finder, NOT the older conservation-model finder in '
+                    + 'py/splicing/cryptic-exon-finder.py that the exon right-click menu runs.',
+                needs: 'track',
+                params: {
+                    track: {
+                        type: 'string',
+                        about: 'which track, by name. Omit for the selected one, or when only '
+                            + 'one is open'
+                    }
+                },
+                run: async (a) => {
+                    const t = a.track ? matchTrack(a.track) : (oneSelTrack() || oneTrack());
+                    if (!t) { result('Which track? Name it, or click one first.'); return; }
+                    const r = await exec('baja/bio/splicing/cryptic-exon-layer.js', graph,
+                        genegraph_panel_layout, t);
+                    // REPORTED FROM WHAT WAS DRAWN, not from what was asked for. The layer
+                    // already says its piece on the track; this is the one line for the result
+                    // area, and the numbers come off the return.
+                    if (!r) return r;
+                    const n = +r.drawn || 0;
+                    const strong = +r.strong || 0;
+                    if (!n) {
+                        result('No candidate cryptic exons were drawn on ' + (t.name || 'that track')
+                            + '. Either it has no intron to look in, or no acceptor and donor pair '
+                            + 'in its introns scores high enough at the right distance apart.');
+                        return r;
+                    }
+                    result(n + ' candidate cryptic exon' + (n === 1 ? '' : 's') + ' on '
+                        + (t.name || 'that track') + ', ' + strong + ' scoring 0.5 or better on the '
+                        + 'weaker end. Each is a pair of unannotated sites the sequence supports, '
+                        + 'not an exon the spliceosome is known to use.');
+                    return r;
+                }
+            },
+
+            {
                 name: 'load_transposable_elements',
                 summary: 'LOAD TRANSPOSABLE ELEMENTS AND REPEATS onto a track as a layer: the '
                     + 'Ensembl repeat annotation for the track\u2019s own genomic span, drawn by '

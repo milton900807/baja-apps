@@ -625,6 +625,22 @@ function (graph, genegraph_panel_layout) {
                                             {
                                                 'label': 'ML', 'items': [
                                                     {
+                                                        // THE BAJASPLICE FINDER, which is the one that needs no training
+                                                        // set. The entry below it trains on labelled annotations; this
+                                                        // runs the shipped splice-site model over the track's own
+                                                        // introns and pairs the sites it finds, so it answers on a
+                                                        // track that has never been labelled.
+                                                        //
+                                                        // The finding is baja/bio/splicing/cryptic-exon-candidates.js,
+                                                        // the same module exon-plan-search.js builds its plans from, so
+                                                        // the menu and the planner cannot disagree about where the
+                                                        // candidates are. This entry only draws them.
+                                                        'label': "BajaSplice exon finder", 'ionfunction': createIonFunction(async () => {
+                                                            await exec('baja/bio/splicing/cryptic-exon-layer.js',
+                                                                graph, genegraph_panel_layout);
+                                                        })
+                                                    },
+                                                    {
                                                         'label': "Cryptic Exon", 'ionfunction': createIonFunction(async () => {
 
                                                             console.log('debubg');
