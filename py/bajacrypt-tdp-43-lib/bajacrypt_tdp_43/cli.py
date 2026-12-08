@@ -45,7 +45,17 @@ def main(argv=None, prog="bajacrypt-tdp-43"):
     i.add_argument("--pair-score", action="store_true", help="also add the BajaSplice exon-model score of each exon")
     i.add_argument("--loss-bw", nargs="+", default=[], help="bigWig coverage, loss samples (supporting column only)")
     i.add_argument("--control-bw", nargs="+", default=[], help="bigWig coverage, control samples")
-    i.add_argument("--out", help="prefix: writes <out>.exons.tsv, <out>.single_sites.tsv, <out>.summary.json")
+    i.add_argument("--genes", help="gene spans for the gene column: TSV with name, chrom, strand, start, end, or a "
+                                   "SQLite gene index. Default: the BajaSplice gene index when bajasplice is installed")
+    i.add_argument("--out", help="prefix: writes <out>.exons.tsv, <out>.single_sites.tsv, <out>.summary.json and "
+                                 "<out>.junctions.tsv.gz (pooled reads per junction, read by `merge`)")
+
+    m = sub.add_parser("merge", help="compare identify runs: which exons are released in more than one dataset, "
+                                     "and which datasets could not have shown them")
+    m.add_argument("runs", nargs="+", help="identify --out prefixes, each optionally as LABEL=PREFIX")
+    m.add_argument("--min-host", type=float, default=10.0,
+                   help="reads per loss sample spanning an exon for a dataset to count as able to show it")
+    m.add_argument("--out")
     a = p.parse_args(argv)
 
     if a.cmd == "calibration":
@@ -61,6 +71,8 @@ def main(argv=None, prog="bajacrypt-tdp-43"):
     import pandas as pd
     if a.cmd == "identify":
         return _identify(a, pd)
+    if a.cmd == "merge":
+        return _merge(a, pd)
     if a.cmd == "find":
         if not (a.gene or a.region):
             sys.exit("give --gene or --region")
@@ -96,7 +108,7 @@ def _identify(a, pd):
     lo, hi = (int(v) for v in a.length.split("-"))
     known = pd.read_csv(a.known, sep=None, engine="python").rename(columns={"chr": "chrom", "chromosome": "chrom"}) if a.known else None
     E, S, summ = idn.identify(J, a.fold, a.min_reads, lo, hi, known, None, a.sequence or a.pair_score,
-                              a.pair_score, None, a.loss_bw, a.control_bw, not a.include_annotated)
+                              a.pair_score, None, a.loss_bw, a.control_bw, not a.include_annotated, a.genes)
     f, r = summ["forward"], summ["reverse"]
     print(f"{summ['source']}: {summ['n_loss']} loss samples, {summ['n_control']} control; "
           f"{summ['junctions']:,} junctions, {summ['novel_junctions']:,} with an unannotated site")
@@ -119,7 +131,7 @@ def _identify(a, pd):
         k = summ["known"]
         print(f"against the catalog of {k['catalog']}: {k['exact']} exact, {k['overlap']} overlapping, {k['new']} new")
     if len(E):
-        cols = [c for c in ("chrom", "strand", "exon_start", "exon_end", "length", "tier", "cpm_loss", "cpm_control",
+        cols = [c for c in ("gene", "chrom", "strand", "exon_start", "exon_end", "length", "tier", "cpm_loss", "cpm_control",
                             "usage_loss", "usage_control", "acceptor_novel", "donor_novel", "known", "ug_occupancy", "T50_median", "pair_score") if c in E.columns]
         print(E[cols].head(25).to_string(index=False, float_format=lambda v: f"{v:.3g}"))
     if a.out:
@@ -127,7 +139,42 @@ def _identify(a, pd):
         S.to_csv(a.out + ".single_sites.tsv", sep="\t", index=False)
         with open(a.out + ".summary.json", "w") as fh:
             json.dump(summ, fh, indent=2)
-        print(f"wrote {a.out}.exons.tsv ({len(E)}), {a.out}.single_sites.tsv ({len(S)}), {a.out}.summary.json")
+        idn.junction_table(J, None, a.fold, a.min_reads, not a.include_annotated).to_csv(
+            a.out + ".junctions.tsv.gz", sep="\t", index=False)
+        print(f"wrote {a.out}.exons.tsv ({len(E)}), {a.out}.single_sites.tsv ({len(S)}), {a.out}.summary.json, "
+              f"{a.out}.junctions.tsv.gz")
+    if not summ.get("gene_names"):
+        print("no gene names: bajasplice is not installed here and --genes was not given")
+    return 0
+
+
+def _merge(a, pd):
+    from . import merge as mg
+    runs = []
+    for r in a.runs:
+        label, prefix = r.split("=", 1) if "=" in r else (None, r)
+        for ext in (".exons.tsv", ".summary.json", ".junctions.tsv.gz"):
+            prefix = prefix[:-len(ext)] if prefix.endswith(ext) else prefix
+        runs.append(mg.load_run(prefix, label))
+    for r in runs:
+        f, v = r.summary.get("forward", {}), r.summary.get("reverse", {})
+        how = ("relaxed and strict tiers count" if r.directional else "strict tier only" if r.directional_strict
+               else "NOT DIRECTIONAL, counts for nothing")
+        note = "" if r.junctions is not None else "; no junction table, rerun identify --out to test absence"
+        print(f"{r.label:<22}{r.summary.get('n_loss', '?')} loss, {r.summary.get('n_control', '?')} control; "
+              f"strict junctions {f.get('strict_junctions', '?')} against {v.get('strict_junctions', '?')} swapped; {how}{note}")
+    M = mg.merge(runs, a.min_host)
+    if not len(M):
+        print("no exons in any directional run"); return 0
+    print()
+    print(M.verdict.value_counts().to_string())
+    print()
+    show = [c for c in M.columns if not c.endswith("_detail") and c not in ("in_frame", "pair_score", "n_tested")]
+    print(M[show].to_string(index=False, float_format=lambda v: f"{v:.3g}"))
+    if a.out:
+        M.to_csv(a.out, sep="\t", index=False); print(f"\nwrote {a.out} (with a _detail column per run: reads behind each status)")
+    print("\nabsent and not up count against an exon; not testable and few reads say nothing. An exon with a low")
+    print("threshold can be absent from a partial knockdown and still be real. Exons are matched on exact coordinates.")
     return 0
 
 

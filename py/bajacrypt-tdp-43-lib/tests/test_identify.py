@@ -123,3 +123,15 @@ def test_unplaced_scaffolds_are_left_out():
     assert J2.n_off_main == 5 and set(J2.table.chrom) == {"chr1"}
     E, S, summ = identify(J2)
     assert len(E) == 1 and summ["junctions_on_unplaced_scaffolds_left_out"] == 5
+
+
+def test_gene_names_prefer_the_same_strand_and_the_nested_gene():
+    from bajacrypt_tdp_43.identify import annotate_genes
+    genes = pd.DataFrame({"name": ["HOST", "NESTED", "ENSG00000300341", "OTHERSTRAND"], "chrom": "chr1",
+                          "strand": ["+", "+", "+", "-"], "start": [100, 1000, 1100, 1000], "end": [9000, 2500, 1400, 2500]})
+    E, S, summ = identify(toy(), genes=genes)
+    assert E.gene.tolist() == ["NESTED"] and summ["gene_names"]
+    E, _, _ = identify(toy("-"), genes=genes)
+    assert E.gene.tolist() == ["OTHERSTRAND"]
+    far = annotate_genes(pd.DataFrame({"chrom": ["chr2"], "strand": ["+"], "site": [5]}), genes)
+    assert far.gene.tolist() == [""]

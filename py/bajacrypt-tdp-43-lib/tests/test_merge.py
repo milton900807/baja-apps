@@ -1,0 +1,102 @@
+"""merge: an exon missing from a second dataset has failed to replicate only if that dataset could have shown it."""
+import json
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from bajacrypt_tdp_43.identify import Junctions, identify, junction_table
+from bajacrypt_tdp_43.merge import Run, load_run, merge
+
+COLS = ["chrom", "start", "end", "strand", "left_novel", "right_novel"]
+
+
+def dataset(cryptic=(20, 25, 22), skip=(50, 60, 55), donor=None):
+    """Cryptic exon 1201-1300 inside intron 1001-2000.
+
+    `cryptic` are loss-sample reads on the junction into the exon, `donor` those on the junction out of it
+    (the same unless given), `skip` those on the junction that skips it.
+    """
+    rows = [("chr1", 1001, 2000, "+", False, False), ("chr1", 1001, 1200, "+", False, True),
+            ("chr1", 1301, 2000, "+", True, False)]
+    R = np.array([list(skip) + [100, 110, 105], list(cryptic) + [0, 0, 0],
+                  list(cryptic if donor is None else donor) + [0, 0, 0]], float)
+    return Junctions(pd.DataFrame(rows, columns=COLS), R, [0, 1, 2], [3, 4, 5], total=np.full(6, 1e6))
+
+
+def run(label, J, directional=True, strict=True, junctions=True):
+    E, S, summ = identify(J)
+    summ["directional"], summ["directional_strict"] = directional, strict      # toy data is too small to earn these
+    return Run(label, E, summ, junction_table(J) if junctions else None)
+
+
+def one(M):
+    assert len(M) == 1
+    return M.iloc[0]
+
+
+def test_released_in_two_datasets_is_replicated():
+    r = one(merge([run("a", dataset()), run("b", dataset())]))
+    assert (r.a, r.b, r.verdict, r.n_released) == ("released", "released", "replicated", 2)
+
+
+def test_expressed_without_the_exon_is_a_failed_replication():
+    r = one(merge([run("a", dataset()), run("b", dataset(cryptic=(0, 0, 0)))]))
+    assert r.b == "absent" and r.verdict == "not replicated" and r.n_tested == 2
+    assert "spanning" in r.b_detail
+
+
+def test_a_dataset_that_does_not_express_the_gene_says_nothing():
+    r = one(merge([run("a", dataset()), run("b", dataset(cryptic=(0, 0, 0), skip=(1, 0, 2)))]))
+    assert r.b == "not testable" and r.verdict == "one dataset, untested elsewhere" and r.n_tested == 1
+
+
+def test_reads_short_of_the_rule_are_read_for_their_direction():
+    weak = dataset(cryptic=(6, 0, 0))                       # reads in one loss sample of three: not released
+    r = one(merge([run("a", dataset()), run("b", weak)]))
+    assert r.b == "up on loss" and r.verdict == "one dataset, same direction elsewhere"
+    assert r.b_detail.startswith("both junctions")
+    # the acceptor in use without the donor: one junction, still not a released exon
+    r = one(merge([run("a", dataset()), run("b", dataset(cryptic=(20, 25, 22), donor=(0, 0, 0)))]))
+    assert r.b == "up on loss" and r.b_detail.startswith("one junction")
+    r = one(merge([run("a", dataset()), run("b", dataset(cryptic=(2, 0, 0)))]))
+    assert r.b == "few reads" and r.verdict == "one dataset, untested elsewhere"
+
+
+def test_an_exon_used_as_much_in_controls_counts_against():
+    b = dataset(cryptic=(0, 0, 0))
+    b.R[1:3] = [[8, 9, 7, 9, 8, 10]] * 2                    # the exon is spliced in, with or without TDP-43
+    b.X = b.R.copy()
+    r = one(merge([run("a", dataset()), run("b", b)]))
+    assert r.b == "not up" and r.verdict == "not replicated"
+
+
+def test_a_run_without_direction_counts_for_nothing():
+    M = merge([run("a", dataset()), run("fus", dataset(), directional=False, strict=False)])
+    r = one(M)
+    assert r.fus == "not directional" and r.n_released == 1 and r.verdict == "one dataset, untested elsewhere"
+    assert merge([run("fus", dataset(), directional=False, strict=False)]).empty
+
+
+def test_relaxed_calls_do_not_count_where_only_the_strict_tier_is_directional():
+    b = run("b", dataset(), directional=False, strict=True)
+    b.exons["tier"] = "relaxed"
+    r = one(merge([run("a", dataset()), b]))
+    assert r.b == "relaxed only" and r.n_released == 1 and r.verdict == "one dataset, same direction elsewhere"
+
+
+def test_runs_written_before_junction_tables_are_flagged(tmp_path):
+    E, S, summ = identify(dataset())
+    summ["directional"] = summ["directional_strict"] = True
+    for name, J in (("x", dataset()), ("y", dataset(cryptic=(0, 0, 0)))):
+        e, s, sm = identify(J)
+        sm["directional"] = sm["directional_strict"] = True
+        e.to_csv(tmp_path / f"identify_{name}.exons.tsv", sep="\t", index=False)
+        json.dump(sm, open(tmp_path / f"identify_{name}.summary.json", "w"))
+    junction_table(dataset()).to_csv(tmp_path / "identify_x.junctions.tsv.gz", sep="\t", index=False)
+    runs = [load_run(str(tmp_path / "identify_x")), load_run(str(tmp_path / "identify_y"))]
+    assert [r.label for r in runs] == ["x", "y"] and runs[1].junctions is None and not len(runs[1].exons)
+    r = one(merge(runs))
+    assert r.y == "no junctions"
+    with pytest.raises(ValueError):
+        merge([runs[0], runs[0]])

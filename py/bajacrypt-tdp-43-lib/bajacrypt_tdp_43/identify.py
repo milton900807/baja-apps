@@ -12,9 +12,13 @@ afterwards asks the sequence models about the exons it has called.
     3. assemble exons                  a junction that ends on a novel site and
                                        one that starts on a novel site, 25 to
                                        500 nt apart on one strand
-    4. annotate (optional)             UG occupancy and threshold band, the
-                                       ExonNet pair score, known or new, and
-                                       coverage from bigWigs if given
+    4. annotate                        gene name; and, when asked, UG occupancy
+                                       and threshold band, the ExonNet pair
+                                       score, known or new, bigWig coverage
+
+One dataset is not a finding. `junction_table` writes the pooled reads of every
+junction next to the calls, so that merge.py can ask of an exon called in one
+dataset whether another dataset released it, saw it, or could not have seen it.
 
 THE NULL IS THE SAME RULE RUN BACKWARDS. Every call is repeated with loss and
 control swapped. Junctions "released" in controls cannot be TDP-43 biology, so
@@ -49,7 +53,8 @@ MIN_READS = 2          # reads for a sample to count as supporting a junction
 FOLD = 3.0             # loss over control, in reads per million junction reads
 
 __all__ = ["Junctions", "read_recount3", "read_star", "call_released", "assemble",
-           "identify", "annotate_known", "annotate_sequence", "annotate_coverage", "summarize"]
+           "identify", "annotate_known", "annotate_sequence", "annotate_coverage", "summarize",
+           "load_genes", "annotate_genes", "junction_table"]
 
 
 class Junctions:
@@ -432,13 +437,98 @@ def annotate_coverage(E, loss_bw, control_bw, flank=100, opener=None):
     return E
 
 
+def load_genes(genes=None):
+    """Gene spans as a frame with name, chrom, strand, start, end; None when there is no source.
+
+    genes: a frame, a TSV with those columns (gene or gene_name is accepted for
+    name), or a SQLite gene index. With None the BajaSplice gene index is used
+    when bajasplice is installed. That index ships with the package and needs no
+    genome, so gene names do not depend on --sequence.
+    """
+    if isinstance(genes, pd.DataFrame):
+        g = genes
+    else:
+        if genes is None:
+            try:
+                from bajasplice.index import resolve_index
+                genes = resolve_index()
+            except Exception:
+                return None
+        path = str(genes)
+        if path.endswith((".sqlite", ".db")):
+            import sqlite3
+            con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+            try:
+                g = pd.read_sql_query("SELECT name, chrom, strand, start, end FROM genes", con)
+            finally:
+                con.close()
+        else:
+            g = pd.read_csv(path, sep="\t")
+    g = g.rename(columns={"gene": "name", "gene_name": "name", "chr": "chrom", "chromosome": "chrom"})
+    return g[["name", "chrom", "strand", "start", "end"]].dropna().astype({"start": int, "end": int})
+
+
+def annotate_genes(T, genes=None):
+    """Add `gene`: the gene on the same strand that contains the exon (or the single site).
+
+    Where several do, a named gene is preferred to a bare Ensembl identifier,
+    then the shortest span, which picks a nested gene over its host. Empty when
+    no gene on that strand overlaps: the exon is intergenic in this annotation,
+    or belongs to a transcript the annotation does not carry.
+    """
+    if not len(T):
+        return T
+    g = load_genes(genes)
+    if g is None:
+        return T
+    lo = T.exon_start if "exon_start" in T.columns else T.site
+    hi = T.exon_end if "exon_end" in T.columns else T.site
+    by = {k: v.assign(span=v.end - v.start, anon=v.name.astype(str).str.match(r"^ENS[A-Z]*G\d+")).sort_values(["anon", "span"])
+          for k, v in g.groupby(["chrom", "strand"])}
+    names = []
+    for chrom, strand, a, b in zip(T.chrom, T.strand, lo, hi):
+        v = by.get((chrom, strand))
+        if v is None:
+            names.append("")
+            continue
+        hit = v[(v.start <= int(b)) & (v.end >= int(a))]
+        names.append(str(hit.name.iloc[0]) if len(hit) else "")
+    out = T.drop(columns="gene", errors="ignore")
+    out.insert(0, "gene", names)
+    return out
+
+
+def junction_table(J, calls=None, fold=FOLD, min_reads=MIN_READS, require_novel=True):
+    """One row per junction with reads pooled over each group: what a later comparison across datasets needs.
+
+    An exon called elsewhere can be looked up here by its two junctions, and the
+    reads of every junction that spans it say whether its gene was expressed at
+    that place at all.
+    """
+    c = calls if calls is not None else call_released(J, fold, min_reads, require_novel)
+    t = J.table
+    return pd.DataFrame({"chrom": t.chrom.to_numpy(), "start": t.start.to_numpy(), "end": t.end.to_numpy(),
+                         "strand": t.strand.to_numpy(),
+                         "reads_loss": J.R[:, J.loss].sum(1).astype(np.int64),
+                         "reads_control": J.R[:, J.control].sum(1).astype(np.int64),
+                         "cpm_loss": np.round(c.cpm_loss.to_numpy(), 4),
+                         "cpm_control": np.round(c.cpm_control.to_numpy(), 4),
+                         "cpm_control_max": np.round(c.cpm_control_max.to_numpy(), 4),
+                         "released": c.released.to_numpy().astype(np.int8),
+                         "strict": c.strict.to_numpy().astype(np.int8)})
+
+
 def identify(J, fold=FOLD, min_reads=MIN_READS, len_min=LEN_MIN, len_max=LEN_MAX, known=None,
              known_zero_based=None, sequence=False, pair_score=False, genome=None,
-             loss_bw=None, control_bw=None, require_novel=True):
+             loss_bw=None, control_bw=None, require_novel=True, genes=None):
     """(exons, single-site events, summary) for one dataset."""
     calls = call_released(J, fold, min_reads, require_novel)
     E, S = assemble(J, calls, len_min, len_max, require_novel)
     summary = summarize(J, fold, min_reads, len_min, len_max, require_novel)
+    gene_frame = load_genes(genes)
+    summary["gene_names"] = gene_frame is not None
+    if gene_frame is not None:
+        E, S = annotate_genes(E, gene_frame), annotate_genes(S, gene_frame)
     if known is not None and len(E):
         E = annotate_known(E, known, known_zero_based)
         summary["known"] = {"catalog": int(E.attrs.get("known_total", 0)),

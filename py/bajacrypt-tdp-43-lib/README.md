@@ -25,7 +25,8 @@ control RBPs). Feature-level fusion of the two was tested and did not help.
     bajacrypt-tdp-43 find --region chr19:17641000-17644000 --top 30
     bajacrypt-tdp-43 score candidates.tsv --zero-based --out scored.tsv
     bajacrypt-tdp-43 calibration
-    bajacrypt-tdp-43 identify --recount3 DIR --study SRP185789 --groups groups.tsv
+    bajacrypt-tdp-43 identify --recount3 DIR --study SRP185789 --groups groups.tsv --out run1
+    bajacrypt-tdp-43 merge nuclei=run1 knockdown=run2 --out merged.tsv
 
 ```python
 import bajacrypt_tdp_43 as bcb
@@ -71,9 +72,50 @@ model score, `--loss-bw` / `--control-bw` exon coverage against flanking intron.
 these is used to call an exon. Coverage in particular cannot tell a spliced-in exon from
 retained intron.
 
+The `gene` column is the gene on the same strand that contains the exon, from the BajaSplice
+gene index (or `--genes`, a TSV with name, chrom, strand, start, end). It is empty where that
+annotation has no gene on the strand. `--out PREFIX` also writes `PREFIX.junctions.tsv.gz`,
+the pooled reads of every junction, which `merge` reads.
+
 Limits. Junction evidence needs expression: a repressor exon in a gene the sample does not
 express cannot be called, and absence from the list is not evidence against it. recount3
-keeps GT-AG junctions on a defined strand only. The exon table has no gene names.
+keeps GT-AG junctions on a defined strand only.
+
+## Merge: which exons hold up across datasets
+
+One dataset does not make a repressor exon. With two knockdown samples even the strict rule
+lets through about one call in five by the dataset's own swapped-group count. `merge` takes
+the outputs of several `identify --out` runs and gives every exon one status per dataset:
+
+    bajacrypt-tdp-43 merge nuclei=identify_SRP185789 knockdown=identify_SRP169127 --out merged.tsv
+
+| Status | Meaning | Counts |
+| --- | --- | --- |
+| released | called in that run | for |
+| relaxed only | called at the relaxed tier where only the strict tier is directional | same direction |
+| up on loss | not called, but its junctions carry reads at twice the control level or more | same direction |
+| not up | its junctions carry reads and are no higher on loss | against |
+| absent | no reads, while junctions spanning the exon show the gene is expressed | against |
+| few reads, not testable | too few reads on the exon, or spanning it, to say anything | nothing |
+| not directional | the run failed its swapped-group null | nothing |
+
+The verdict is `replicated` when two runs release the exon. Whether a dataset could have
+shown an exon is measured without an annotation: the reads of every same-strand junction
+whose intron contains the exon, per loss sample (`--min-host`, default 10). A `_detail`
+column per run in the output file holds the reads behind each status.
+
+On the two TDP-43 datasets above (neuronal nuclei, and shRNA knockdown in SH-SY5Y), 22 exons
+are called in one or the other and none in both. Fifteen could not be tested in the other
+dataset, mostly neuronal genes that SH-SY5Y does not express. Two are short of the rule in
+the same direction (a KALRN exon, and a new exon in ACOT11). Five count against: an AKT3
+and an LRP1B exon released in nuclei are absent from the knockdown although both genes are
+expressed there, and three variants of one chr8 exon called in the knockdown are used as
+much in control nuclei.
+
+Two cautions. An exon with a low threshold can be absent from a partial knockdown and
+still be real, so `absent` weighs less in a shallow knockdown than in nuclei that lost the
+protein. And exons are matched on exact coordinates: the same acceptor with a different
+donor shows as `up on loss`, not as released.
 
 ## The occupancy score
 
