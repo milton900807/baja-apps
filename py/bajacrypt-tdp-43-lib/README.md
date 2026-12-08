@@ -53,19 +53,40 @@ junction with no partner is reported as a single novel site.
 Every run repeats the same rule with loss and control swapped, and prints both counts.
 The swapped count is the false-positive rate of the rule on that dataset.
 
-| Dataset | Released junctions | Swapped | Exons | Swapped |
-| --- | --- | --- | --- | --- |
-| Neuronal nuclei, nuclear TDP-43 lost against kept (SRP185789, 7 and 7) | 74 (33 strict) | 4 (0 strict) | 13 | 0 |
-| FUS knockout SH-SY5Y against wild type (SRP062130, 8 and 4) | 182 (43 strict) | 333 (112 strict) | 23 | 31 |
+**Pooled tier.** The two tiers above ask for depth. Most catalog exons have about one read
+per sample on their weaker junction and none in any control, which a per-sample rule
+cannot see. The pooled tier counts reads over the loss group: the same fold, at least N
+reads in all, from at least half of the samples. A pooled junction alone is worthless (on
+neuronal nuclei 512 pass on loss and 522 with the groups swapped), so pooled junctions are
+only ever used in pairs, to build exons, and the pair is what survives the swap. N is set
+per dataset: the lowest of 6, 8, 10, 12, 16, 24 at which swapped pooled exons are at most
+10% of forward ones. A dataset that never gets there has no pooled tier. `--pooled off`
+or `--pooled N` overrides this.
 
-On the first, 9 of the 13 exons match the 381-exon catalog exactly and one overlaps it.
-The second is reported as having no directional release, which is the right answer.
+**Annotated means GENCODE or RefSeq.** recount3 also flags sites known only to CHESS,
+AceView or the SIB set, which are assembled from RNA-seq and ESTs. The acceptor of STMN2
+exon 2a is annotated in CHESS alone, and trusting every source removed it before its
+reads were looked at. `--sources all` restores that behavior.
 
-`--include-annotated` drops the unannotated-site condition, for repressor exons that have
-since been annotated: STMN2 exon 2a is annotated in recount3 and is only found this way.
-It also admits ordinary alternative exons, and on SRP185789 the relaxed rule then loses
-its direction (162 against 253 swapped) while the strict tier keeps it (41 against 12).
-Read the strict tier in that mode; the summary says so.
+| Dataset | Loss, control | Strict junctions (swapped) | Exons, strict and relaxed (swapped) | Pooled exons (swapped) | Catalog exons matched |
+| --- | --- | --- | --- | --- | --- |
+| Neuronal nuclei, nuclear TDP-43 lost against kept (SRP185789) | 7, 7 | 34 (0) | 14 (0) | 40 (3), N = 8 | 25 |
+| siRNA in stem-cell-derived motor neurons (SRP166282) | 6, 12 | 7 (0) | 5 (0) | 24 (1), N = 6 | 23 |
+| siRNA in SH-SY5Y (SRP167447) | 3, 3 | 88 (14) | 11 (0) | 23 (1), N = 6 | 14 |
+| shRNA in SH-SY5Y (SRP169127) | 2, 4 | 245 (44) | 14 (14) | none | 5 |
+| FUS knockout SH-SY5Y against wild type (SRP062130), earlier rule | 8, 4 | 43 (112) | 23 (31) | | |
+
+The FUS knockout is reported as having no directional release, which is the right answer.
+The cost of the narrower annotation shows in the relaxed junction count on nuclei, which
+goes from 74 against 4 swapped to 85 against 15; the strict tier stays at 0 swapped.
+
+Recall against the 381-exon catalog, over the four TDP-43 datasets: 50 exons are called
+in at least one, up from 19 before the pooled tier and the annotation change. Another 164
+have no usable reads in any of the four (gene not expressed, or the exon not seen).
+
+`--include-annotated` drops the unannotated-site condition, for repressor exons that
+GENCODE itself now carries. It also admits ordinary alternative exons, so read the strict
+tier in that mode; the summary says so.
 
 `--sequence` adds UG occupancy and the threshold band, `--pair-score` the BajaSplice exon
 model score, `--loss-bw` / `--control-bw` exon coverage against flanking intron. None of
@@ -81,17 +102,17 @@ Limits. Junction evidence needs expression: a repressor exon in a gene the sampl
 express cannot be called, and absence from the list is not evidence against it. recount3
 keeps GT-AG junctions on a defined strand only.
 
-## Merge: which exons hold up across datasets
+## Merge: which events hold up across datasets
 
-One dataset does not make a repressor exon. With two knockdown samples even the strict rule
-lets through about one call in five by the dataset's own swapped-group count. `merge` takes
-the outputs of several `identify --out` runs and gives every exon one status per dataset:
+One dataset does not make a repressor exon. `merge` takes the outputs of several
+`identify --out` runs and gives every exon, and every single novel site, one status per
+dataset:
 
     bajacrypt-tdp-43 merge nuclei=identify_SRP185789 knockdown=identify_SRP169127 --out merged.tsv
 
 | Status | Meaning | Counts |
 | --- | --- | --- |
-| released | called in that run | for |
+| released | called in that run, at a tier that passed the run's swapped-group count | for |
 | relaxed only | called at the relaxed tier where only the strict tier is directional | same direction |
 | up on loss | not called, but its junctions carry reads at twice the control level or more | same direction |
 | not up | its junctions carry reads and are no higher on loss | against |
@@ -99,26 +120,28 @@ the outputs of several `identify --out` runs and gives every exon one status per
 | few reads, not testable | too few reads on the exon, or spanning it, to say anything | nothing |
 | not directional | the run failed its swapped-group null | nothing |
 
-The verdict is `replicated` when two runs release the exon with nothing against,
+The verdict is `replicated` when two runs release the event with nothing against,
 `supported` when one releases it and at least two others show the same direction with
 nothing against, and `mixed` when runs point both ways. Whether a dataset could have shown
 an exon is measured without an annotation: the reads of every same-strand junction whose
-intron contains the exon, per loss sample (`--min-host`, default 10). A `_detail` column
-per run in the output file holds the reads behind each status.
+intron contains it, per loss sample (`--min-host`, default 10). The exon table goes to
+`--out`, the single sites to a `.single_sites.tsv` next to it, each with a `_detail` column
+per run holding the reads behind each status. A single site that another run calls as one
+end of an exon counts as released there.
 
-Across four TDP-43 datasets (neuronal nuclei SRP185789, shRNA and siRNA knockdown in
-SH-SY5Y SRP169127 and SRP167447, siRNA in stem-cell-derived motor neurons SRP166282), 32
-exons are called in at least one. The catalog exons calibrate the verdicts: only AGRN and
-PXDN pass the release rule twice, while UNC13A, KALRN, CEP290, ELAVL3, ATG4B and MADD are
-released once and up on loss wherever else they can be tested. Of the new exons, one in
-ACOT11 (chr1:54,600,963-54,601,072) and two at chr6:166.41 Mb behave the same way and are
-`supported`. Three variants of an exon in ZNF517 are used as much in controls in every
-other dataset and drop out. An LRP1B exon released in nuclei is absent from one knockdown
-and could not be tested in the other two.
+Across the four TDP-43 datasets, 111 exons are called in at least one: 15 replicated, 17
+supported, 22 mixed, 16 not replicated, the rest seen in one dataset with too little
+elsewhere to judge. Thirteen of the 14 cleanly replicated exons are catalog exons (PFKP,
+ATG4B, ELAVL3, PXDN, UNC13A, AGRN, CELF5, HDGFL2, CAMK2B and others). The exon 1 to exon
+2a junction of STMN2 is a single site released in all four. New exons that hold up: one at
+chr6:166,406,195-166,406,664 released in three datasets, and as supported three more at
+chr6:166.40 to 166.41 Mb, ACOT11 chr1:54,600,963-54,601,072, PPP2R2D
+chr10:131,956,087-131,956,211, SEMA4D chr9:89,474,539-89,474,623 and
+chr1:161,133,446-161,133,586.
 
 Two cautions. An exon with a low threshold can be absent from a partial knockdown and
 still be real, so `absent` weighs less in a shallow knockdown than in nuclei that lost the
-protein. And exons are matched on exact coordinates: the same acceptor with a different
+protein. And events are matched on exact coordinates: the same acceptor with a different
 donor shows as `up on loss`, not as released.
 
 ## The occupancy score

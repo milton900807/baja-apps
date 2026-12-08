@@ -51,8 +51,15 @@ MAIN_CHROM = re.compile(r"^(chr)?(\d+|X|Y)$")
 LEN_MIN, LEN_MAX = 25, 500
 MIN_READS = 2          # reads for a sample to count as supporting a junction
 FOLD = 3.0             # loss over control, in reads per million junction reads
+POOLED_STEPS = (6, 8, 10, 12, 16, 24)   # reads summed over the loss samples that the pooled tier may ask for
+POOLED_FP = 0.10       # the pooled tier is used at the first step where swapped exons are at most this share
+# A splice site counts as annotated when one of these recount3 sources carries it: GENCODE (gC) or RefSeq (rG).
+# recount3 also flags sites known only to CHESS, AceView or the SIB set, which are assembled from RNA-seq and
+# ESTs and include rare junctions. The acceptor of STMN2 exon 2a is annotated in CHESS alone, and with every
+# source trusted the most reproducible TDP-43 junction there is was removed before its reads were looked at.
+SOURCES = ("gC", "rG")
 
-__all__ = ["Junctions", "read_recount3", "read_star", "call_released", "assemble",
+__all__ = ["choose_pooled", "Junctions", "read_recount3", "read_star", "call_released", "assemble",
            "identify", "annotate_known", "annotate_sequence", "annotate_coverage", "summarize",
            "load_genes", "annotate_genes", "junction_table"]
 
@@ -108,13 +115,25 @@ def _read_mm(path, n_rows, cols):
     return M, tot
 
 
-def read_recount3(directory, study, loss, control, groups=None):
+def _unannotated(col, sources):
+    """True where a recount3 annotation string names none of the trusted sources. None trusts every source."""
+    col = col.fillna("0").astype(str)
+    if sources is None:
+        return (col == "0").to_numpy()
+    pat = r"(?:^|,)(?:" + "|".join(re.escape(x) for x in sources) + ")"
+    return (~col.str.contains(pat, regex=True)).to_numpy()
+
+
+def read_recount3(directory, study, loss, control, groups=None, sources=SOURCES):
     """Junctions for one recount3 study.
 
     loss / control are regular expressions matched against each sample's title
     and attributes in sra.sra.<study>.MD.gz. Or pass `groups`, a frame with
     columns sample and group ('loss' / 'control'), where sample is a run
     accession or a rail_id; then the metadata file is not needed.
+
+    sources: which annotations make a splice site annotated, as recount3 source
+    prefixes. The default is GENCODE and RefSeq; None trusts every source.
     """
     d = str(directory).rstrip("/")
     rr = pd.read_csv(f"{d}/sra.junctions.{study}.ALL.RR.gz", sep="\t",
@@ -148,7 +167,8 @@ def read_recount3(directory, study, loss, control, groups=None):
     mot = (rr.left_motif.astype(str) + rr.right_motif.astype(str)).isin(["GTAG", "CTAC"])
     keep = (mot & rr.strand.isin(["+", "-"])).to_numpy() & (M.sum(1) > 0)
     t = pd.DataFrame({"chrom": rr.chromosome, "start": rr.start, "end": rr.end, "strand": rr.strand,
-                      "left_novel": rr.left_annotated == "0", "right_novel": rr.right_annotated == "0"})[keep]
+                      "left_novel": _unannotated(rr.left_annotated, sources),
+                      "right_novel": _unannotated(rr.right_annotated, sources)})[keep]
     return Junctions(t, M[keep], np.arange(nl), np.arange(nl, len(cols)), tot, source=f"recount3 {study}")
 
 
@@ -183,30 +203,79 @@ def read_star(loss_files, control_files, annotated_sites=None):
     return Junctions(t.drop(columns="annotated"), R, np.arange(nl), np.arange(nl, len(frames)), source="STAR junction files")
 
 
-def call_released(J, fold=FOLD, min_reads=MIN_READS, require_novel=True):
-    """Per junction: released (relaxed rule), strict, and the numbers behind them.
+def call_released(J, fold=FOLD, min_reads=MIN_READS, require_novel=True, min_pooled=0):
+    """Per junction: the tier it reaches, and the numbers behind it.
 
+    strict   reads in every loss sample, and the LOWEST loss level above
+             `fold` times the highest control
     relaxed  an unannotated site; reads in every loss sample, or all but one
              when there are four or more; mean loss level at least `fold`
              times the highest control
-    strict   reads in every loss sample, and the LOWEST loss level above
-             `fold` times the highest control
+    pooled   the same fold, with the reads counted over the loss group: at
+             least `min_pooled` in all, from at least half of the samples.
+             Only with min_pooled > 0, and only ever used to build exons
+
+    The pooled tier exists because the other two ask for depth, not for
+    evidence. A catalog exon typically has one read per sample on its weaker
+    junction and none in any control: clean, and invisible to a per-sample
+    rule. But a pooled junction alone is worth nothing. On neuronal nuclei 512
+    junctions pass it on loss and 522 with the groups swapped. What survives
+    the swap is the PAIR: two pooled junctions 25 to 500 nt apart on one
+    strand, 50 exons against 15 there and 24 against 1 in motor neurons. So
+    `assemble` pairs pooled junctions into exons and never reports one alone,
+    and `choose_pooled` sets the read count per dataset from the swapped run.
+
+    `released` is strict or relaxed; `pooled` also includes those.
 
     require_novel=False drops the unannotated-site condition. Some repressor
-    exons have since been annotated (STMN2 exon 2a is in current GENCODE and in
-    recount3's annotation set), and the novelty rule cannot see those. Without
-    it the rule also picks up ordinary alternative exons that differ between
-    the groups, so the swapped-group count matters even more.
+    exons have since been annotated in GENCODE, and the novelty rule cannot see
+    those. Without it the rule also picks up ordinary alternative exons that
+    differ between the groups, so the swapped-group count matters even more.
     """
     L, C = J.loss, J.control
     novel = (J.table.left_novel | J.table.right_novel).to_numpy() if require_novel else np.ones(len(J.table), bool)
     support = (J.R[:, L] >= min_reads).sum(1)
     need = len(L) if len(L) < 4 else len(L) - 1
     mean_l, max_c = J.X[:, L].mean(1), J.X[:, C].max(1)
-    relaxed = novel & (support >= need) & (mean_l > fold * max_c) & (mean_l > 0)
+    up = novel & (mean_l > fold * max_c) & (mean_l > 0)
+    relaxed = up & (support >= need)
     strict = relaxed & (support == len(L)) & (J.X[:, L].min(1) > fold * max_c)
-    return pd.DataFrame({"released": relaxed, "strict": strict, "n_support": support,
+    pooled = relaxed.copy()
+    if min_pooled:
+        half = min(max(2, -(-len(L) // 2)), len(L))
+        pooled |= up & (J.R[:, L].sum(1) >= min_pooled) & ((J.R[:, L] >= 1).sum(1) >= half)
+    return pd.DataFrame({"released": relaxed, "strict": strict, "pooled": pooled, "n_support": support,
                          "cpm_loss": mean_l, "cpm_control": J.X[:, C].mean(1), "cpm_control_max": max_c})
+
+
+def choose_pooled(J, fold=FOLD, min_reads=MIN_READS, len_min=LEN_MIN, len_max=LEN_MAX, require_novel=True,
+                  steps=POOLED_STEPS, max_fp=POOLED_FP):
+    """The lowest pooled read count at which this dataset's swapped run stays quiet; 0 when none does.
+
+    At each step the pooled exons are counted on loss and with the groups
+    swapped. The first step with at least five on loss and at most `max_fp`
+    times as many swapped is used. A dataset that never gets there (two
+    knockdown samples against four controls gives 2 forward and 69 swapped)
+    has no pooled tier, and its calls are the strict and relaxed ones alone.
+    """
+    Js = J.swapped()
+    for n in steps:
+        count = []
+        for jj in (J, Js):
+            E, _ = assemble(jj, call_released(jj, fold, min_reads, require_novel, n), len_min, len_max, require_novel)
+            count.append(int((E.tier == "pooled").sum()) if len(E) else 0)
+        if count[0] >= 5 and count[1] <= max_fp * count[0]:
+            return n
+    return 0
+
+
+TIER_RANK = {"strict": 0, "relaxed": 1, "pooled": 2}
+
+
+def _tier(calls, *idx):
+    if all(calls.strict[i] for i in idx):
+        return "strict"
+    return "relaxed" if all(calls.released[i] for i in idx) else "pooled"
 
 
 def _usage(J, which):
@@ -241,7 +310,7 @@ def assemble(J, calls, len_min=LEN_MIN, len_max=LEN_MAX, require_novel=True):
     t = J.table
     ul, uc = _usage(J, "left")       # for a junction whose RIGHT end is novel, the left end is the reference
     rl, rc = _usage(J, "right")
-    rel = calls.released.to_numpy()
+    rel = calls.pooled.to_numpy() if "pooled" in calls.columns else calls.released.to_numpy()   # for pairing only
     any_site = np.ones(len(t), bool)
     up = np.flatnonzero(rel & (t.right_novel.to_numpy() if require_novel else any_site))   # ends on the exon's left edge
     dn = np.flatnonzero(rel & (t.left_novel.to_numpy() if require_novel else any_site))    # starts on its right edge
@@ -268,7 +337,7 @@ def assemble(J, calls, len_min=LEN_MIN, len_max=LEN_MAX, require_novel=True):
             d_ann = not (t.right_novel[j] if plus else t.left_novel[i])
             rows.append(dict(
                 chrom=t.chrom[i], strand=t.strand[i], exon_start=s, exon_end=e, length=e - s + 1,
-                evidence="both junctions", tier="strict" if calls.strict[i] and calls.strict[j] else "relaxed",
+                evidence="both junctions", tier=_tier(calls, i, j),
                 n_support=int(min(calls.n_support[i], calls.n_support[j])),
                 cpm_loss=float(min(calls.cpm_loss[i], calls.cpm_loss[j])),
                 cpm_control=float(max(calls.cpm_control[i], calls.cpm_control[j])),
@@ -280,14 +349,14 @@ def assemble(J, calls, len_min=LEN_MIN, len_max=LEN_MAX, require_novel=True):
                 donor_junction=f"{t.chrom[d_j]}:{t.start[d_j]}-{t.end[d_j]}"))
             used.update((int(i), int(j)))
     singles = []
-    for i in np.flatnonzero(rel):
+    for i in np.flatnonzero(calls.released.to_numpy()):       # a pooled junction is never reported alone
         if int(i) in used:
             continue
         plus = t.strand[i] == "+"
         if not (t.right_novel[i] or t.left_novel[i]):
             # only reachable with require_novel=False: a released junction between two annotated sites
             singles.append(dict(chrom=t.chrom[i], strand=t.strand[i], site=int(t.end[i]), evidence="annotated junction",
-                                tier="strict" if calls.strict[i] else "relaxed", n_support=int(calls.n_support[i]),
+                                tier=_tier(calls, i), n_support=int(calls.n_support[i]),
                                 cpm_loss=float(calls.cpm_loss[i]), cpm_control=float(calls.cpm_control[i]),
                                 usage_loss=float(ul[i]), usage_control=float(uc[i]),
                                 acceptor_junction=f"{t.chrom[i]}:{t.start[i]}-{t.end[i]}", donor_junction=""))
@@ -302,7 +371,7 @@ def assemble(J, calls, len_min=LEN_MIN, len_max=LEN_MAX, require_novel=True):
             singles.append(dict(
                 chrom=t.chrom[i], strand=t.strand[i], site=site,
                 evidence="acceptor only" if is_acc else "donor only",
-                tier="strict" if calls.strict[i] else "relaxed", n_support=int(calls.n_support[i]),
+                tier=_tier(calls, i), n_support=int(calls.n_support[i]),
                 cpm_loss=float(calls.cpm_loss[i]), cpm_control=float(calls.cpm_control[i]),
                 usage_loss=float(use[0]) if other_ann else np.nan,
                 usage_control=float(use[1]) if other_ann else np.nan,
@@ -310,31 +379,41 @@ def assemble(J, calls, len_min=LEN_MIN, len_max=LEN_MAX, require_novel=True):
                 donor_junction="" if is_acc else f"{t.chrom[i]}:{t.start[i]}-{t.end[i]}"))
     E = pd.DataFrame(rows)
     if len(E):
-        E = E.sort_values(["tier", "cpm_loss"], ascending=[False, False]).drop_duplicates(
+        E = E.assign(_t=E.tier.map(TIER_RANK)).sort_values(["_t", "cpm_loss"], ascending=[True, False]).drop(columns="_t").drop_duplicates(
             ["chrom", "strand", "exon_start", "exon_end"]).reset_index(drop=True)
         E["in_frame"] = E.length % 3 == 0
     return E, pd.DataFrame(singles)
 
 
-def summarize(J, fold=FOLD, min_reads=MIN_READS, len_min=LEN_MIN, len_max=LEN_MAX, require_novel=True):
-    """Forward and reverse counts, the dataset's own false-positive estimate."""
+def _directional(f, r):
+    """Ten or more forward, and fewer than half as many with the groups swapped."""
+    return bool(f >= 10 and r * 2 < f)
+
+
+def summarize(J, fold=FOLD, min_reads=MIN_READS, len_min=LEN_MIN, len_max=LEN_MAX, require_novel=True,
+              min_pooled=0):
+    """Forward and reverse counts, the dataset's own false-positive estimate, tier by tier."""
     out = {"source": J.source, "annotated_sites_included": not require_novel,
            "junctions_on_unplaced_scaffolds_left_out": int(getattr(J, "n_off_main", 0)), "n_loss": int(len(J.loss)), "n_control": int(len(J.control)),
            "junctions": int(len(J.table)),
            "novel_junctions": int((J.table.left_novel | J.table.right_novel).sum())}
     for name, jj in (("forward", J), ("reverse", J.swapped())):
-        c = call_released(jj, fold, min_reads, require_novel)
+        c = call_released(jj, fold, min_reads, require_novel, min_pooled)
         E, S = assemble(jj, c, len_min, len_max, require_novel)
+        tier = E.tier if len(E) else pd.Series([], dtype=str)
         out[name] = {"released_junctions": int(c.released.sum()), "strict_junctions": int(c.strict.sum()),
-                     "exons": int(len(E)), "strict_exons": int((E.tier == "strict").sum()) if len(E) else 0,
+                     "pooled_junctions": int((c.pooled & ~c.released).sum()),
+                     "exons": int((tier != "pooled").sum()), "strict_exons": int((tier == "strict").sum()),
+                     "pooled_exons": int((tier == "pooled").sum()),
                      "single_site_events": int(len(S))}
     f, r = out["forward"], out["reverse"]
     out["false_positive_share"] = {k: (r[k] / f[k] if f[k] else float("nan"))
-                                   for k in ("released_junctions", "strict_junctions", "exons")}
-    out["directional"] = bool(f["released_junctions"] >= 10 and r["released_junctions"] * 2 < f["released_junctions"])
+                                   for k in ("released_junctions", "strict_junctions", "exons", "pooled_exons")}
+    out["directional"] = _directional(f["released_junctions"], r["released_junctions"])
     # the strict tier is judged on its own: with annotated sites included the relaxed rule picks up ordinary
     # alternative splicing in both directions, while complete separation of the groups can still be one-sided
-    out["directional_strict"] = bool(f["strict_junctions"] >= 10 and r["strict_junctions"] * 2 < f["strict_junctions"])
+    out["directional_strict"] = _directional(f["strict_junctions"], r["strict_junctions"])
+    out["pooled_min_reads"] = int(min_pooled)          # 0: this dataset has no pooled tier
     return out
 
 
@@ -498,14 +577,14 @@ def annotate_genes(T, genes=None):
     return out
 
 
-def junction_table(J, calls=None, fold=FOLD, min_reads=MIN_READS, require_novel=True):
+def junction_table(J, calls=None, fold=FOLD, min_reads=MIN_READS, require_novel=True, min_pooled=0):
     """One row per junction with reads pooled over each group: what a later comparison across datasets needs.
 
     An exon called elsewhere can be looked up here by its two junctions, and the
     reads of every junction that spans it say whether its gene was expressed at
     that place at all.
     """
-    c = calls if calls is not None else call_released(J, fold, min_reads, require_novel)
+    c = calls if calls is not None else call_released(J, fold, min_reads, require_novel, min_pooled)
     t = J.table
     return pd.DataFrame({"chrom": t.chrom.to_numpy(), "start": t.start.to_numpy(), "end": t.end.to_numpy(),
                          "strand": t.strand.to_numpy(),
@@ -515,16 +594,22 @@ def junction_table(J, calls=None, fold=FOLD, min_reads=MIN_READS, require_novel=
                          "cpm_control": np.round(c.cpm_control.to_numpy(), 4),
                          "cpm_control_max": np.round(c.cpm_control_max.to_numpy(), 4),
                          "released": c.released.to_numpy().astype(np.int8),
-                         "strict": c.strict.to_numpy().astype(np.int8)})
+                         "strict": c.strict.to_numpy().astype(np.int8),
+                         "pooled": c.pooled.to_numpy().astype(np.int8)})
 
 
 def identify(J, fold=FOLD, min_reads=MIN_READS, len_min=LEN_MIN, len_max=LEN_MAX, known=None,
              known_zero_based=None, sequence=False, pair_score=False, genome=None,
-             loss_bw=None, control_bw=None, require_novel=True, genes=None):
-    """(exons, single-site events, summary) for one dataset."""
-    calls = call_released(J, fold, min_reads, require_novel)
+             loss_bw=None, control_bw=None, require_novel=True, genes=None, min_pooled="auto"):
+    """(exons, single-site events, summary) for one dataset.
+
+    min_pooled: 'auto' lets the swapped run set the pooled tier (choose_pooled), 0 turns it off, a number fixes it.
+    """
+    if min_pooled == "auto":
+        min_pooled = choose_pooled(J, fold, min_reads, len_min, len_max, require_novel)
+    calls = call_released(J, fold, min_reads, require_novel, min_pooled)
     E, S = assemble(J, calls, len_min, len_max, require_novel)
-    summary = summarize(J, fold, min_reads, len_min, len_max, require_novel)
+    summary = summarize(J, fold, min_reads, len_min, len_max, require_novel, min_pooled)
     gene_frame = load_genes(genes)
     summary["gene_names"] = gene_frame is not None
     if gene_frame is not None:

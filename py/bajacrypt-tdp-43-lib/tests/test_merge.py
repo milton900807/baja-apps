@@ -113,3 +113,35 @@ def test_supported_needs_two_datasets_in_the_same_direction_and_none_against():
     assert r.verdict == "mixed"
     M = merge([run("a", dataset()), run("b", dataset()), run("c", up())])
     assert one(M).verdict == "replicated"
+
+
+def sites_run(label, J, **kw):
+    E, S, summ = identify(J)
+    summ["directional"] = summ["directional_strict"] = True
+    return Run(label, E, summ, junction_table(J), S)
+
+
+def test_single_sites_are_compared_like_exons():
+    from bajacrypt_tdp_43.merge import merge_sites
+    lone = lambda: dataset(cryptic=(20, 25, 22), donor=(0, 0, 0))          # the acceptor is used, nothing leaves the exon
+    a, b = sites_run("a", lone()), sites_run("b", lone())
+    assert len(a.exons) == 0 and a.sites.evidence.tolist() == ["acceptor only"]
+    r = one(merge_sites([a, b]))
+    assert (r.site, r.a, r.b, r.verdict) == (1200, "released", "released", "replicated")
+    # a run that calls the whole exon has released that site too
+    r = one(merge_sites([a, sites_run("b", dataset())]))
+    assert r.b == "released" and "one end of the exon 1201-1300" in r.b_detail
+    r = one(merge_sites([a, sites_run("b", dataset(cryptic=(6, 0, 0), donor=(0, 0, 0)))]))
+    assert r.b == "up on loss" and r.b_detail.startswith("the same junction")
+    r = one(merge_sites([a, sites_run("b", dataset(cryptic=(0, 0, 0)))]))
+    assert r.b == "absent" and r.verdict == "not replicated"
+
+
+def test_pooled_exons_count_as_released_only_in_a_run_with_a_pooled_tier():
+    a = run("a", dataset())
+    b = run("b", dataset(), directional=False, strict=False)
+    b.exons["tier"] = "pooled"
+    assert not b.counts
+    b.pooled = True
+    r = one(merge([a, b]))
+    assert r.b == "released" and "pooled tier" in r.b_detail and r.verdict == "replicated"

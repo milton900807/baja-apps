@@ -135,3 +135,50 @@ def test_gene_names_prefer_the_same_strand_and_the_nested_gene():
     assert E.gene.tolist() == ["OTHERSTRAND"]
     far = annotate_genes(pd.DataFrame({"chrom": ["chr2"], "strand": ["+"], "site": [5]}), genes)
     assert far.gene.tolist() == [""]
+
+
+def test_only_gencode_and_refseq_make_a_site_annotated():
+    """STMN2 exon 2a's acceptor is annotated in CHESS alone; trusting every source removed it before its reads were read."""
+    from bajacrypt_tdp_43.identify import SOURCES, _unannotated
+    col = pd.Series(["0", "cH38", "aC19,cH38,sG19", "aC19,gC24,rG38", "rG19", None])
+    assert _unannotated(col, SOURCES).tolist() == [True, True, True, False, False, True]
+    assert _unannotated(col, None).tolist() == [True, False, False, False, False, True]
+
+
+def thin(n_exons=6, both_groups=False):
+    """Exons with one read per loss sample on each junction: clean, and below the per-sample rule."""
+    rows, R = [], []
+    for k in range(n_exons):
+        o = 10000 * (k + 1)
+        rows += [("chr1", o + 1, o + 2000, "+", False, False), ("chr1", o + 1, o + 1200, "+", False, True),
+                 ("chr1", o + 1301, o + 2000, "+", True, False)]
+        cryptic = [1] * 6 + ([1] * 6 if both_groups else [0] * 6)
+        R += [[50] * 12, cryptic, cryptic]
+    rows.append(("chr1", 900001, 900200, "+", False, True))          # a pooled junction with no partner
+    R.append([1] * 6 + [0] * 6)
+    t = pd.DataFrame(rows, columns=["chrom", "start", "end", "strand", "left_novel", "right_novel"])
+    return Junctions(t, np.array(R, float), list(range(6)), list(range(6, 12)), total=np.full(12, 1e6))
+
+
+def test_pooled_tier_builds_exons_from_thin_junctions_and_never_reports_one_alone():
+    from bajacrypt_tdp_43.identify import choose_pooled
+    J = thin()
+    E, S, summ = identify(J, min_pooled=0)
+    assert len(E) == 0 and len(S) == 0                       # one read per sample: the per-sample rule sees nothing
+    assert choose_pooled(J) == 6
+    E, S, summ = identify(J)
+    assert len(E) == 6 and set(E.tier) == {"pooled"} and len(S) == 0
+    assert summ["pooled_min_reads"] == 6 and summ["forward"]["pooled_exons"] == 6 and summ["reverse"]["pooled_exons"] == 0
+    assert summ["forward"]["exons"] == 0                     # the strict and relaxed counts are unchanged by the tier
+
+
+def test_pooled_tier_is_switched_off_when_the_swapped_run_is_as_rich():
+    from bajacrypt_tdp_43.identify import choose_pooled
+    J = thin()
+    half = len(J.table) // 2 // 3 * 3
+    J.R[:half] = J.R[:half][:, list(range(6, 12)) + list(range(6))]      # half of the exons belong to the controls
+    J.X = J.R.copy()
+    assert choose_pooled(J) == 0
+    E, S, summ = identify(J)
+    assert len(E) == 0 and summ["pooled_min_reads"] == 0
+    assert choose_pooled(thin(4)) == 0                       # fewer than five exons is too few to judge

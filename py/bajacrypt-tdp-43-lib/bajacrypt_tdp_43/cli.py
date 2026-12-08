@@ -45,6 +45,13 @@ def main(argv=None, prog="bajacrypt-tdp-43"):
     i.add_argument("--pair-score", action="store_true", help="also add the BajaSplice exon-model score of each exon")
     i.add_argument("--loss-bw", nargs="+", default=[], help="bigWig coverage, loss samples (supporting column only)")
     i.add_argument("--control-bw", nargs="+", default=[], help="bigWig coverage, control samples")
+    i.add_argument("--pooled", default="auto",
+                   help="pooled tier, for exons whose junctions have reads across the loss group but too few per sample: "
+                        "'auto' (the swapped-group count sets the read threshold, or switches the tier off), 'off', "
+                        "or a read count")
+    i.add_argument("--sources", default="gC,rG",
+                   help="recount3 annotation sources that make a splice site annotated (default GENCODE and RefSeq; "
+                        "'all' also trusts CHESS, AceView and the rest, which hides STMN2 exon 2a)")
     i.add_argument("--genes", help="gene spans for the gene column: TSV with name, chrom, strand, start, end, or a "
                                    "SQLite gene index. Default: the BajaSplice gene index when bajasplice is installed")
     i.add_argument("--out", help="prefix: writes <out>.exons.tsv, <out>.single_sites.tsv, <out>.summary.json and "
@@ -102,22 +109,28 @@ def _identify(a, pd):
         groups = pd.read_csv(a.groups, sep="\t") if a.groups else None
         if groups is None and not (a.loss and a.control):
             sys.exit("name the samples with --loss and --control, or pass --groups")
-        J = idn.read_recount3(a.recount3, a.study, a.loss, a.control, groups)
+        J = idn.read_recount3(a.recount3, a.study, a.loss, a.control, groups,
+                              None if a.sources == "all" else tuple(x for x in a.sources.split(",") if x))
     else:
         sys.exit("give --recount3 DIR --study ID, or --loss-sj / --control-sj files")
     lo, hi = (int(v) for v in a.length.split("-"))
     known = pd.read_csv(a.known, sep=None, engine="python").rename(columns={"chr": "chrom", "chromosome": "chrom"}) if a.known else None
     E, S, summ = idn.identify(J, a.fold, a.min_reads, lo, hi, known, None, a.sequence or a.pair_score,
-                              a.pair_score, None, a.loss_bw, a.control_bw, not a.include_annotated, a.genes)
+                              a.pair_score, None, a.loss_bw, a.control_bw, not a.include_annotated, a.genes,
+                              "auto" if a.pooled == "auto" else 0 if a.pooled == "off" else int(a.pooled))
     f, r = summ["forward"], summ["reverse"]
     print(f"{summ['source']}: {summ['n_loss']} loss samples, {summ['n_control']} control; "
           f"{summ['junctions']:,} junctions, {summ['novel_junctions']:,} with an unannotated site")
     print(f"                              on TDP-43 loss    same rule, groups swapped")
     for k, lab in (("released_junctions", "released junctions"), ("strict_junctions", "  of them strict"),
                    ("exons", "exons (both junctions)"), ("strict_exons", "  of them strict"),
-                   ("single_site_events", "single novel sites")):
+                   ("pooled_exons", "exons, pooled tier"), ("single_site_events", "single novel sites")):
         print(f"   {lab:<26}{f[k]:>12,}{r[k]:>24,}")
     fp = summ["false_positive_share"]
+    if summ["pooled_min_reads"]:
+        print(f"pooled tier: {summ['pooled_min_reads']} reads over the loss group, from half the samples or more")
+    elif a.pooled == "auto":
+        print("pooled tier: off, the swapped groups gave too many pooled exons at every read count tried")
     if summ["directional"]:
         print(f"release is directional; the swapped run puts the false-positive share near "
               f"{fp['released_junctions']:.0%} for the relaxed rule and {fp['strict_junctions']:.0%} for the strict one")
@@ -139,7 +152,7 @@ def _identify(a, pd):
         S.to_csv(a.out + ".single_sites.tsv", sep="\t", index=False)
         with open(a.out + ".summary.json", "w") as fh:
             json.dump(summ, fh, indent=2)
-        idn.junction_table(J, None, a.fold, a.min_reads, not a.include_annotated).to_csv(
+        idn.junction_table(J, None, a.fold, a.min_reads, not a.include_annotated, summ["pooled_min_reads"]).to_csv(
             a.out + ".junctions.tsv.gz", sep="\t", index=False)
         print(f"wrote {a.out}.exons.tsv ({len(E)}), {a.out}.single_sites.tsv ({len(S)}), {a.out}.summary.json, "
               f"{a.out}.junctions.tsv.gz")
@@ -159,22 +172,37 @@ def _merge(a, pd):
     for r in runs:
         f, v = r.summary.get("forward", {}), r.summary.get("reverse", {})
         how = ("relaxed and strict tiers count" if r.directional else "strict tier only" if r.directional_strict
-               else "NOT DIRECTIONAL, counts for nothing")
+               else "") + (", pooled tier" if r.pooled else "")
+        how = how.lstrip(", ") or "NOT DIRECTIONAL, counts for nothing"
         note = "" if r.junctions is not None else "; no junction table, rerun identify --out to test absence"
         print(f"{r.label:<22}{r.summary.get('n_loss', '?')} loss, {r.summary.get('n_control', '?')} control; "
               f"strict junctions {f.get('strict_junctions', '?')} against {v.get('strict_junctions', '?')} swapped; {how}{note}")
+    hide = ("in_frame", "pair_score", "n_tested", "n_released", "n_same_direction", "n_against", "length", "strand")
+    fmt = lambda v: f"{v:.3g}"
     M = mg.merge(runs, a.min_host)
     if not len(M):
-        print("no exons in any directional run"); return 0
-    print()
-    print(M.verdict.value_counts().to_string())
-    print()
-    show = [c for c in M.columns if not c.endswith("_detail") and c not in ("in_frame", "pair_score", "n_tested", "n_released", "n_same_direction", "n_against", "length", "strand")]
-    print(M[show].to_string(index=False, float_format=lambda v: f"{v:.3g}"))
+        print("no exons in any directional run")
+    else:
+        print("\nEXONS")
+        print(M.verdict.value_counts().to_string())
+        print()
+        print(M[[c for c in M.columns if not c.endswith("_detail") and c not in hide]].to_string(index=False, float_format=fmt))
+    S = mg.merge_sites(runs, a.min_host)
+    if len(S):
+        good = S[S.verdict.isin(["replicated", "supported"])]
+        print(f"\nSINGLE NOVEL SITES: {len(S)} in all; shown are the {len(good)} replicated or supported")
+        print(S.verdict.value_counts().to_string())
+        if len(good):
+            print()
+            print(good[[c for c in good.columns if not c.endswith("_detail") and c not in hide]].head(60).to_string(
+                index=False, float_format=fmt))
     if a.out:
-        M.to_csv(a.out, sep="\t", index=False); print(f"\nwrote {a.out} (with a _detail column per run: reads behind each status)")
-    print("\nabsent and not up count against an exon; not testable and few reads say nothing. An exon with a low")
-    print("threshold can be absent from a partial knockdown and still be real. Exons are matched on exact coordinates.")
+        stem = a.out[:-4] if a.out.endswith(".tsv") else a.out
+        M.to_csv(a.out, sep="\t", index=False)
+        S.to_csv(stem + ".single_sites.tsv", sep="\t", index=False)
+        print(f"\nwrote {a.out} and {stem}.single_sites.tsv (with a _detail column per run: reads behind each status)")
+    print("\nabsent and not up count against an event; not testable and few reads say nothing. An exon with a low")
+    print("threshold can be absent from a partial knockdown and still be real. Events are matched on exact coordinates.")
     return 0
 
 
