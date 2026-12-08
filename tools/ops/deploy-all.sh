@@ -3463,6 +3463,21 @@ fi
   # Scoring the pair is the whole point -- a cryptic exon's two ends are individually weak,
   # median 0.02 at the acceptor, so the site-pairing module in the same folder cannot find
   # one. The finding stays in the library and these only draw it.
+  # ---- loading one variant by rsID ------------------------------------------------
+  #
+  # "load rs1567203083" came back as "not something the editor can do". It was: the
+  # capability that accepts rsIDs also said to use load_variants for known database
+  # variants, and load_variants fetches a SET over a region and cannot fetch one named
+  # variant, so the planner followed that sentence to the module that cannot do it.
+  # Behind it the rsID handoff dropped the text and reopened an empty form, so even
+  # when reached it asked for the rsID a second time.
+  install_group "loading one variant by rsID" \
+    "baja/data/prompt-variant.js:WITH TEXT, IT JUST DOES IT" \
+    "baja/data/variant-from-prompt.js:The text goes WITH it" \
+    "baja/manchester/menu/editor-capabilities.js:THIS IS THE ONE THAT LOADS A SINGLE" \
+    "baja/manchester/menu/editor-capabilities.js:IT CANNOT FETCH ONE NAMED VARIANT" \
+    "baja/manchester/menu/editor-capabilities.js:AN rsID IS A SHAPE, NOT A WORD"
+
   install_group "the BajaSplice exon finder" \
     "baja/bio/splicing/cryptic-exon-layer.js:THE BAJASPLICE EXON FINDER, DRAWN ON THE TRACK IT SEARCHED" \
     "baja/bio/splicing/cryptic-exon-layer.js:GENE MODE WHERE THERE IS A GENE" \

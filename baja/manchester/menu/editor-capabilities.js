@@ -808,11 +808,13 @@ function (graph, genegraph_panel_layout) {
             // ---------------------------------------------------------------- loading ------
             {
                 name: 'load_variants',
-                summary: 'Fetch variants from a variant database (ClinVar, dbSNP, gnomAD or COSMIC) '
-                    + 'and put them on the track. Runs over the selected sequence on each track '
-                    + 'that has one, and over the whole track where there is no selection. '
-                    + 'Filters narrow what actually lands: variant class, ClinVar significance, '
-                    + 'and disease name.',
+                summary: 'Fetch a SET of variants from a variant database (ClinVar, dbSNP, gnomAD '
+                    + 'or COSMIC) and put them on the track. Runs over the selected sequence on '
+                    + 'each track that has one, and over the whole track where there is no '
+                    + 'selection. Filters narrow what actually lands: variant class, ClinVar '
+                    + 'significance, and disease name. IT CANNOT FETCH ONE NAMED VARIANT: a '
+                    + 'request naming a single variant goes to add_variant_from_description, '
+                    + 'which resolves it and places it on the loaded tracks.',
                 needs: 'track',
                 params: {
                     db: {
@@ -4028,14 +4030,20 @@ function (graph, genegraph_panel_layout) {
                 // (py/bio/variant-from-prompt.py), and what lands is a marker on the view. No
                 // sequence record is altered by it.
                 name: 'add_variant_from_description',
-                summary: 'PUT A VARIANT NAMED IN WORDS ONTO A TRACK, as a marker: a protein '
-                    + 'change ("R237W", "p.Arg175His", "K27M"), a cDNA change ("c.83A>T"), an '
-                    + 'rsID, or a codon-level edit. "add this mutation R237W to the DNM1 track", '
-                    + '"put p.Arg175His on TP53", "mark c.83A>T", "annotate R237W here". The '
-                    + 'description is checked against the track\'s own coding sequence before '
-                    + 'anything is placed, and the user confirms it. For KNOWN variants from a '
-                    + 'database use load_variants instead; this one is for a change named '
-                    + 'directly in the request.',
+                summary: 'PUT A VARIANT NAMED IN THE REQUEST ONTO THE LOADED TRACKS, as a '
+                    + 'marker: an rsID ("rs1567203083", "rs113994095"), a protein change '
+                    + '("R237W", "p.Arg175His", "K27M"), a cDNA change ("c.83A>T"), a genomic '
+                    + 'coordinate, or a codon-level edit. THIS IS THE ONE THAT LOADS A SINGLE '
+                    + 'VARIANT BY rsID: "load rs1567203083", "load rs113994095", "add '
+                    + 'rs1567203083", "show me rs6265", "where is rs3216477", "put rs113994095 '
+                    + 'on the track", and equally "add this mutation R237W to the DNM1 track", '
+                    + '"put p.Arg175His on TP53", "mark c.83A>T", "annotate R237W here". An rsID '
+                    + 'or a genomic coordinate is resolved through Ensembl and placed on EVERY '
+                    + 'loaded track whose extent spans it, fetching a covering transcript only '
+                    + 'when none does; a protein or cDNA change is checked against the track\'s '
+                    + 'own coding sequence base by base before anything is placed. This is for '
+                    + 'a variant NAMED in the request; a whole database query belongs to '
+                    + 'load_variants.',
                 needs: 'track', opens: true,
                 params: {
                     description: {
@@ -6557,6 +6565,16 @@ function (graph, genegraph_panel_layout) {
             for (const raw of words) {
                 if (raw.length < 3) continue;
                 if (raw === words[0] && VERB.test(raw)) continue;
+                // AN rsID IS A SHAPE, NOT A WORD. "load rs1567203083" matched only because
+                // that exact id had been typed into a summary as an example; rs999999999
+                // matched nothing at all, so the request worked for the handful of ids written
+                // down and failed for every other one. Any rs-number is read as the word rsID,
+                // which is what the operations that take one actually say.
+                if (/^rs\d{3,}$/.test(raw)) {
+                    want.add(stem('rsid'));
+                    want.add(stem('variant'));
+                    continue;
+                }
                 const w = stem(raw);
                 want.add(w);
                 // The synonym table is keyed on the stem, and what it gives back is stemmed

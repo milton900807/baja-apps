@@ -611,8 +611,11 @@ function (server, graph, genegraph_panel_layout, tracks, presetText) {
             // An rsID or a genomic coordinate is not a change on a transcript's coding sequence;
             // hand those to the loader that resolves them through Ensembl, as before.
             if (results.some((x) => x.genomic)) {
-                say('"' + text + '" is a genomic coordinate or rsID rather than a change on a transcript; opening the variant-from-text loader, which resolves those through Ensembl.');
-                try { exec('baja/data/prompt-variant.js', server, graph, genegraph_panel_layout); } catch (e) { }
+                say('"' + text + '" is an rsID or a genomic coordinate rather than a change on a transcript; resolving it through Ensembl and placing it on the loaded tracks.');
+                // The text goes WITH it. Handing the loader an empty form asked the person to
+                // retype the rsID they had just typed, and "load rs1567203083" came back as
+                // though the editor could not do it at all.
+                try { exec('baja/data/prompt-variant.js', server, graph, genegraph_panel_layout, text); } catch (e) { }
                 return false;
             }
             // The resolver's reason IS the thing to act on -- usually a question about the

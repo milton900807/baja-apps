@@ -1,4 +1,9 @@
-function (server, graph, genegraph_panel_layout) {
+function (server, graph, genegraph_panel_layout, presetText) {
+    // WITH TEXT, IT JUST DOES IT. The form is for somebody who has not said what they want
+    // yet. An rsID arrives here already named -- the ask box had it, and variant-from-prompt.js
+    // hands rsIDs and genomic coordinates over because they are not changes on a transcript's
+    // CDS -- and opening an EMPTY form at that point asks the person to type what they have
+    // already typed. presetText skips straight to resolving and placing it.
     return new Promise(async (resolve, reject) => {
         const PY = server + '/py/sequence/prompt-to-variant.py';
 
@@ -418,6 +423,13 @@ function (server, graph, genegraph_panel_layout) {
                 ]]
             }
         };
+        const __preset = ('' + (presetText == null ? '' : presetText)).trim();
+        if (__preset) {
+            // Straight to the same path the form's own "Add best variant" button takes, so a
+            // preset and a typed description cannot resolve or place differently.
+            resolveAndAdd(__preset, null);
+            return;
+        }
         showInMainPanel(describe_variant);
     });
 }
