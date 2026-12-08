@@ -195,3 +195,13 @@ def test_find_is_named_for_what_it_knows_and_the_old_name_still_runs(capsys):
     with pytest.raises(SystemExit):
         main(["--help"])
     assert FIND in capsys.readouterr().out
+
+
+def test_identify_is_now_find_repressor_exons_and_the_old_name_still_runs(capsys):
+    from bajacrypt_tdp_43.cli import CALL, main
+    assert CALL == "find-repressor-exons"
+    for name in (CALL, "identify"):
+        with pytest.raises(SystemExit) as e:
+            main([name])                                  # no input named
+        assert "give --recount3 DIR --study ID" in str(e.value)
+    assert f"`identify` is now `{CALL}`" in capsys.readouterr().err

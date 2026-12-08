@@ -5,6 +5,8 @@ import sys
 
 
 FIND = "find-exon-from-sequence-only"      # was `find`; the name now says what the command can and cannot know
+CALL = "find-repressor-exons"              # was `identify`: the command that calls repressor exons from RNA-seq
+OLD_NAMES = {"find": FIND, "identify": CALL}
 
 
 def main(argv=None, prog="bajacrypt-tdp-43"):
@@ -13,12 +15,12 @@ def main(argv=None, prog="bajacrypt-tdp-43"):
                                 description="Cryptic exons repressed by TDP-43: candidates and their thresholds")
     sub = p.add_subparsers(dest="cmd", required=True)
     argv = list(sys.argv[1:] if argv is None else argv)
-    if argv and argv[0] == "find":
-        print(f"`find` is now `{FIND}`; running that", file=sys.stderr)
-        argv[0] = FIND
+    if argv and argv[0] in OLD_NAMES:
+        print(f"`{argv[0]}` is now `{OLD_NAMES[argv[0]]}`; running that", file=sys.stderr)
+        argv[0] = OLD_NAMES[argv[0]]
 
     f = sub.add_parser(FIND, help="candidate exons in a gene or region from sequence alone: where an exon could be, "
-                                  "not whether TDP-43 represses one. `identify` calls repressor exons from RNA-seq")
+                                  "not whether TDP-43 represses one. `find-repressor-exons` calls repressor exons from RNA-seq")
     f.add_argument("--gene")
     f.add_argument("--region", help="chrom:start-end")
     f.add_argument("--top", type=int, default=20)
@@ -34,7 +36,7 @@ def main(argv=None, prog="bajacrypt-tdp-43"):
     cal.add_argument("--plot", metavar="FILE", help="also draw measured T50 against occupancy and against the predicted "
                                                     "band (png, pdf or svg; needs matplotlib)")
 
-    i = sub.add_parser("identify", help="call repressor exons from RNA-seq junctions (TDP-43 loss against control), "
+    i = sub.add_parser(CALL, help="call repressor exons from RNA-seq junctions (TDP-43 loss against control), "
                                         "then annotate them from sequence")
     i.add_argument("--recount3", help="folder holding sra.junctions.<study>.ALL.{RR,MM,ID}.gz and sra.sra.<study>.MD.gz")
     i.add_argument("--study", help="recount3 study accession, e.g. SRP185789")
@@ -67,9 +69,9 @@ def main(argv=None, prog="bajacrypt-tdp-43"):
     i.add_argument("--out", help="prefix: writes <out>.exons.tsv, <out>.single_sites.tsv, <out>.summary.json and "
                                  "<out>.junctions.tsv.gz (pooled reads per junction, read by `merge`)")
 
-    m = sub.add_parser("merge", help="compare identify runs: which exons are released in more than one dataset, "
+    m = sub.add_parser("merge", help="compare find-repressor-exons runs: which exons are released in more than one dataset, "
                                      "and which datasets could not have shown them")
-    m.add_argument("runs", nargs="+", help="identify --out prefixes, each optionally as LABEL=PREFIX")
+    m.add_argument("runs", nargs="+", help="find-repressor-exons --out prefixes, each optionally as LABEL=PREFIX")
     m.add_argument("--min-host", type=float, default=10.0,
                    help="reads per loss sample spanning an exon for a dataset to count as able to show it")
     m.add_argument("--no-thresholds", action="store_true",
@@ -95,7 +97,7 @@ def main(argv=None, prog="bajacrypt-tdp-43"):
         return 0
 
     import pandas as pd
-    if a.cmd == "identify":
+    if a.cmd == CALL:
         return _identify(a, pd)
     if a.cmd == "merge":
         return _merge(a, pd)
@@ -193,7 +195,7 @@ def _merge(a, pd):
         how = ("relaxed and strict tiers count" if r.directional else "strict tier only" if r.directional_strict
                else "") + (", pooled tier" if r.pooled else "")
         how = how.lstrip(", ") or "NOT DIRECTIONAL, counts for nothing"
-        note = "" if r.junctions is not None else "; no junction table, rerun identify --out to test absence"
+        note = "" if r.junctions is not None else "; no junction table, rerun find-repressor-exons --out to test absence"
         print(f"{r.label:<22}{r.summary.get('n_loss', '?')} loss, {r.summary.get('n_control', '?')} control; "
               f"strict junctions {f.get('strict_junctions', '?')} against {v.get('strict_junctions', '?')} swapped; {how}{note}")
     hide = ("in_frame", "pair_score", "n_tested", "n_released", "n_same_direction", "n_against", "length", "strand")
@@ -209,7 +211,7 @@ def _merge(a, pd):
                 note = "  <- too shallow for the low-threshold class; their absence is not counted" if c["shallow"] else ""
                 print(f"{lab:<22}low {c['low_present']:>3} / {c['low_absent']:<3} rest {c['other_present']:>3} / {c['other_absent']:<3}{note}")
         elif not a.no_thresholds:
-            print("\nno predicted thresholds in these runs (identify --sequence adds them), so every absence counts")
+            print("\nno predicted thresholds in these runs (find-repressor-exons --sequence adds them), so every absence counts")
         print("\nEXONS")
         print(M.verdict.value_counts().to_string())
         print()

@@ -26,7 +26,7 @@ control RBPs). Feature-level fusion of the two was tested and did not help.
     bajacrypt-tdp-43 score candidates.tsv --zero-based --out scored.tsv
     bajacrypt-tdp-43 calibration
     bajacrypt-tdp-43 calibration --plot ladder.png      # measured T50 against occupancy and predicted band
-    bajacrypt-tdp-43 identify --recount3 DIR --study SRP185789 --groups groups.tsv --out run1
+    bajacrypt-tdp-43 find-repressor-exons --recount3 DIR --study SRP185789 --groups groups.tsv --out run1
     bajacrypt-tdp-43 merge nuclei=run1 knockdown=run2 --out merged.tsv
 
 ```python
@@ -34,20 +34,21 @@ import bajacrypt_tdp_43 as bcb
 df = bcb.find(gene="UNC13A", top=20)
 ```
 
-## Identify: calling repressor exons from RNA-seq
+## find-repressor-exons: calling repressor exons from RNA-seq
 
 `find-exon-from-sequence-only` ranks what could be an exon. (It was called `find`, which
 still works and says so; the Python function is still `find`.) The name is the caveat: it
 sees sequence, so it cannot tell a TDP-43 exon from any other, and it cannot see an exon
-without a donor such as STMN2 exon 2a. `identify` calls the exons that behave like
+without a donor such as STMN2 exon 2a. `find-repressor-exons` (it was called `identify`, which also
+still works; the Python module is still `identify`) calls the exons that behave like
 repressor exons:
 spliced in when TDP-43 is lost and not when it is present. It starts from junction reads,
 and only afterwards asks the sequence models about the exons it has called.
 
-    bajacrypt-tdp-43 identify --recount3 DIR --study SRPxxxxxx --loss "knockdown" --control "scramble"
-    bajacrypt-tdp-43 identify --recount3 DIR --study SRP185789 --groups groups.tsv      # sample, group (loss / control)
-    bajacrypt-tdp-43 identify --loss-sj kd1.SJ.out.tab kd2.SJ.out.tab --control-sj c1.SJ.out.tab c2.SJ.out.tab
-    bajacrypt-tdp-43 identify ... --known consensus_events.tsv --sequence --pair-score --out run1
+    bajacrypt-tdp-43 find-repressor-exons --recount3 DIR --study SRPxxxxxx --loss "knockdown" --control "scramble"
+    bajacrypt-tdp-43 find-repressor-exons --recount3 DIR --study SRP185789 --groups groups.tsv      # sample, group (loss / control)
+    bajacrypt-tdp-43 find-repressor-exons --loss-sj kd1.SJ.out.tab kd2.SJ.out.tab --control-sj c1.SJ.out.tab c2.SJ.out.tab
+    bajacrypt-tdp-43 find-repressor-exons ... --known consensus_events.tsv --sequence --pair-score --out run1
 
 A junction is released when it uses an unannotated splice site, has reads in every loss
 sample (all but one when there are four or more) and its mean level is at least three
@@ -110,7 +111,7 @@ keeps GT-AG junctions on a defined strand only.
 ## Merge: which events hold up across datasets
 
 One dataset does not make a repressor exon. `merge` takes the outputs of several
-`identify --out` runs and gives every exon, and every single novel site, one status per
+`find-repressor-exons --out` runs and gives every exon, and every single novel site, one status per
 dataset:
 
     bajacrypt-tdp-43 merge nuclei=identify_SRP185789 knockdown=identify_SRP169127 --out merged.tsv

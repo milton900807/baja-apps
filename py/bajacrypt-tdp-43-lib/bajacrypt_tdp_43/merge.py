@@ -1,4 +1,4 @@
-"""Compare `identify` runs: which exons are released in more than one dataset.
+"""Compare `find-repressor-exons` runs: which exons are released in more than one dataset.
 
 One dataset cannot make a repressor exon. With two knockdown samples the strict
 rule still lets through about one call in five by the dataset's own swapped-group
@@ -25,7 +25,7 @@ So for every exon called in any run, each run gets one status:
     not directional the run's swapped-group null was as large as its forward
                     count, so nothing in it counts for or against
     no junctions    the run was made before junction tables were written; rerun
-                    `identify --out` to fill this in
+                    `find-repressor-exons --out` to fill it in
 
 The verdict is `replicated` for two releases with nothing against, `supported`
 for one release with the same direction in at least two other datasets and
@@ -33,7 +33,7 @@ nothing against, and `mixed` when datasets point both ways.
 
 THRESHOLDS. Repressor exons differ in how much TDP-43 must be lost before they
 appear, and a knockdown is not a loss. When the exons carry a predicted
-threshold (`identify --sequence`), each run is asked how it treats the
+threshold (`find-repressor-exons --sequence`), each run is asked how it treats the
 low-threshold class, the exons predicted to need the deepest loss (T50_median
 under 14): if nearly all of them are absent there while the other exons are
 nearly all present, the run is too shallow for that class, and an absent
@@ -125,7 +125,7 @@ def _table(path, columns):
 
 
 def load_run(prefix, label=None):
-    """A run from the files `identify --out PREFIX` wrote."""
+    """A run from the files `find-repressor-exons --out PREFIX` wrote."""
     with open(prefix + ".summary.json") as fh:
         summary = json.load(fh)
     E = _table(prefix + ".exons.tsv", KEY + ["tier"])
