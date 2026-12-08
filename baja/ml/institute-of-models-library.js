@@ -141,6 +141,42 @@ function (graph, genegraph_panel_layout) {
                        ['GENCODE', 'https://www.gencodegenes.org/']]
             },
             {
+                name: 'BajaCrypticFinder',
+                field: 'Cryptic splicing',
+                headline: 'Candidate TDP-43 cryptic exons, and the residual TDP-43 level at which each would be released.',
+                method: 'Two stages. The BajaSplice exon model enumerates candidate exons, acceptor and '
+                    + 'donor together. Each candidate is then scored for UG-tract occupancy, a sum over '
+                    + 'perfect UG repeats weighted by a saturating function of tract length (half-maximal '
+                    + 'at 24 nt) and by distance from the acceptor on a 100 nt scale. That occupancy is '
+                    + 'mapped to a threshold band calibrated on 80 exons in 67 genes with a measured T50. '
+                    + 'Higher occupancy means a LOWER threshold: more TDP-43 must be lost before the exon '
+                    + 'is released.',
+                evidence: 'Occupancy predicts the measured threshold at rho -0.573, cross-validated '
+                    + 'Spearman +0.546 across events and +0.574 across genes with parameters selected '
+                    + 'inside each training fold, P = 0.005 against a null built by running the whole '
+                    + 'procedure on shuffled thresholds. Independently corroborated by BajaCLIP TARDBP '
+                    + 'max-pooled over 200 nt at the acceptor, which gives -0.463 and agrees with this '
+                    + 'score at +0.63. Within a gene it ranks real cryptic exons near the top: 66 genes, '
+                    + 'median 3.3 percentile of their own gene\'s candidates, 62 of 66 above their gene '
+                    + 'median, and exons the enumeration misses score as well as the ones it finds. The '
+                    + 'strict perfect-repeat tract definition was tested against relaxations and beats '
+                    + 'them: tolerating one interruption drops rho to -0.472, two to -0.236.',
+                limits: 'A HIGH RANK IS A CANDIDATE, NOT A FINDING. About 364,000 loci in expressed genes '
+                    + 'score as high as the 381 known cryptic exons, so this architecture is far too '
+                    + 'common to be what selects them, and the tool does not discriminate cryptic-exon '
+                    + 'genes from housekeeping ones. Stage one is the weak half: it recovers roughly a '
+                    + 'third of known cryptic exons, and its candidate set is not monotone in the site '
+                    + 'threshold, so absence from a result is not evidence against a locus. The threshold '
+                    + 'is reported as one of four quantile bands with the measured spread inside it, '
+                    + 'because 80 calibration exons do not support a point estimate. UNC13A and TRAPPC12 '
+                    + 'are known exceptions, with low occupancy and mid-range thresholds; UNC13A, the '
+                    + 'most-studied cryptic exon in the field, has no perfect UG tract within 2 kb. The '
+                    + 'calibration is TDP-43 only and says nothing about other RNA-binding proteins.',
+                refs: [['Cryptic exons on TDP-43 loss', 'https://doi.org/10.1126/science.aav2606'],
+                       ['UNC13A cryptic exon', 'https://doi.org/10.1038/s41586-022-04436-3'],
+                       ['GENCODE', 'https://www.gencodegenes.org/']]
+            },
+            {
                 name: 'djPrimer',
                 field: 'Assay design',
                 headline: 'primer3 designs ranked by predicted assay success, not by design score.',
