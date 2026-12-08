@@ -854,6 +854,9 @@ if [[ $DO_API -eq 1 ]]; then
     "baja/ml/institute-of-models-library.js:headline: 'What including or skipping a cassette exon does" \
     "baja/lib/library-of-libraries.js:BajaCLIP, BajaSplice, BajaIR, BajaNMD and " \
     "py/bio/nmd/bajanmd-exons.py:ONE EXON, WHEN THE CALLER CLICKED ONE" \
+    "py/bio/cryptic/bajacrypt-finder.py:WHAT THIS DOES NOT TELL YOU" \
+    "baja/bio/splicing/bajacryptfinder.js:THE CAVEAT IS PART OF THE ANSWER" \
+    "py/bajacrypt-tdp-43-lib/bajacrypt_tdp_43/occupancy.py:Direction: higher occupancy means a LOWER threshold" \
     "py/bio/nmd/bajanmd-aso.py:Resolve the libraries from this file's own location first" \
     "py/bajanmd-lib/bajanmd/__init__.py:BajaNMD: what happens to a transcript when a cassette exon" \
     "py/bajanmd-lib/bajanmd/consequence.py:NMD consequence of every cassette-eligible exon of a gene" \
