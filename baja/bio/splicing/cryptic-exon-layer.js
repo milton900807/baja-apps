@@ -1,125 +1,173 @@
 function (graph, genegraph_panel_layout, presetTrack, opts) {
-    // THE CRYPTIC EXON CANDIDATES, DRAWN ON THE TRACK THEY WERE FOUND IN.
+    // THE BAJASPLICE EXON FINDER, DRAWN ON THE TRACK IT SEARCHED.
     //   exec('baja/bio/splicing/cryptic-exon-layer.js', graph, genegraph_panel_layout [, track] [, opts])
     //
-    // The finding is baja/bio/splicing/cryptic-exon-candidates.js and stays there: an
-    // acceptor and a donor scored by the same BajaSplice model the sashimi arcs come from,
-    // in the same intron, the right way round, far enough apart to be an exon. This module
-    // only draws them, so there is one answer to where the candidates are and this cannot
-    // drift from the one exon-plan-search.js already builds on.
+    // WHY THIS AND NOT cryptic-exon-candidates.js, which is also in this folder and also
+    // returns acceptor/donor pairs. That module filters sites at 0.15 and pairs what
+    // survives. bajasplice/exons.py states the measurement that rules the approach out for
+    // cryptic exons: their two sites are individually WEAK, median probability 0.02 at the
+    // acceptor and 0.09 at the donor across the TDP-43 set. A 0.15 floor discards the real
+    // ones before pairing begins, so that module answers a different question -- where are
+    // the strong unannotated pairs -- and this one is what a cryptic exon search needs.
     //
-    // WHY A LAYER AND NOT A TABLE. A candidate's whole meaning is where it sits: which
-    // intron, how far into it, what is around it. py/splicing/cryptic-exon-finder.py, the
-    // older conservation-model finder, answers into a JSON modal, and a reader then has to
-    // hold coordinates in their head to see that two candidates are in the same intron.
+    // find_exons enumerates pairs from a floor of 0.001 and scores each PAIR with ExonNet
+    // over the SpliceNet trunk features at both ends, across the exon body and both flanks,
+    // plus length and UG-repeat content: AUC 0.866 on held-out data against 13,816
+    // dinucleotide-matched decoys. The finding stays in the library; this only draws it.
     //
-    // FRAME IS ON THE LABEL because it is the one NMD-relevant fact available without
-    // another model run. Length not a multiple of three and the included and skipped forms
-    // cannot read in the same frame, so one of them carries a premature stop: that is what
-    // makes a pseudo-exon worth an oligo. Which form carries it depends on the frame of the
-    // transcript upstream and where the stop falls relative to the last junction, so the
-    // label says the length class and not which form is broken.
+    // GENE MODE WHERE THERE IS A GENE. A gene search masks the annotation, so the list is
+    // novel exons; a region search masks nothing and returns annotated exons too. The
+    // difference decides what the list MEANS, so it is reported and never inferred.
     //
-    // Nothing here says the spliceosome WILL use a candidate. It says the sequence supports
-    // it, which is where an ASO design starts, not where it ends.
+    // Nothing here says the spliceosome uses a candidate. ExonNet says the pair looks like
+    // an exon, and for the exon_cryptic checkpoint, like a TDP-43 repressed one.
     return new Promise(async (resolve, reject) => {
         if (Array.isArray(presetTrack)) presetTrack = presetTrack.filter(Boolean)[0] || null;
         const o = opts || {};
-
-        // Scored high enough to be worth a colour, rather than a gradient nobody can read
-        // off a track. The cut is on the WEAKER end, which is what the finder scores by.
+        const PY = window['env']['apiUrl'] + '/py/bio/splice/exon-finder.py';
+        const TOP = (o.top != null) ? +o.top : 20;
         const STRONG = (o.strong != null) ? +o.strong : 0.5;
-        const COLOUR = { strong: '#d94f8a', weak: '#7a5c86' };
+        const COLOUR = { strong: '#d94f8a', weak: '#7a5c86', annotated: '#5b6b7a' };
+
+        const spanOf = (track) => {
+            let a = +track.xi, b = +track.xf;
+            if (track.genomicStart != null && track.genomicEnd != null) {
+                return { lo: Math.min(+track.genomicStart, +track.genomicEnd),
+                    hi: Math.max(+track.genomicStart, +track.genomicEnd), child: false };
+            }
+            return { lo: Math.min(a, b), hi: Math.max(a, b), child: !!track.parent };
+        };
 
         const load = async (track) => {
             if (!track) return null;
-            if (!track.sequence || !track.sequence.length) {
-                graph.setError(' ' + (track.name || 'That track') + ' has no sequence, so there'
-                    + ' is nothing to score for splice sites. ');
+
+            const chr = track.chr || track.chromosome || '';
+            const span = spanOf(track);
+            const gene = ('' + (o.gene || track.gene || track.geneName || '')).trim();
+
+            // A SPLICED TRANSCRIPT TRACK CARRIES NO INTRONS, which is the one place a
+            // cryptic exon can be, so searching it would be searching the wrong sequence.
+            // Said as its own answer rather than as an empty result.
+            if (!gene && span.child) {
+                graph.setMessage(' ' + (track.name || 'That track') + ' is a spliced transcript'
+                    + ' and has no introns to search. Run this on the gene track, or name the'
+                    + ' gene so the finder can mask the annotation itself. ');
+                return null;
+            }
+            if (!gene && (!chr || !isFinite(span.lo) || !isFinite(span.hi))) {
+                graph.setMessage(' ' + (track.name || 'That track') + ' has no gene name and no'
+                    + ' chromosome and range, so there is nothing to search. ');
                 return null;
             }
 
-            graph.setMessage(' Scoring splice sites and pairing them… ');
-            let cands = null;
+            // The GENE strand, not the strand of the genomic slice: on a pre-mRNA track
+            // track.strand is the window's, always +, while the annotations carry the gene's.
+            let strand = (+track.strand >= 0) ? 1 : -1;
             try {
-                cands = await exec('baja/bio/splicing/cryptic-exon-candidates.js', track, {
-                    // A profile already in hand is passed straight through rather than the
-                    // model being asked again: the finder supports it, a caller that has just
-                    // drawn the sashimi arcs has it, and it is what lets this be tested on a
-                    // known profile instead of on whatever the model says today.
-                    profile: o.profile || null,
-                    min_site: o.min_site, min_len: o.min_len, max_len: o.max_len,
-                    per_intron: o.per_intron, max_total: o.max_total
-                });
+                const St = await exec('baja/bio/track-strand.js');
+                strand = St.geneStrand(track);
+            } catch (e) { }
+
+            const em = new EngineMonitor((m) => {
+                try { log(m); graph.setMessage(' ' + m + ' '); } catch (e) { }
+            });
+            graph.setMessage(gene
+                ? (' Scoring candidate exon pairs in ' + gene + '… ')
+                : (' Scoring candidate exon pairs across ' + chr + ':'
+                    + Math.round(span.lo) + '-' + Math.round(span.hi) + '… '));
+
+            let res;
+            try {
+                res = await exec(PY, em, gene, chr, Math.round(span.lo), Math.round(span.hi),
+                    strand, TOP, (o.model || ''), (o.lengths ? JSON.stringify(o.lengths) : ''));
             } catch (e) {
-                graph.setError(' Could not score ' + (track.name || 'the track') + ': '
-                    + (e && e.message ? e.message : e) + ' ');
+                graph.setError(' Could not run the exon finder on ' + (track.name || 'the track')
+                    + ': ' + ((e && (e.message || e)) || 'the request failed') + ' ');
                 return null;
             }
-            cands = Array.isArray(cands) ? cands : [];
-
-            // NOTHING FOUND HAS MORE THAN ONE CAUSE and a bare "no candidates" sends
-            // somebody to the model when the track has one exon and therefore no intron to
-            // look in. The finder needs two annotated exons before an intron exists at all.
-            if (!cands.length) {
-                // exonsOfTrack is a global, and CALLED rather than tested for, which is the
-                // idiom cryptic-exon-candidates.js itself uses: a track where the method
-                // exists and returns nothing must reach the same answer as one without it.
-                let exonCount = 0;
-                try { exonCount = (exonsOfTrack(track) || []).length; } catch (e) { exonCount = 0; }
-                if (exonCount < 2) {
-                    graph.setMessage(' ' + (track.name || 'That track') + ' has '
-                        + (exonCount ? 'one annotated exon' : 'no annotated exons')
-                        + ', so it has no intron to look in. Load the transcript structure first. ');
-                } else {
-                    graph.setMessage(' No candidate cryptic exons in ' + (track.name || 'the track')
-                        + ': its ' + (exonCount - 1) + ' intron(s) hold no acceptor and donor pair'
-                        + ' that scores high enough and is the right distance apart. ');
-                }
-                // RESOLVED HERE TOO. Returning a non-null result without resolving left the
-                // promise pending for ever, so a caller awaiting the layer on a track with no
-                // intron simply never came back: the menu looked like it had done nothing and
-                // the capability never printed its line. Every branch that ends the work
-                // resolves, and the no-candidates branch is a result, not a failure.
-                const none = { candidates: [], drawn: 0, strong: 0, track: track.name || null };
-                resolve(none);
-                return none;
+            if (res && res.error) {
+                graph.setError(' The exon finder could not run: ' + res.error + ' ');
+                return null;
             }
 
-            // Annotation is not a global, and `new Annotation(...)` outside a try is how
-            // repeat-track.js once drew nothing at all: the first one threw and the loop died.
+            let rows = [];
+            try { rows = JSON.parse(res.exons); } catch (e) { rows = []; }
+
+            // NOTHING FOUND IS ITS OWN ANSWER, and the finder says how many pairs it
+            // considered, so an empty list can say whether it searched and found nothing or
+            // never had anything to search.
+            if (!rows.length) {
+                const n = (res.pairsConsidered != null) ? +res.pairsConsidered : null;
+                graph.setMessage(' No candidate exons returned for '
+                    + (gene || (track.name || 'the track'))
+                    + ((n != null)
+                        ? (': ' + n + ' acceptor and donor pair(s) were scored and none ranked.')
+                        : '. The finder scored no pairs, which usually means the region holds no'
+                            + ' AG and GT pair of a plausible exon length.') + ' ');
+                resolve({ exons: [], drawn: 0, strong: 0, model: res.model || null });
+                return { exons: [], drawn: 0 };
+            }
+
             const Annotation = await exec('flexigraph/annotation.js');
-            let drawn = 0, strong = 0;
-            for (const c of cands) {
-                const lo = Math.min(+c.xi, +c.xf), hi = Math.max(+c.xi, +c.xf);
+            let drawn = 0, strong = 0, annotated = 0, offTranscript = 0;
+            for (const r of rows) {
+                // Genomic to track-local where the track is a transcript; a candidate the
+                // splicing removed is not on the mRNA, and is counted rather than dropped
+                // silently, because fewer than expected needs a reason beside it.
+                let lo = +r.exonStart, hi = +r.exonEnd;
+                if (span.child) {
+                    let a0 = null, a1 = null;
+                    try {
+                        a0 = track.genomicToLocal(+r.exonStart);
+                        a1 = track.genomicToLocal(+r.exonEnd);
+                    } catch (e) { a0 = a1 = null; }
+                    if (a0 == null || a1 == null) { offTranscript++; continue; }
+                    lo = Math.min(a0, a1); hi = Math.max(a0, a1);
+                }
                 if (!isFinite(lo) || !isFinite(hi)) continue;
-                const isStrong = +c.score >= STRONG;
+
+                const isAnnotated = !!(r.acceptorAnnotated || r.donorAnnotated);
+                if (isAnnotated) annotated++;
+                const isStrong = +r.score >= STRONG;
                 if (isStrong) strong++;
-                const label = 'cryptic candidate ' + c.len + ' nt'
-                    + (c.frame === 0 ? ', in frame' : ', frame-shifting (' + c.len + ' % 3 = ' + c.frame + ')')
-                    + ' · intron ' + c.intron
-                    + ' · acceptor ' + (+c.acceptorScore).toFixed(2)
-                    + ', donor ' + (+c.donorScore).toFixed(2);
+
+                const label = 'exon candidate ' + r.length + ' nt'
+                    + (r.inFrame ? ', in frame' : ', frame-shifting')
+                    + ' · ' + (+r.score).toFixed(3)
+                    + ' · acceptor ' + (+r.acceptorProb).toFixed(3)
+                    + ', donor ' + (+r.donorProb).toFixed(3)
+                    + (isAnnotated ? ' · an annotated end' : '');
                 const a = new Annotation('cryptic-exon', label, lo, hi);
-                a.color = isStrong ? COLOUR.strong : COLOUR.weak;
-                a.crypticScore = +c.score;
-                a.crypticFrame = c.frame;
-                a.crypticIntron = c.intron;
+                a.color = isAnnotated ? COLOUR.annotated : (isStrong ? COLOUR.strong : COLOUR.weak);
+                a.exonScore = +r.score;
+                a.exonRank = +r.rank;
+                a.exonInFrame = !!r.inFrame;
+                a.exonAnnotatedEnd = isAnnotated;
                 try { track.add(a); drawn++; } catch (e) { }
             }
 
             try { graph.refresh ? graph.refresh() : graph.draw(); } catch (e) { }
 
-            // The counts, because "12 candidates" and "12 candidates of which 2 score above
-            // a half" are different findings and only the second one tells you where to look.
-            graph.setMessage(' ' + drawn + ' candidate cryptic exon(s) on '
-                + (track.name || 'the track') + ', ' + strong + ' scoring '
-                + STRONG + ' or better on the weaker end'
-                + (drawn - strong ? ', the rest below it' : '')
-                + '. The model says the ends look like sites; it does not say the exon is spliced. ');
+            // WHICH MODEL, AND WHETHER THE ANNOTATION WAS MASKED. The same gene answers
+            // differently under exon and exon_cryptic, and a region search returns annotated
+            // exons a gene search hides. A count without those two facts cannot be read.
+            const masked = (res.annotationMasked === true || res.annotationMasked === 'true');
+            graph.setMessage(' ' + drawn + ' candidate exon(s) on ' + (track.name || 'the track')
+                + ', ' + strong + ' scoring ' + STRONG + ' or better'
+                + (annotated ? (', ' + annotated + ' with an annotated end') : '')
+                + (offTranscript ? (', ' + offTranscript + ' off the spliced transcript') : '')
+                + '. ' + (masked
+                    ? 'Annotated exons were masked, so these are novel.'
+                    : 'Nothing was masked, so annotated exons are in this list.')
+                + (res.model ? (' Model: ' + res.model + '.') : '')
+                + ' The model says the pair looks like an exon, not that it is spliced. ');
 
-            resolve({ candidates: cands, drawn: drawn, strong: strong, track: track.name || null });
-            return { candidates: cands, drawn: drawn };
+            const out = { exons: rows, drawn: drawn, strong: strong, annotated: annotated,
+                offTranscript: offTranscript, model: res.model || null, masked: masked,
+                pairsConsidered: (res.pairsConsidered != null) ? +res.pairsConsidered : null,
+                track: track.name || null };
+            resolve(out);
+            return out;
         };
 
         if (presetTrack) {
@@ -127,16 +175,15 @@ function (graph, genegraph_panel_layout, presetTrack, opts) {
             return;
         }
 
-        // No track named: ask for one, the same way the repeat layer does.
         let selectedTrack = null;
         graph.clearMouseListeners('baja/manchester/menu/mouse-over-highlight.js');
         graph.setMouseMode('select-track');
         graph.selectOff();
-        graph.setMessage(' Select a track to find cryptic exon candidates in… ');
+        graph.setMessage(' Select a track to run the exon finder on… ');
         const menuList = [
-            { label: 'Cryptic exon candidates', header: true },
+            { label: 'BajaSplice exon finder', header: true },
             {
-                label: 'Find them on this track',
+                label: 'Find candidate exons here',
                 click: async () => { if ((await load(selectedTrack)) == null) resolve(null); }
             },
             {

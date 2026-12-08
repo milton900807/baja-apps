@@ -3454,16 +3454,18 @@ fi
   # cannot open would have turned one fault into a row that fails when pressed.
   # ---- the BajaSplice exon finder, in the ML menu and as a prompt -----------------
   #
-  # cryptic-exon-candidates.js already found these, and exon-plan-search.js already built
-  # plans from them, but nothing offered them on their own: the only cryptic exon finder a
-  # person could reach was the older conservation-model one on the exon right-click menu.
-  # The finding stays where it was and the new module only draws it, so the menu and the
-  # planner cannot disagree about where the candidates are.
+  # BajaSplice 3.4 shipped an exon finder (bajasplice/exons.py) that scores acceptor/donor
+  # PAIRS with ExonNet, and nothing in the interface reached it: the only cryptic exon finder
+  # a person could run was the older conservation-model one on the exon right-click menu.
+  # Scoring the pair is the whole point -- a cryptic exon's two ends are individually weak,
+  # median 0.02 at the acceptor, so the site-pairing module in the same folder cannot find
+  # one. The finding stays in the library and these only draw it.
   install_group "the BajaSplice exon finder" \
-    "baja/bio/splicing/cryptic-exon-layer.js:THE CRYPTIC EXON CANDIDATES, DRAWN ON THE TRACK THEY WERE FOUND IN" \
-    "baja/bio/splicing/cryptic-exon-layer.js:NOTHING FOUND HAS MORE THAN ONE CAUSE" \
-    "baja/manchester/menu/trackdb.js:THE BAJASPLICE FINDER, which is the one that needs no training" \
-    "baja/manchester/menu/editor-capabilities.js:FIND CANDIDATE CRYPTIC EXONS in a track"
+    "baja/bio/splicing/cryptic-exon-layer.js:THE BAJASPLICE EXON FINDER, DRAWN ON THE TRACK IT SEARCHED" \
+    "baja/bio/splicing/cryptic-exon-layer.js:GENE MODE WHERE THERE IS A GENE" \
+    "py/bio/splice/exon-finder.py:The BajaSplice exon finder: candidate exons scored as acceptor-donor PAIRS" \
+    "baja/manchester/menu/trackdb.js:median 0.02 at the acceptor, so anything that picks strong" \
+    "baja/manchester/menu/editor-capabilities.js:FIND CANDIDATE EXONS in a track with the BajaSplice exon finder"
 
   install_group "a project shared with a group is in the member's list" \
     "project/projects-screen.js:A PROJECT SHARED WITH A GROUP IS IN THE LIST, WHOEVER OWNS THE FOLDER IT LIVES IN" \

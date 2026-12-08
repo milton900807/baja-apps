@@ -627,14 +627,17 @@ function (graph, genegraph_panel_layout) {
                                                     {
                                                         // THE BAJASPLICE FINDER, which is the one that needs no training
                                                         // set. The entry below it trains on labelled annotations; this
-                                                        // runs the shipped splice-site model over the track's own
-                                                        // introns and pairs the sites it finds, so it answers on a
-                                                        // track that has never been labelled.
+                                                        // runs the shipped models over the track's own span, so it
+                                                        // answers on a track that has never been labelled.
                                                         //
-                                                        // The finding is baja/bio/splicing/cryptic-exon-candidates.js,
-                                                        // the same module exon-plan-search.js builds its plans from, so
-                                                        // the menu and the planner cannot disagree about where the
-                                                        // candidates are. This entry only draws them.
+                                                        // It scores acceptor/donor PAIRS with ExonNet
+                                                        // (bajasplice/exons.py, via py/bio/splice/exon-finder.py), not
+                                                        // sites one at a time. That is the whole reason it can find a
+                                                        // cryptic exon: the two ends of one are individually weak,
+                                                        // median 0.02 at the acceptor, so anything that picks strong
+                                                        // sites and pairs them afterwards has already thrown the real
+                                                        // ones away. cryptic-exon-candidates.js in the same folder does
+                                                        // exactly that and is NOT what this runs.
                                                         'label': "BajaSplice exon finder", 'ionfunction': createIonFunction(async () => {
                                                             await exec('baja/bio/splicing/cryptic-exon-layer.js',
                                                                 graph, genegraph_panel_layout);

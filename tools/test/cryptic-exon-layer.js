@@ -1,15 +1,17 @@
-// THE CANDIDATES, DRAWN ON THE TRACK, AND THE COUNTS TAKEN FROM WHAT WAS DRAWN.
+// THE EXON FINDER'S CANDIDATES, DRAWN, AND THE LIST SAID TO MEAN WHAT IT MEANS.
 //
 //     node tools/test/cryptic-exon-layer.js
 //
-// The finding is cryptic-exon-candidates.js and has its own test. This covers the layer:
-// that every candidate becomes an annotation, that the message counts what was drawn rather
-// than what was asked for, and above all that a track with no intron is told WHY nothing was
-// found instead of being told the model found nothing. Those are different answers and only
-// one of them sends somebody to look at the right thing.
+// The finding is bajasplice/exons.py and has the library's own tests. This covers the layer:
+// that every row becomes an annotation at the right place, that a region search is not
+// reported as a list of novel exons, and that a track with no introns is told so rather than
+// handed an empty result.
 //
-// The real finder is run, with a profile handed to it, so this cannot pass while the module
-// it calls is broken.
+// IT ALSO PINS THE CHOICE OF MODULE. There are two things in baja/bio/splicing that return
+// acceptor/donor pairs, and only one of them can find a cryptic exon:
+// cryptic-exon-candidates.js filters sites at 0.15 and pairs the survivors, while cryptic
+// sites sit near 0.02 at the acceptor. Wiring the menu to that one looks right, passes a
+// smoke test on a strong pair, and silently cannot find the thing it is for.
 const fs = require('fs');
 const { JSDOM } = require('jsdom');
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'https://gene.clinic/' });
@@ -17,31 +19,26 @@ global.window = dom.window; global.document = dom.window.document;
 window.env = { apiUrl: '' };
 const core = fs.readFileSync('lib/core.js', 'utf8');
 const AF = Object.getPrototypeOf(async function () { }).constructor;
+
+let PY_CALLS = [];
+let PY_REPLY = null;
 const load = async (p, ...a) => {
+    if (/exon-finder\.py$/.test(p)) { PY_CALLS.push(a); return PY_REPLY; }
     const f = await new AF('exec', 'args', core + '\nreturn (' + fs.readFileSync(p, 'utf8') + ')')(load, {});
     return (typeof f === 'function') ? f(...a) : f;
 };
-// createIonFunction as well as exec: trackdb.js and the capability list are loaded through
-// the same core, and core calls it while the module body runs, not when the item is clicked.
-global.lion_engine = {
-    exec: (p, ...a) => load(p, ...a),
-    createIonFunction: (f) => f
-};
+global.lion_engine = { exec: (p, ...a) => load(p, ...a), createIonFunction: (f) => f };
 
 let fails = 0;
 const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fails++; };
 
-const mkTrack = (exons, strand) => {
-    const t = {
-        name: 'T', xi: 0, xf: 6000, strand: (strand == null ? 1 : strand),
-        sequence: 'A'.repeat(6001),
-        added: [],
-        annotations: exons.map((e, i) => ({ type: 'Exon', index: i + 1, xi: e[0], xf: e[1] })),
-        getExons() { return this.annotations.slice(); },
-        add(a) { this.added.push(a); }
-    };
-    return t;
-};
+const mkTrack = (over) => Object.assign({
+    name: 'T', chr: 'chr19', xi: 17640000, xf: 17650000, strand: 1,
+    added: [],
+    annotations: [],
+    getExons() { return this.annotations.slice(); },
+    add(a) { this.added.push(a); }
+}, over || {});
 const mkGraph = () => ({
     messages: [], errors: [], drew: 0,
     setMessage(m) { this.messages.push('' + m); },
@@ -51,115 +48,147 @@ const mkGraph = () => ({
     addMouseMoveListener() { }, addMouseDownListener() { }, showMenu() { },
     getTrack() { return -1; }, deselectAllTracks() { }, track: []
 });
-// A PENDING PROMISE IS A FAILURE, NOT A PASS. The layer returns a result object on the
-// no-candidates path, and an early version returned it WITHOUT resolving: the run simply
-// stopped, and without this the suite printed its passes and exited quietly as though the
-// rest of the file had run.
-const run = (graph, track, opts) => Promise.race([
-    load('baja/bio/splicing/cryptic-exon-layer.js', graph, {}, track, opts || {}),
-    new Promise((_, rej) => setTimeout(() => rej(new Error('the layer never resolved')), 5000))
-]);
-
-// One good pair in intron 1: acceptor 1000, donor 1121, so the exon is 1001..1120 (120 nt).
-const PROFILE = {
-    acceptor: [[1000, 0.8], [1500, 0.05], [3000, 0.4]],
-    donor: [[1121, 0.7], [3200, 0.35]]
+// A pending promise is a failure, not a pass: an early version of this layer returned a
+// result on the nothing-found path without resolving, and the run simply stopped.
+const run = (graph, track, opts) => {
+    let timer = null;
+    return Promise.race([
+        load('baja/bio/splicing/cryptic-exon-layer.js', graph, {}, track, opts || {}),
+        new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('the layer never resolved')), 5000); })
+    ]).finally(() => { if (timer) clearTimeout(timer); });
 };
-const THREE_EXONS = [[100, 300], [2300, 2500], [4500, 4700]];
+
+// The UNC13A cryptic exon, as find_exons reports one: chr19:17,642,414-17,642,541, 128 nt,
+// and ends that are individually weak, which is the fact the whole approach turns on.
+const UNC13A = {
+    rank: 1, chrom: 'chr19', strand: '+', acceptor: 17642413, donor: 17642542,
+    exonStart: 17642414, exonEnd: 17642541, length: 128, score: 0.91,
+    acceptorProb: 0.02, donorProb: 0.09, siteMin: 0.02, ugDown: 0.44,
+    inFrame: false, acceptorAnnotated: false, donorAnnotated: false
+};
 
 (async () => {
-    // ---- the candidates become annotations ------------------------------------------
+    // ---- a row becomes an annotation where the finder put it --------------------------
     {
-        const g = mkGraph(), t = mkTrack(THREE_EXONS);
-        const r = await run(g, t, { profile: PROFILE });
-        ok(r && r.drawn > 0, 'candidates are drawn');
-        ok(t.added.length === r.drawn, 'every candidate drawn is an annotation on the track');
-        const a = t.added[0];
-        ok(a && a.type === 'cryptic-exon', 'the annotation is typed as a cryptic exon');
-        ok(a && a.xi === 1001 && a.xf === 1120,
-           'at the span the finder gave, one past the acceptor to one before the donor');
-        // Annotation keeps the label on .name (flexigraph/annotation.js), and a check that
-    // accepted either hid which one it was.
-    ok(a && /120 nt/.test(a.name || ''), 'labelled with its length');
-        ok(a && a.crypticScore === 0.7, 'carrying the weaker end as its score');
-        ok(g.drew > 0, 'and the track is redrawn');
+        PY_CALLS = []; PY_REPLY = { exons: JSON.stringify([UNC13A]), model: 'exon_cryptic',
+            annotationMasked: true, pairsConsidered: 48213, span: null, error: null };
+        const g = mkGraph(), t = mkTrack({ gene: 'UNC13A' });
+        const r = await run(g, t);
+        ok(r && r.drawn === 1, 'the candidate is drawn');
+        ok(t.added[0].xi === 17642414 && t.added[0].xf === 17642541,
+           'at the exon span the finder gave, not at its splice sites');
+        ok(/128 nt/.test(t.added[0].name), 'labelled with its length');
+        ok(/frame-shifting/.test(t.added[0].name), 'and with its frame, from the finder');
+        ok(t.added[0].exonScore === 0.91, 'carrying the PAIR score, not a site score');
+        ok(/acceptor 0\.020/.test(t.added[0].name) && /donor 0\.090/.test(t.added[0].name),
+           'and both end probabilities, which are weak and are meant to be');
     }
 
-    // ---- frame is on the label, because it is the NMD-relevant fact -------------------
-    {
-        const g = mkGraph(), t = mkTrack(THREE_EXONS);
-        // 1001..1120 is 120 nt, a multiple of three.
-        await run(g, t, { profile: PROFILE });
-        ok(/in frame/.test(t.added[0].name), '120 nt reads as in frame');
-
-        const g2 = mkGraph(), t2 = mkTrack(THREE_EXONS);
-        await run(g2, t2, { profile: { acceptor: [[1000, 0.8]], donor: [[1122, 0.7]] } });
-        ok(/frame-shifting/.test(t2.added[0].name), 'and 121 nt reads as frame-shifting');
-    }
-
-    // ---- the counts come from what was drawn ------------------------------------------
-    {
-        const g = mkGraph(), t = mkTrack(THREE_EXONS);
-        const r = await run(g, t, {
-            profile: { acceptor: [[1000, 0.8], [3000, 0.30]], donor: [[1121, 0.7], [3121, 0.31]] }
-        });
-        const said = g.messages.join(' ');
-        ok(r.drawn === 2, 'two candidates');
-        ok(r.strong === 1, 'one of them scoring 0.5 or better on the weaker end');
-        ok(said.indexOf('2 candidate') >= 0 && said.indexOf('1 scoring') >= 0,
-           'and the message states both numbers, from the return rather than the request');
-        ok(/does not say the exon is spliced/.test(said),
-           'and does not let the count read as a claim that these are used');
-    }
-
-    // ---- NOTHING FOUND HAS MORE THAN ONE CAUSE ----------------------------------------
+    // ---- A WEAK PAIR IS THE POINT -----------------------------------------------------
     //
-    // This is the point of the module. A track with one exon has no intron, so the finder
-    // returns nothing for a reason that has nothing to do with the model, and saying "no
-    // candidates" sends somebody to the model.
+    // 0.02 and 0.09 is what a real cryptic exon looks like at its ends. Nothing in this
+    // layer may filter on them: the pair score is what ranks, and the finder already applied
+    // its own floor of 0.001.
     {
-        const g = mkGraph(), t = mkTrack([[100, 300]]);
-        const r = await run(g, t, { profile: PROFILE });
-        ok(r && r.drawn === 0, 'one exon yields nothing');
-        const said = g.messages.join(' ');
-        ok(/no intron to look in/.test(said), 'and is told it has no intron to look in');
-        ok(!/scores high enough/.test(said), 'rather than being told the model found nothing');
-    }
-    {
-        const g = mkGraph(), t = mkTrack([]);
-        await run(g, t, { profile: PROFILE });
-        ok(/no annotated exons/.test(g.messages.join(' ')),
-           'and a track with no exons at all says that, not "one exon"');
-    }
-    {
-        // Two exons, so there IS an intron, and the sites are too weak to pair in it.
-        const g = mkGraph(), t = mkTrack(THREE_EXONS);
-        const r = await run(g, t, { profile: { acceptor: [[1000, 0.02]], donor: [[1121, 0.02]] } });
-        ok(r.drawn === 0, 'weak sites yield nothing');
-        const said = g.messages.join(' ');
-        ok(/intron\(s\) hold no acceptor and donor pair/.test(said),
-           'and THAT is reported as the model finding nothing, naming how many introns were searched');
+        PY_REPLY = { exons: JSON.stringify([UNC13A]), model: 'exon_cryptic',
+            annotationMasked: true, pairsConsidered: 1, error: null };
+        const g = mkGraph(), t = mkTrack({ gene: 'UNC13A' });
+        const r = await run(g, t);
+        ok(r.drawn === 1 && r.strong === 1,
+           'a pair scoring 0.91 with 0.02/0.09 ends is kept and counted as strong');
     }
 
-    // ---- a track with no sequence is a different answer again -------------------------
+    // ---- what the list MEANS is reported, not inferred ---------------------------------
     {
-        const g = mkGraph(), t = mkTrack(THREE_EXONS);
-        t.sequence = '';
-        const r = await run(g, t, { profile: PROFILE });
-        ok(r === null, 'a track with no sequence does not pretend to have searched');
-        ok(/no sequence/.test(g.errors.join(' ')), 'and says so as an error');
+        PY_REPLY = { exons: JSON.stringify([UNC13A]), model: 'exon_cryptic',
+            annotationMasked: true, pairsConsidered: 10, error: null };
+        const g = mkGraph(), t = mkTrack({ gene: 'UNC13A' });
+        await run(g, t);
+        ok(/these are novel/.test(g.messages.join(' ')),
+           'a gene search says the annotation was masked, so the list is novel exons');
+
+        const row2 = Object.assign({}, UNC13A, { acceptorAnnotated: true });
+        PY_REPLY = { exons: JSON.stringify([row2]), model: 'exon', annotationMasked: false,
+            pairsConsidered: 10, error: null };
+        const g2 = mkGraph(), t2 = mkTrack();
+        const r2 = await run(g2, t2);
+        const said = g2.messages.join(' ');
+        ok(/annotated exons are in this list/.test(said),
+           'and a region search says nothing was masked, rather than letting it read as novel');
+        ok(r2.annotated === 1 && /1 with an annotated end/.test(said),
+           'with the annotated-end rows counted');
+        ok(/Model: exon\./.test(said), 'and which checkpoint answered, since the two differ');
     }
 
-    // ---- both strands ------------------------------------------------------------------
+    // ---- gene mode is preferred, because it is the one that masks -----------------------
     {
-        const g = mkGraph(), t = mkTrack(THREE_EXONS, -1);
-        // On a minus-strand track the acceptor is the HIGHER coordinate.
-        const r = await run(g, t, { profile: { acceptor: [[1121, 0.8]], donor: [[1000, 0.7]] } });
-        ok(r.drawn === 1, 'a minus-strand track finds the pair the right way round');
-        ok(t.added[0].xi === 1001 && t.added[0].xf === 1120, 'and spans the same bases');
+        PY_CALLS = [];
+        PY_REPLY = { exons: JSON.stringify([UNC13A]), model: 'exon_cryptic',
+            annotationMasked: true, pairsConsidered: 1, error: null };
+        await run(mkGraph(), mkTrack({ gene: 'UNC13A' }));
+        ok(PY_CALLS[0][1] === 'UNC13A', 'a track that knows its gene is searched by gene');
+        PY_CALLS = [];
+        await run(mkGraph(), mkTrack());
+        ok(PY_CALLS[0][1] === '' && PY_CALLS[0][2] === 'chr19',
+           'and one that does not falls back to its chromosome and range');
+    }
+
+    // ---- nothing found, and why ---------------------------------------------------------
+    {
+        PY_REPLY = { exons: '[]', model: 'exon_cryptic', annotationMasked: true,
+            pairsConsidered: 48213, error: null };
+        const g = mkGraph(), t = mkTrack({ gene: 'UNC13A' });
+        const r = await run(g, t);
+        ok(r && r.drawn === 0, 'an empty list is a result');
+        ok(/48213 acceptor and donor pair\(s\) were scored/.test(g.messages.join(' ')),
+           'and says how many pairs were scored, so it is not read as having searched nothing');
+    }
+
+    // ---- a spliced transcript track has no introns to search ----------------------------
+    {
+        PY_CALLS = [];
+        const g = mkGraph(), t = mkTrack({ parent: {}, chr: '' });
+        const r = await run(g, t);
+        ok(r === null, 'a spliced transcript track is refused');
+        ok(/no introns to search/.test(g.messages.join(' ')), 'and told why');
+        ok(PY_CALLS.length === 0, 'without running the model on the wrong sequence');
+    }
+
+    // ---- a backend error is an error, not an empty search --------------------------------
+    {
+        PY_REPLY = { exons: '[]', error: 'no checkpoint named exon_cryptic' };
+        const g = mkGraph(), t = mkTrack({ gene: 'UNC13A' });
+        const r = await run(g, t);
+        ok(r === null && /no checkpoint/.test(g.errors.join(' ')),
+           'a backend error is reported as one, not as no candidates found');
+    }
+
+    // ---- THE MODULE THIS IS WIRED TO -----------------------------------------------------
+    //
+    // The menu entry and this layer must point at the pair-scoring finder. The site-pairing
+    // module next to it cannot find a cryptic exon, and the only visible difference is that
+    // the thing you are looking for is absent.
+    {
+        const layer = fs.readFileSync('baja/bio/splicing/cryptic-exon-layer.js', 'utf8');
+        ok(/exon-finder\.py/.test(layer), 'the layer runs the pair-scoring exon finder');
+        ok(!/cryptic-exon-candidates\.js'\s*,/.test(layer),
+           'and does not call the site-pairing module');
+        const menu = fs.readFileSync('baja/manchester/menu/trackdb.js', 'utf8');
+        ok(/BajaSplice exon finder/.test(menu), 'the ML menu offers it by name');
+        ok(/cryptic-exon-layer\.js/.test(menu), 'and runs this layer');
+        const py = fs.readFileSync('py/bio/splice/exon-finder.py', 'utf8');
+        ok(/from bajasplice\.exons import find_exons/.test(py),
+           'and the bridge calls find_exons rather than reimplementing the pairing');
+        // The measurement that decides all of the above, kept next to the code that relies on it.
+        const lib = fs.readFileSync('py/bajasplice-lib/bajasplice/exons.py', 'utf8');
+        ok(/0\.02 at the acceptor/.test(lib) || /cryptic sites sit near 0\.02/.test(lib),
+           'and the library still records why a strong-site filter cannot be used');
     }
 
     console.log('');
-    if (fails) { console.log(fails + ' FAILED'); process.exit(1); }
-    console.log('all passed');
+    if (fails) console.log(fails + ' FAILED');
+    else console.log('all passed');
+    // JSDOM keeps the event loop alive, so the suite's runner would wait for this file until
+    // its timeout and report a pass as a hang. Exiting is the end of the test, not a shortcut.
+    process.exit(fails ? 1 : 0);
 })();

@@ -3097,24 +3097,28 @@ function (graph, genegraph_panel_layout) {
 
             {
                 name: 'find_cryptic_exons',
-                summary: 'FIND CANDIDATE CRYPTIC EXONS in a track\u2019s own introns with the '
-                    + 'BajaSplice splice-site model and draw them as a layer. This is the answer '
+                summary: 'FIND CANDIDATE EXONS in a track with the BajaSplice exon finder and '
+                    + 'draw them as a layer. This is the answer '
                     + 'to "bajasplice exon finder", "find cryptic exons", "cryptic exon '
                     + 'finder", "bajasplice cryptic exon finder", "run the exon finder", "add a '
                     + 'cryptic exon layer", "show pseudo-exons", "where could a '
                     + 'cryptic exon form", "any cryptic splice sites in this gene". A candidate '
-                    + 'is an unannotated ACCEPTOR paired with an unannotated DONOR in the same '
-                    + 'intron, the right way round and far enough apart to be an exon; it is '
-                    + 'scored by its WEAKER end, because a perfect donor with no acceptor in '
-                    + 'front of it splices nothing. NEEDS THE TRANSCRIPT STRUCTURE: with fewer '
-                    + 'than two annotated exons there is no intron to look in, and the answer '
-                    + 'says so rather than reporting nothing found. Each candidate is labelled '
-                    + 'with its length mod 3, since a length that is not a multiple of three '
-                    + 'means the included and skipped forms cannot read in the same frame, '
-                    + 'which is what makes a pseudo-exon worth an oligo. The model says the ends '
-                    + 'look like splice sites; it does not say the exon is spliced. This is the '
-                    + 'BajaSplice finder, NOT the older conservation-model finder in '
-                    + 'py/splicing/cryptic-exon-finder.py that the exon right-click menu runs.',
+                    + 'is an ACCEPTOR and a DONOR scored TOGETHER by ExonNet, over the '
+                    + 'splice-site trunk features at both ends, across the exon body and both '
+                    + 'flanks, plus length and UG-repeat content. Scoring the pair rather than '
+                    + 'each site is what makes cryptic exons findable at all: their two ends are '
+                    + 'individually weak, median 0.02 at the acceptor and 0.09 at the donor '
+                    + 'across the TDP-43 set, so a search that picks strong sites first cannot '
+                    + 'see them. ON A GENE the annotation is masked and the list is NOVEL exons; '
+                    + 'on a bare region nothing is masked and annotated exons come back too, and '
+                    + 'the answer says which of the two it did. A spliced transcript track has no '
+                    + 'introns and is refused rather than searched. Each candidate carries its '
+                    + 'frame, since a length that is not a multiple of three means the included '
+                    + 'and skipped forms cannot read in the same frame, which is what makes a '
+                    + 'pseudo-exon worth an oligo. The model says the pair looks like an exon; it '
+                    + 'does not say the exon is spliced. This is the BajaSplice finder, NOT the '
+                    + 'older conservation-model finder in py/splicing/cryptic-exon-finder.py that '
+                    + 'the exon right-click menu runs.',
                 needs: 'track',
                 params: {
                     track: {
