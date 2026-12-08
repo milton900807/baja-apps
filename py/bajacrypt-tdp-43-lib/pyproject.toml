@@ -1,5 +1,5 @@
 [project]
-name = "bajacrypticbio"
+name = "bajacrypt-tdp-43"
 version = "0.1.0"
 description = "Cryptic exons repressed by TDP-43: find candidates, and predict the residual protein level at which each would be released"
 readme = "README.md"
@@ -13,10 +13,10 @@ dependencies = [
 dev = ["pytest"]
 
 [project.scripts]
-bajacrypticbio = "bajacrypticbio.cli:main"
+bajacrypt-tdp-43 = "bajacrypt_tdp_43.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["bajacrypticbio*"]
+include = ["bajacrypt_tdp_43*"]
 
 [tool.setuptools.package-data]
-"bajacrypticbio.weights" = ["*.tsv"]
+"bajacrypt_tdp_43.weights" = ["*.tsv"]

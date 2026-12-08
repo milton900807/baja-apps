@@ -1,4 +1,4 @@
-# bajacrypticbio
+# bajacrypt-tdp-43
 
 Cryptic exons repressed by TDP-43: find candidates, and predict the residual
 TDP-43 level at which each would be released.
@@ -17,17 +17,17 @@ control RBPs). Feature-level fusion of the two was tested and did not help.
 
 ## Install
 
-    pip install -e py/bajacrypticbio-lib
+    pip install -e py/bajacrypt-tdp-43-lib
 
 ## Use
 
-    bajacrypticbio find --gene STMN2
-    bajacrypticbio find --region chr19:17641000-17644000 --top 30
-    bajacrypticbio score candidates.tsv --zero-based --out scored.tsv
-    bajacrypticbio calibration
+    bajacrypt-tdp-43 find --gene STMN2
+    bajacrypt-tdp-43 find --region chr19:17641000-17644000 --top 30
+    bajacrypt-tdp-43 score candidates.tsv --zero-based --out scored.tsv
+    bajacrypt-tdp-43 calibration
 
 ```python
-import bajacrypticbio as bcb
+import bajacrypt_tdp_43 as bcb
 df = bcb.find(gene="UNC13A", top=20)
 ```
 
@@ -69,7 +69,7 @@ In `bajasplice/cli.py`, alongside the existing `sub.add_parser` calls:
 and in the dispatch block:
 
     elif args.cmd == "cryptic":
-        from bajacrypticbio import cli as cryptic_cli
+        from bajacrypt_tdp_43 import cli as cryptic_cli
         return cryptic_cli.main(rest)
 
 ## Coordinate conventions

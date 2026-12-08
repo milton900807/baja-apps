@@ -4,7 +4,7 @@ import argparse
 import sys
 
 
-def main(argv=None, prog="bajacrypticbio"):
+def main(argv=None, prog="bajacrypt-tdp-43"):
     """`prog` lets bajasplice present this as `bajasplice cryptic` in help text."""
     p = argparse.ArgumentParser(prog=prog,
                                 description="Cryptic exons repressed by TDP-43: candidates and their thresholds")

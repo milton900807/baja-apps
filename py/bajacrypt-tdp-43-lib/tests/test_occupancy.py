@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from bajacrypticbio.occupancy import (affinity, tracts, score_sequence,
+from bajacrypt_tdp_43.occupancy import (affinity, tracts, score_sequence,
                                       calibration, predicted_threshold,
                                       K_SAT, HILL, LAMBDA)
 
@@ -78,7 +78,7 @@ def test_predicted_threshold_handles_nan():
 @pytest.mark.skipif(pytest.importorskip("bajasplice", reason="needs bajasplice") is None, reason="")
 def test_known_exons_have_AG_before_them():
     """The guard that would have caught all three coordinate bugs."""
-    from bajacrypticbio.find import score_sites
+    from bajacrypt_tdp_43.find import score_sites
     coords = _coords_path()
     if coords is None:
         pytest.skip("cryptic_coords.tsv not found; set CRYPTIC_COORDS to run this guard")
@@ -93,7 +93,7 @@ def _coords_frame():
     coords = _coords_path()
     if coords is None:
         return None
-    from bajacrypticbio.occupancy import calibration
+    from bajacrypt_tdp_43.occupancy import calibration
     cal = calibration()
     co = pd.read_csv(coords, sep="\t")
     co["key"] = co.chrom + ":" + co.start.astype(str) + "-" + co.end.astype(str)
@@ -112,7 +112,7 @@ def test_package_reproduces_the_calibration_occupancies_from_coordinates():
     is all plus strand while two of the four development coordinate bugs were
     minus-strand only.
     """
-    from bajacrypticbio.find import score_sites
+    from bajacrypt_tdp_43.find import score_sites
     m = _coords_frame()
     if m is None:
         pytest.skip("cryptic_coords.tsv not found; set CRYPTIC_COORDS to run this")
