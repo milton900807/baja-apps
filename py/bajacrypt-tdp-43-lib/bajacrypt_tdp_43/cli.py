@@ -23,6 +23,29 @@ def main(argv=None, prog="bajacrypt-tdp-43"):
     s.add_argument("--out")
 
     sub.add_parser("calibration", help="show the calibration set and its validation figures")
+
+    i = sub.add_parser("identify", help="call repressor exons from RNA-seq junctions (TDP-43 loss against control), "
+                                        "then annotate them from sequence")
+    i.add_argument("--recount3", help="folder holding sra.junctions.<study>.ALL.{RR,MM,ID}.gz and sra.sra.<study>.MD.gz")
+    i.add_argument("--study", help="recount3 study accession, e.g. SRP185789")
+    i.add_argument("--loss", help="regular expression naming the TDP-43 loss samples in the study metadata")
+    i.add_argument("--control", help="regular expression naming the control samples")
+    i.add_argument("--groups", help="TSV with columns sample (run accession or rail_id) and group (loss/control); "
+                                    "use in place of --loss/--control")
+    i.add_argument("--loss-sj", nargs="+", default=[], help="STAR SJ.out.tab files, TDP-43 loss samples")
+    i.add_argument("--control-sj", nargs="+", default=[], help="STAR SJ.out.tab files, control samples")
+    i.add_argument("--known", help="catalog of known exons (chrom, strand, start, end) to mark known against new")
+    i.add_argument("--fold", type=float, default=3.0, help="loss over control, reads per million junction reads")
+    i.add_argument("--min-reads", type=int, default=2)
+    i.add_argument("--length", default="25-500")
+    i.add_argument("--include-annotated", action="store_true",
+                   help="also call junctions between annotated sites (finds repressor exons that have since been "
+                        "annotated, such as STMN2 exon 2a, along with ordinary alternative exons)")
+    i.add_argument("--sequence", action="store_true", help="add UG occupancy and the threshold band (needs bajasplice)")
+    i.add_argument("--pair-score", action="store_true", help="also add the BajaSplice exon-model score of each exon")
+    i.add_argument("--loss-bw", nargs="+", default=[], help="bigWig coverage, loss samples (supporting column only)")
+    i.add_argument("--control-bw", nargs="+", default=[], help="bigWig coverage, control samples")
+    i.add_argument("--out", help="prefix: writes <out>.exons.tsv, <out>.single_sites.tsv, <out>.summary.json")
     a = p.parse_args(argv)
 
     if a.cmd == "calibration":
@@ -36,6 +59,8 @@ def main(argv=None, prog="bajacrypt-tdp-43"):
         return 0
 
     import pandas as pd
+    if a.cmd == "identify":
+        return _identify(a, pd)
     if a.cmd == "find":
         if not (a.gene or a.region):
             sys.exit("give --gene or --region")
@@ -51,6 +76,58 @@ def main(argv=None, prog="bajacrypt-tdp-43"):
         df.to_csv(a.out, sep="\t", index=False); print(f"\nwrote {a.out}")
     print("\nA high score is a candidate, not a finding: about 364,000 loci in expressed genes")
     print("score as high as the 381 known cryptic exons.")
+    return 0
+
+
+def _identify(a, pd):
+    import json
+    from . import identify as idn
+    if a.loss_sj or a.control_sj:
+        if not (a.loss_sj and a.control_sj):
+            sys.exit("give both --loss-sj and --control-sj")
+        J = idn.read_star(a.loss_sj, a.control_sj)
+    elif a.recount3 and a.study:
+        groups = pd.read_csv(a.groups, sep="\t") if a.groups else None
+        if groups is None and not (a.loss and a.control):
+            sys.exit("name the samples with --loss and --control, or pass --groups")
+        J = idn.read_recount3(a.recount3, a.study, a.loss, a.control, groups)
+    else:
+        sys.exit("give --recount3 DIR --study ID, or --loss-sj / --control-sj files")
+    lo, hi = (int(v) for v in a.length.split("-"))
+    known = pd.read_csv(a.known, sep=None, engine="python").rename(columns={"chr": "chrom", "chromosome": "chrom"}) if a.known else None
+    E, S, summ = idn.identify(J, a.fold, a.min_reads, lo, hi, known, None, a.sequence or a.pair_score,
+                              a.pair_score, None, a.loss_bw, a.control_bw, not a.include_annotated)
+    f, r = summ["forward"], summ["reverse"]
+    print(f"{summ['source']}: {summ['n_loss']} loss samples, {summ['n_control']} control; "
+          f"{summ['junctions']:,} junctions, {summ['novel_junctions']:,} with an unannotated site")
+    print(f"                              on TDP-43 loss    same rule, groups swapped")
+    for k, lab in (("released_junctions", "released junctions"), ("strict_junctions", "  of them strict"),
+                   ("exons", "exons (both junctions)"), ("strict_exons", "  of them strict"),
+                   ("single_site_events", "single novel sites")):
+        print(f"   {lab:<26}{f[k]:>12,}{r[k]:>24,}")
+    fp = summ["false_positive_share"]
+    if summ["directional"]:
+        print(f"release is directional; the swapped run puts the false-positive share near "
+              f"{fp['released_junctions']:.0%} for the relaxed rule and {fp['strict_junctions']:.0%} for the strict one")
+    elif summ["directional_strict"]:
+        print(f"ONLY THE STRICT TIER IS DIRECTIONAL (false-positive share near {fp['strict_junctions']:.0%}). The relaxed "
+              f"rows are as common with the groups swapped, so read tier == strict and set the rest aside")
+    else:
+        print("NO DIRECTIONAL RELEASE: the swapped groups give a comparable count, so this list is not evidence of "
+              "TDP-43 repressor exons in this dataset")
+    if "known" in summ:
+        k = summ["known"]
+        print(f"against the catalog of {k['catalog']}: {k['exact']} exact, {k['overlap']} overlapping, {k['new']} new")
+    if len(E):
+        cols = [c for c in ("chrom", "strand", "exon_start", "exon_end", "length", "tier", "cpm_loss", "cpm_control",
+                            "usage_loss", "usage_control", "acceptor_novel", "donor_novel", "known", "ug_occupancy", "T50_median", "pair_score") if c in E.columns]
+        print(E[cols].head(25).to_string(index=False, float_format=lambda v: f"{v:.3g}"))
+    if a.out:
+        E.to_csv(a.out + ".exons.tsv", sep="\t", index=False)
+        S.to_csv(a.out + ".single_sites.tsv", sep="\t", index=False)
+        with open(a.out + ".summary.json", "w") as fh:
+            json.dump(summ, fh, indent=2)
+        print(f"wrote {a.out}.exons.tsv ({len(E)}), {a.out}.single_sites.tsv ({len(S)}), {a.out}.summary.json")
     return 0
 
 

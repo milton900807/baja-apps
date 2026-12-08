@@ -25,11 +25,55 @@ control RBPs). Feature-level fusion of the two was tested and did not help.
     bajacrypt-tdp-43 find --region chr19:17641000-17644000 --top 30
     bajacrypt-tdp-43 score candidates.tsv --zero-based --out scored.tsv
     bajacrypt-tdp-43 calibration
+    bajacrypt-tdp-43 identify --recount3 DIR --study SRP185789 --groups groups.tsv
 
 ```python
 import bajacrypt_tdp_43 as bcb
 df = bcb.find(gene="UNC13A", top=20)
 ```
+
+## Identify: calling repressor exons from RNA-seq
+
+`find` ranks what could be a repressor exon. `identify` calls the ones that behave like one:
+spliced in when TDP-43 is lost and not when it is present. It starts from junction reads,
+and only afterwards asks the sequence models about the exons it has called.
+
+    bajacrypt-tdp-43 identify --recount3 DIR --study SRPxxxxxx --loss "knockdown" --control "scramble"
+    bajacrypt-tdp-43 identify --recount3 DIR --study SRP185789 --groups groups.tsv      # sample, group (loss / control)
+    bajacrypt-tdp-43 identify --loss-sj kd1.SJ.out.tab kd2.SJ.out.tab --control-sj c1.SJ.out.tab c2.SJ.out.tab
+    bajacrypt-tdp-43 identify ... --known consensus_events.tsv --sequence --pair-score --out run1
+
+A junction is released when it uses an unannotated splice site, has reads in every loss
+sample (all but one when there are four or more) and its mean level is at least three
+times the highest control. The strict tier asks for complete separation of the groups.
+An exon needs two released junctions, 25 to 500 nt apart on one strand. A released
+junction with no partner is reported as a single novel site.
+
+Every run repeats the same rule with loss and control swapped, and prints both counts.
+The swapped count is the false-positive rate of the rule on that dataset.
+
+| Dataset | Released junctions | Swapped | Exons | Swapped |
+| --- | --- | --- | --- | --- |
+| Neuronal nuclei, nuclear TDP-43 lost against kept (SRP185789, 7 and 7) | 74 (33 strict) | 4 (0 strict) | 13 | 0 |
+| FUS knockout SH-SY5Y against wild type (SRP062130, 8 and 4) | 182 (43 strict) | 333 (112 strict) | 23 | 31 |
+
+On the first, 9 of the 13 exons match the 381-exon catalog exactly and one overlaps it.
+The second is reported as having no directional release, which is the right answer.
+
+`--include-annotated` drops the unannotated-site condition, for repressor exons that have
+since been annotated: STMN2 exon 2a is annotated in recount3 and is only found this way.
+It also admits ordinary alternative exons, and on SRP185789 the relaxed rule then loses
+its direction (162 against 253 swapped) while the strict tier keeps it (41 against 12).
+Read the strict tier in that mode; the summary says so.
+
+`--sequence` adds UG occupancy and the threshold band, `--pair-score` the BajaSplice exon
+model score, `--loss-bw` / `--control-bw` exon coverage against flanking intron. None of
+these is used to call an exon. Coverage in particular cannot tell a spliced-in exon from
+retained intron.
+
+Limits. Junction evidence needs expression: a repressor exon in a gene the sample does not
+express cannot be called, and absence from the list is not evidence against it. recount3
+keeps GT-AG junctions on a defined strand only. The exon table has no gene names.
 
 ## The occupancy score
 
