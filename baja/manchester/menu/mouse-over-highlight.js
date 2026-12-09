@@ -5569,15 +5569,26 @@ function (graph, genegraph_panel_layout) {
                 track_list.push({
                     label: 'Delete track',
                     click: async () => {
+                        // THE MENU IS CLOSED FIRST, THEN THE QUESTION IS ASKED. This waited a
+                        // flat second before doing anything, so pressing Delete looked like
+                        // pressing nothing, and the confirmation then arrived after the hand
+                        // had moved on. The wait was standing in for closing the menu, which
+                        // is what it should have done; a deferral to the next tick is all the
+                        // modal needs to land above a menu that is already going away.
+                        try { graph.showSideMenu(null); } catch (e) { }
+                        const name = (selectedTrack && selectedTrack.name) || 'this track';
                         setTimeout(async () => {
                             graph.pushOntoHistory()
-                            let confirm = await exec('baja/lib/confirm.js', 'Are you sure you want to delete this?', async () => {
-                                graph.removeTrack(selectedTrack)
-                                graph.setMouseMode('navigate')
-
-                            })
+                            // NAMED, because the track menu can be opened from the selection
+                            // box as well as from the track, and "this" is then whichever
+                            // track the box had, which is not always the one being looked at.
+                            let confirm = await exec('baja/lib/confirm.js',
+                                'Delete ' + name + '? Undo puts it back.', async () => {
+                                    graph.removeTrack(selectedTrack)
+                                    graph.setMouseMode('navigate')
+                                })
                             showModal(confirm)
-                        }, 1000)
+                        }, 0)
                     }
                 })
                 // Oligo and amplicon options are no longer shown from hover — they are
@@ -6164,9 +6175,13 @@ function (graph, genegraph_panel_layout) {
                     const __groups = [
                         // Duplicate and Move are NOT listed here: they are top-level now, and
                         // a label named in a group is pulled into it.
+                        // Duplicate, Move and Delete track are NOT listed here: they are
+                        // top-level now, and a label named in a group is pulled into it.
+                        // Delete track sits last on the menu rather than beside them, because
+                        // it is the one that cannot be taken back by looking away.
                         ['Edit track', ['Change track name', 'Modify\u2026',
                             'Copy to new track', 'Edit track', 'Track display \u25b8',
-                            'Properties', 'Delete track']],
+                            'Properties']],
                         ['Convert', ['Convert to mRNA', 'Convert to protein']],
                         ['Analysis', ['Machine Learning Models \u25b8',
                             'Protein domains (CDD) \u25b8', 'Linear motifs (ELM) \u25b8',

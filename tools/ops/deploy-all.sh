@@ -3504,7 +3504,8 @@ fi
     "baja/manchester/menu/move-axis.js:WHICH WAY A TRACK IS ALLOWED TO MOVE" \
     "baja/manchester/menu/mouse-over-highlight.js:DUPLICATE, WHERE A HAND REACHES FOR IT" \
     "baja/manchester/menu/mouse-over-highlight.js:MOVE, WITH AN AXIS" \
-    "baja/manchester/menu/edit-current-track.js:THE SAME COPY THE Duplicate ITEM MAKES"
+    "baja/manchester/menu/edit-current-track.js:THE SAME COPY THE Duplicate ITEM MAKES" \
+    "baja/manchester/menu/mouse-over-highlight.js:THE MENU IS CLOSED FIRST, THEN THE QUESTION IS ASKED"
 
   install_group "loading one variant by rsID" \
     "baja/data/prompt-variant.js:WITH TEXT, IT JUST DOES IT" \

@@ -95,9 +95,36 @@ const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fai
 
         // A LABEL NAMED IN A GROUP IS PULLED INTO IT. Leaving either in the Edit track group
         // would put it back two steps in while the menu still looked right in the source.
+        // DELETE TRACK, top level and LAST. It was in the Edit track group, two steps in,
+        // the same place Duplicate and Move were. It is ordered at the end of the track items
+        // rather than beside them: it is the one action on this menu that cannot be undone by
+        // looking away, so it does not sit where a hand goes for Duplicate.
+        const labels = src.slice(src.indexOf('__trackItemLabels = ['),
+                                 src.indexOf('];', src.indexOf('__trackItemLabels = [')));
+        ok(labels.indexOf("'Delete track'") >= 0, 'Delete track is a top-level track item');
+        ok(labels.lastIndexOf("'Delete track'") > labels.lastIndexOf("'Duplicate'"),
+           'and is ordered after Duplicate, not beside it');
+        ok(/'Properties', 'Delete track'\]/.test(labels) || labels.trim().endsWith("'Delete track'"),
+           'and is last, so the destructive one is at the bottom');
+
+        // A FULL SECOND OF NOTHING. Pressing Delete used to do nothing visible for 1000ms and
+        // then put up a question, by which time the hand had moved on. The wait was standing
+        // in for closing the menu.
+        // The window has to REACH the code it judges. At 1400 characters it stopped inside
+        // the comment above the timer and reported a pass whatever the timer said.
+        const delStart = src.indexOf("label: 'Delete track'");
+        const delBlock = src.slice(delStart, delStart + 2400);
+        ok(/}, 0\)/.test(delBlock), 'the delete confirm is deferred by a tick, not a second');
+        ok(!/}, 1000\)/.test(delBlock),
+           'and asks at once rather than after a second of nothing');
+        ok(/Delete ' \+ name \+ '\? Undo puts it back\./.test(src),
+           'and the question names the track and says it can be undone');
+
         const g = src.indexOf("const __groups = [");
         const groups = src.slice(g, src.indexOf("];", g));
         ok(!/'Duplicate'/.test(groups), 'Duplicate is not claimed by a group');
+        ok(!/'Delete track'/.test(groups),
+           'nor is Delete track, which would put it back inside Edit track');
         ok(groups.indexOf("'Move \\u25b8'") < 0 && !/'Move track'/.test(groups),
            'nor is Move, and the old Move track entry is gone from Edit track');
         ok(/'Copy to new track'/.test(groups),
