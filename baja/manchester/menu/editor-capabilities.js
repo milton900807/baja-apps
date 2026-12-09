@@ -3035,6 +3035,46 @@ function (graph, genegraph_panel_layout) {
             },
 
             {
+                // DECAY, PER VARIANT, DRAWN WHERE THE VARIANTS ARE. BajaNMD answers for an
+                // exon; this answers for each change on the track, and the answer is a
+                // height, so it is a layer of peaks rather than a window of rows.
+                name: 'variant_nmd_layer',
+                summary: 'PREDICTED NONSENSE-MEDIATED DECAY FOR THE VARIANTS ON A TRACK, drawn '
+                    + 'as a layer of peaks: one peak over each SNP or indel that puts a stop '
+                    + 'codon where the transcript is predicted to be degraded, its height the '
+                    + 'NMD efficacy (0 to 0.65, NMDetective-B rules: last exon, last 50 nt of '
+                    + 'the penultimate exon, under 150 nt from the start, exon over 407 nt). '
+                    + 'This is the answer to "which of these variants trigger NMD", "NMD track '
+                    + 'for the variants", "predict NMD for the SNPs", "which truncating '
+                    + 'variants escape decay". Missense and other changes that leave the stop '
+                    + 'in place score 0 and draw nothing; splice-site changes are listed as '
+                    + 'not read. For an EXON being skipped or included, use BajaNMD instead.',
+                needs: 'track',
+                params: {
+                    track: {
+                        type: 'string',
+                        about: 'which track, by name. Omit for the selected one, or when only '
+                            + 'one is open'
+                    }
+                },
+                run: async (a) => {
+                    const t = a.track ? matchTrack(a.track) : oneTrack();
+                    if (!t) { result('Which track? Name it, or click one first.'); return; }
+                    const r = await exec('baja/bio/variants/nmd-variant-layer.js', graph, t, {});
+                    if (!r || !r.ok) result((r && r.why) || 'the variants could not be read');
+                    else result(r.answer);
+                    return r;
+                },
+                preview: (a) => {
+                    const t = a.track ? matchTrack(a.track) : oneTrack();
+                    let n = 0;
+                    try { n = ((t && t.snpindels) || []).length; } catch (e) { n = 0; }
+                    return 'Predict NMD for ' + (n || 'the') + ' variant' + (n === 1 ? '' : 's')
+                        + ' on ' + ((t && t.name) || 'the selected track') + ' and draw the peaks';
+                }
+            },
+
+            {
                 // THE REPORT IS NOT THE LAYER. The layer answers "where on this protein";
                 // a request about a SET of variants wants the rows themselves, ordered,
                 // searched and taken away as a file. Asked for by name here so that
