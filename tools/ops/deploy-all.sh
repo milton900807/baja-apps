@@ -3477,6 +3477,15 @@ fi
   # "Move track". They are among the things reached for most, so they go on the track menu,
   # and Move gained the axis choice: the usual reason to move a track is to line it up with
   # another, which means holding one coordinate still.
+  # ---- a saved track whose collections arrived as strings --------------------------
+  #
+  # "Cannot create property shapeFunction on string [" out of the render loop, reported as
+  # scrolling having stopped: an uncaught throw there stops the update and the canvas is
+  # dead. Every collection was read as x && x.length > 0 and then iterated, and a JSON
+  # string passes that test and iterates its characters.
+  install_group "a saved track whose collections arrived as strings" \
+    "baja/bio/load-track.js:A COLLECTION THAT ARRIVED AS A STRING IS NOT A LIST OF CHARACTERS"
+
   install_group "Duplicate and Move on the track menu" \
     "baja/manchester/menu/move-axis.js:WHICH WAY A TRACK IS ALLOWED TO MOVE" \
     "baja/manchester/menu/mouse-over-highlight.js:DUPLICATE, WHERE A HAND REACHES FOR IT" \
