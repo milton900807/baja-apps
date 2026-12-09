@@ -3532,6 +3532,25 @@ fi
     "baja/manchester/menu/editor-capabilities.js:DECAY, PER VARIANT, DRAWN WHERE THE VARIANTS ARE" \
     "baja/manchester/menu/mouse-over-highlight.js:WHICH OF THEM DESTROY THE MESSAGE"
 
+  # ---- a submenu of a centred menu is centred too ----------------------------------
+  #
+  # The track menu opens in the middle, and a row's click is handed the coordinates its menu
+  # was given, which for a centred menu are 0, 0. So Models, and every level under it,
+  # opened at the top-left corner. A centred menu now hands the middle on to whatever menu
+  # its row opens, popup or side menu, for that one handoff.
+  install_group "a submenu of a centred menu is centred too" \
+    "baja/manchester/menu/popup-menu.js:A SUBMENU OF A CENTRED MENU IS CENTRED TOO"
+
+  # ---- variant consequence analysis, on the model shelf ---------------------------
+  #
+  # The NMD layer could be reached from the Variants menu and by prompt but not from
+  # Machine Learning, which is where the other per-track analyses are listed.
+  install_group "variant consequence analysis on the model shelf" \
+    "baja/ml/models-catalogue.js:VARIANT CONSEQUENCE ANALYSIS IS THE SAME MODULE THE VARIANTS MENU RUNS" \
+    "baja/bio/variants/nmd-variant-layer.js:WHICH VARIANTS ON THIS TRACK END THE MESSAGE EARLY ENOUGH TO DESTROY IT" \
+    "baja/manchester/menu/mouse-over-highlight.js:Variant consequence analysis (NMD peaks)" \
+    "baja/manchester/menu/editor-capabilities.js:ON THE MODEL SHELF IT IS CALLED VARIANT CONSEQUENCE ANALYSIS"
+
   install_group "a project shared with a group is in the member's list" \
     "project/projects-screen.js:A PROJECT SHARED WITH A GROUP IS IN THE LIST, WHOEVER OWNS THE FOLDER IT LIVES IN" \
     "project/projects-screen.js:THE GROUPS FIRST, because they are part of WHERE the list comes from" \

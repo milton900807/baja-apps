@@ -863,6 +863,59 @@ function (graph, genegraph_panel_layout, tracks, runOn) {
                       note: 'The motif classes and their annotated instances. The source of both the patterns and the training labels.' }
                 ]
             }
+        },
+        {
+            title: 'Variant consequence analysis', badge: 'NMD', ready: true,
+            blurb: 'What each variant on the track does to the message, and whether the stop it makes triggers decay.',
+            // VARIANT CONSEQUENCE ANALYSIS IS THE SAME MODULE THE VARIANTS MENU RUNS. It is on
+            // the shelf as well because that is where someone looks for "what do these
+            // variants do", and a second implementation here would be a second answer.
+            open: () => __onParentTrack('Variant consequence analysis', async (list) => {
+                const said = [];
+                let last = null;
+                for (const t of (list || [])) {
+                    last = await exec('baja/bio/variants/nmd-variant-layer.js', graph, t,
+                        { quiet: (list || []).length > 1 });
+                    said.push((last && last.ok) ? last.answer
+                        : (((t && t.name) || 'That track') + ': ' + ((last && last.why) || 'it did not run') + '.'));
+                }
+                try { (graph.setResultMessage || graph.setMessage).call(graph, ' ' + said.join(' ') + ' '); } catch (e) { }
+                return last;
+            }),
+            docs: {
+                summary: 'Takes every SNP and indel on the track, writes it into the spliced '
+                    + 'message, translates from the track\'s own start codon, and reports what '
+                    + 'the change is: nonsense, frameshift, missense, synonymous, in-frame, UTR '
+                    + 'or intronic. For the ones that move the stop codon it then asks whether '
+                    + 'the new stop is read as premature, and draws the answer on the track as '
+                    + 'a layer of peaks, one over each variant, as tall as the predicted NMD '
+                    + 'efficacy. The "?" on the layer lists every variant with its consequence '
+                    + 'and the rule that decided it.',
+                provenance: 'NOT A TRAINED MODEL. The consequence is read directly from the '
+                    + 'sequence, and the decay call is the NMDetective-B decision tree '
+                    + '(Lindeboom et al. 2019): a stop in the last exon, in the last 50 nt of '
+                    + 'the penultimate exon, under 150 nt from the start codon, or in an exon '
+                    + 'longer than 407 nt escapes decay in whole or in part; any other stop '
+                    + 'upstream of the last exon junction triggers it. The peak heights are that '
+                    + 'tree\'s leaf values, the mean fall in transcript level measured for stops '
+                    + 'of each kind, so every verdict is reproducible by hand. '
+                    + 'baja/bio/variants/nmd-variant-layer.js.',
+                usage: 'Load variants on a coding track first (Variants, then ClinVar or a VCF). '
+                    + 'THE HEIGHT IS AN EFFICACY, 0 TO 0.65, NOT A PROBABILITY. A variant that '
+                    + 'leaves the stop where it was scores 0 and draws nothing, which is the '
+                    + 'answer and not a gap. SPLICING IS NOT MODELLED: a variant at a splice '
+                    + 'site, across an exon boundary or in the start codon is listed as not '
+                    + 'read rather than scored 0, and so is one whose reference allele the '
+                    + 'track does not agree with. The verdict is for THIS transcript; the same '
+                    + 'variant can escape in one isoform and trigger decay in another. For an '
+                    + 'exon going in or out rather than a variant, use BajaNMD under Splicing.',
+                links: [
+                    { title: 'Lindeboom et al. 2019, NMDetective', url: 'https://doi.org/10.1038/s41588-019-0517-5',
+                      note: 'The decision tree and the leaf values the peak heights are taken from.' },
+                    { title: 'Nagy & Maquat, the 50-nt rule', url: 'https://doi.org/10.1016/S0968-0004(98)01208-0',
+                      note: 'Why a stop upstream of the last exon junction is read as premature.' }
+                ]
+            }
         }
     ];
     // ---- Grouped into libraries, where there is a real group to make ------------------

@@ -4428,7 +4428,7 @@ function (graph, genegraph_panel_layout) {
                                     // of the track: baja/bio/variants/nmd-variant-layer.js.
                                     if ((tr.snpindels || []).length) {
                                         __items.push({
-                                            label: 'Predict NMD (draw peaks)', move: () => { },
+                                            label: 'Variant consequence analysis (NMD peaks)', move: () => { },
                                             click: async () => {
                                                 graph.showSideMenu(null);
                                                 try {
