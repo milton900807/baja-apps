@@ -3037,12 +3037,62 @@ return new Promise(async (resolve, reject) => {
           l.name = layer.name + "*";
           return l;
         } else {
-          let l = Object.assign(new TrackLayer(), layer);
+          // KEEP WHATEVER CLASS THE LAYER ACTUALLY IS. Flattening a custom layer into a base
+          // TrackLayer drops its painter, and it then redraws with the generic interval
+          // renderer or not at all. Object.create(prototype) rather than new: the constructor
+          // takes arguments a copy does not have, and every own value is assigned over anyway.
+          let l;
+          const Klass = (layer && layer.constructor && layer.constructor !== Object)
+            ? layer.constructor : TrackLayer;
+          try { l = Object.assign(Object.create(Klass.prototype), layer); }
+          catch (e) { l = Object.assign(new TrackLayer(), layer); }
+          // The back-reference to the track is NON-ENUMERABLE, so assign does not copy it.
+          try {
+            if (layer && layer.track && !Object.prototype.hasOwnProperty.call(l, "track")) {
+              Object.defineProperty(l, "track", { value: layer.track, enumerable: false, writable: true });
+            }
+          } catch (e) { }
           l.name = layer.name + "*";
           return l;
         }
       };
-      let tl = this.track_layers.map((layer) => copyTrackLayer(layer));
+
+      // A LAYER DRAWS THROUGH ITS OWN GRID, AND assign COPIES THAT GRID BY REFERENCE.
+      //
+      // Object.assign copies the FIELDS, so every copied layer kept pointing at the ORIGINAL
+      // layer's tgraph: one MGrid shared by both. The grid is what a layer positions itself
+      // with, and the original's sits over the original track, so the copy's layers painted
+      // onto the track they were copied FROM. What that looks like is a copied track listing
+      // its layers by name in the chip and drawing none of them.
+      //
+      // Rebuilt, the same way load-track.js rebuilds a layer's grid when a track is opened.
+      const ownGrid = (l, from) => {
+        try {
+          if (!from || !from.tgraph) return;
+          const g = Object.assign(new MGrid(), from.tgraph);
+          try { g.setxmin(from.tgraph.xmin); g.setxmax(from.tgraph.xmax); } catch (e) { }
+          try { g.setymin(from.tgraph.ymin); g.setymax(from.tgraph.ymax); } catch (e) { }
+          try { g.rescale(); } catch (e) { }
+          l.tgraph = g;
+        } catch (e) { }
+      };
+
+      // And its collections, for the reason the track's own are rebuilt: a copy that shares
+      // the original's arrays is not a copy. Cutting an interval from the copy's layer cut it
+      // from the original's.
+      const ownLists = (l, from) => {
+        for (const k of ["pts", "tpts", "cpts", "gpts", "apts", "intervals", "polygonpts",
+          "svgs", "annotations", "track_layer_imgs", "dps", "highlight_text", "links"]) {
+          try { if (Array.isArray(from[k])) l[k] = from[k].slice(); } catch (e) { }
+        }
+      };
+
+      let tl = this.track_layers.map((layer) => {
+        const l = copyTrackLayer(layer);
+        ownGrid(l, layer);
+        ownLists(l, layer);
+        return l;
+      });
       return tl;
     }
     getNearestAnnotations(type, x, limit = 10) {

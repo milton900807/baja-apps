@@ -3488,6 +3488,18 @@ fi
     "flexigraph/gene.js:A SAVED COLLECTION THAT IS A STRING, not a list of its characters" \
     "baja/bio/load-track.js:the loading is"
 
+  # ---- a copied track draws its layers ----------------------------------------------
+  #
+  # The copy listed its layers in the chip and drew none. A layer positions itself through
+  # its own tgraph, and Object.assign copied that grid BY REFERENCE: both layers shared one,
+  # and it sits over the ORIGINAL track, so the copy's layers painted onto the track they
+  # came from. track.js also flattened every custom layer into a base TrackLayer, dropping
+  # its painter, which is a second way for them not to appear.
+  install_group "a copied track draws its layers" \
+    "baja/bio/track.js:A LAYER DRAWS THROUGH ITS OWN GRID, AND assign COPIES THAT GRID BY REFERENCE" \
+    "baja/bio/track.js:KEEP WHATEVER CLASS THE LAYER ACTUALLY IS" \
+    "baja/bio/track-flexi.js:A LAYER DRAWS THROUGH ITS OWN GRID, AND assign COPIES THAT GRID BY REFERENCE"
+
   install_group "Duplicate and Move on the track menu" \
     "baja/manchester/menu/move-axis.js:WHICH WAY A TRACK IS ALLOWED TO MOVE" \
     "baja/manchester/menu/mouse-over-highlight.js:DUPLICATE, WHERE A HAND REACHES FOR IT" \

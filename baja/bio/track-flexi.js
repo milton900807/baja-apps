@@ -2722,8 +2722,49 @@ return new Promise(async (resolve, reject) => {
                     l.name = layer.name + '*'
                     return l;
                 }
-            }
-            let tl = this.track_layers.map(layer => copyTrackLayer(layer))
+            };
+
+            // A LAYER DRAWS THROUGH ITS OWN GRID, AND assign COPIES THAT GRID BY REFERENCE.
+            //
+            // Object.assign copies the FIELDS, so every copied layer kept pointing at the
+            // ORIGINAL layer's tgraph -- one MGrid shared by both. The grid is what a layer
+            // positions itself with, and the original's is positioned over the original
+            // track, so the copy's layers painted onto the track they were copied FROM. What
+            // that looks like is the copy listing its layers by name in the track chip and
+            // drawing none of them, which is exactly how it was reported.
+            //
+            // Rebuilt rather than shared, the same way load-track.js rebuilds a layer's grid
+            // when a saved track is opened.
+            const ownGrid = (l, from) => {
+                try {
+                    if (!from || !from.tgraph) return;
+                    const g = Object.assign(new MGrid(), from.tgraph);
+                    try { g.setxmin(from.tgraph.xmin); g.setxmax(from.tgraph.xmax); } catch (e) { }
+                    try { g.setymin(from.tgraph.ymin); g.setymax(from.tgraph.ymax); } catch (e) { }
+                    try { g.rescale(); } catch (e) { }
+                    l.tgraph = g;
+                } catch (e) { }
+            };
+
+            // And its collections, for the same reason the track's are rebuilt: a copy that
+            // shares the original's arrays is not a copy. Deleting an interval from the copy
+            // deleted it from the original, which is the one thing copying is for.
+            const ownLists = (l, from) => {
+                for (const k of ['pts', 'tpts', 'cpts', 'gpts', 'apts', 'intervals',
+                    'polygonpts', 'svgs', 'annotations', 'track_layer_imgs', 'dps',
+                    'highlight_text', 'links']) {
+                    try {
+                        if (Array.isArray(from[k])) l[k] = from[k].slice();
+                    } catch (e) { }
+                }
+            };
+
+            let tl = this.track_layers.map((layer) => {
+                const l = copyTrackLayer(layer);
+                ownGrid(l, layer);
+                ownLists(l, layer);
+                return l;
+            });
             return tl;
         }
 
