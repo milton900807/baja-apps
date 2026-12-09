@@ -120,29 +120,35 @@ function (graph, genegraph_panel_layout, selectedTrack) {
             {
                 label: `Copy to new track`,
                 click: async (xwc, ywc) => {
-                    let { Track } = await exec('baja/bio/track.js')
-
-
+                    // THE SAME COPY THE Duplicate ITEM MAKES. This used Object.assign, which
+                    // copies the track's FIELDS and therefore shares the arrays they point at:
+                    // the copy's annotations, oligos, variants and structures were the
+                    // original's own lists. Deleting the benign variants from the copy deleted
+                    // them from the original, which is the one thing copying a track is for.
+                    // The orf had already been noticed and set to null for exactly this reason;
+                    // every other collection had the same problem and no such line.
+                    //
+                    // Track.copyTrack rebuilds each collection and re-points every item's
+                    // back-reference at the copy, and baja/bio/copy-track.js puts it on the
+                    // canvas and keeps the name unique. One copy, one implementation.
                     if (!selectedTrack) {
                         if (getSelectedTracks() != null && getSelectedTracks().length > 0)
                             selectedTrack = getSelectedTracks()[0]
                     }
+                    if (!selectedTrack) { try { graph.setMessage(' No track to copy. '); } catch (e) { } return; }
 
                     graph.pushOntoHistory();
                     start = -1;
                     end = -1;
-                    let index = 0;
-                    var foo = Object.assign(new Track(), selectedTrack);
-                    foo.track_layers = selectedTrack.copyLayers()
-                    foo.name = selectedTrack.name + '**'
-                    // The copy gets its OWN reading frame. Object.assign shares the source's orf object, so
-                    // re-translating either track (after a Mutate) rewrote the other's peptide as well.
-                    foo.orf = null;
-                    let t = await graph.addTrackJSON(foo);
-                    t.tgraph.yi = selectedTrack.tgraph.yi + 2;
-                    try { if (t && typeof t.generateORF === 'function') t.generateORF(); } catch (e) { }
+                    let r = null;
+                    try {
+                        r = await exec('baja/bio/copy-track.js', graph, selectedTrack, '', genegraph_panel_layout);
+                    } catch (e) {
+                        try { graph.setMessage(' Could not copy the track: ' + ((e && (e.message || e)) || 'it failed') + ' '); } catch (e2) { }
+                        return;
+                    }
+                    if (r && r.error) { try { graph.setMessage(' ' + r.error + ' '); } catch (e) { } return; }
                     try { if (graph.wake) graph.wake(); } catch (e) { }
-
                 },
                 move: () => {
                 }

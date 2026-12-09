@@ -3471,6 +3471,18 @@ fi
   # variant, so the planner followed that sentence to the module that cannot do it.
   # Behind it the rsID handoff dropped the text and reopened an empty form, so even
   # when reached it asked for the rsID a second time.
+  # ---- Duplicate and Move on the track menu itself ---------------------------------
+  #
+  # Both were reachable already, two steps in under Edit track, as "Copy to new track" and
+  # "Move track". They are among the things reached for most, so they go on the track menu,
+  # and Move gained the axis choice: the usual reason to move a track is to line it up with
+  # another, which means holding one coordinate still.
+  install_group "Duplicate and Move on the track menu" \
+    "baja/manchester/menu/move-axis.js:WHICH WAY A TRACK IS ALLOWED TO MOVE" \
+    "baja/manchester/menu/mouse-over-highlight.js:DUPLICATE, WHERE A HAND REACHES FOR IT" \
+    "baja/manchester/menu/mouse-over-highlight.js:MOVE, WITH AN AXIS" \
+    "baja/manchester/menu/edit-current-track.js:THE SAME COPY THE Duplicate ITEM MAKES"
+
   install_group "loading one variant by rsID" \
     "baja/data/prompt-variant.js:WITH TEXT, IT JUST DOES IT" \
     "baja/data/variant-from-prompt.js:The text goes WITH it" \

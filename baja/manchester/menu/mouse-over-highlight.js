@@ -4203,65 +4203,122 @@ function (graph, genegraph_panel_layout) {
                         move: () => { }
                     },
                     {
-                        label: 'Move track',
+                        // DUPLICATE, WHERE A HAND REACHES FOR IT. Copying a track was two
+                        // steps in: Edit track, then "Copy to new track". It is one of the
+                        // things done most often -- keep the original whole and cut the copy
+                        // down -- so it sits at the top level.
+                        //
+                        // baja/bio/copy-track.js does it, the same module the ask box uses,
+                        // and Track.copyTrack underneath rebuilds every collection rather
+                        // than sharing it. That matters here and is invisible until it bites:
+                        // a shallow copy shares the annotation and variant arrays, so cutting
+                        // the copy down cuts the original down with it, which is the one
+                        // thing duplicating a track is for.
+                        label: 'Duplicate',
+                        move: () => { },
                         click: async () => {
-                            // Enter move mode: click-drag anywhere on the canvas to
-                            // reposition this track freely (both axes). The position
-                            // persists on tgraph and the render loop repaints it.
-                            const moveTrack = selectedTrack;
-                            if (!moveTrack || !moveTrack.tgraph) { graph.setMessage(' No track to move.'); return; }
-                            graph.showSideMenu(null);
-                            graph.clearMouseListeners();
-                            // NOTE: do NOT call graph.selectOff() here — that would
-                            // deselect the track/annotations the user picked. Keep the
-                            // current selection intact while moving.
-                            graph.setMessage(' Move mode — click and drag to reposition "'
-                                + (moveTrack.name || 'track') + '".');
-                            // Freeze canvas panning while in move mode. FlexiGraph only
-                            // pans when graph.graph.mode === 'navigate', so take it off
-                            // navigate; each drag repositions the track, not the view.
-                            if (graph.graph) graph.graph.mode = 'move';
-                            // `armed` becomes true only on a real canvas mouse-DOWN that
-                            // happens AFTER these listeners exist. The menu-item click's
-                            // own mouse-up fires before any such press, so it is ignored
-                            // and the user still gets to drag.
-                            let dragging = false, armed = false, pushed = false, downx = 0, downy = 0, startXi = 0, startYi = 0;
-                            graph.addMouseDownListener((xwc, ywc) => {
-                                // Re-assert non-navigate BEFORE FlexiGraph's own mousedown
-                                // pan-anchor check runs, so this drag never pans the canvas.
-                                if (graph.graph) graph.graph.mode = 'move';
-                                dragging = true;
-                                armed = true;
-                                pushed = false;   // snapshot for undo on the first real move
-                                downx = xwc; downy = ywc;
-                                startXi = moveTrack.tgraph.xi;
-                                startYi = moveTrack.tgraph.yi;
-                                moveTrack.showResizeBar = true;
-                            });
-                            graph.addMouseMoveListener((xwc, ywc) => {
-                                if (!dragging) return;
-                                // Push the pre-move state onto the graph history exactly
-                                // once per drag (before the position changes) so Ctrl+Z
-                                // restores where the track was.
-                                if (!pushed) {
-                                    try { graph.pushOntoHistory(); } catch (e) { }
-                                    pushed = true;
-                                }
-                                moveTrack.tgraph.xi = startXi + (xwc - downx);
-                                moveTrack.tgraph.yi = startYi + (ywc - downy);
-                                try { moveTrack.tgraph.rescale(); } catch (e) { }
-                            });
-                            graph.addMouseUpListener((xwc, ywc) => {
-                                // Ignore the mouse-up from the menu click itself.
-                                if (!armed) return;
-                                dragging = false;
-                                moveTrack.showResizeBar = false;
-                                // Drop complete: leave move mode and restore normal
-                                // navigate (panning) + the mouse-over hover menu.
-                                if (graph.graph) graph.graph.mode = 'navigate';
+                            const t = selectedTrack
+                                || ((typeof getSelectedTracks === 'function' && (getSelectedTracks() || [])[0]) || null);
+                            if (!t) { graph.setMessage(' No track to duplicate. '); return; }
+                            try { graph.showSideMenu(null); } catch (e) { }
+                            try { graph.pushOntoHistory(); } catch (e) { }
+                            let r = null;
+                            try {
+                                r = await exec('baja/bio/copy-track.js', graph, t, '', genegraph_panel_layout);
+                            } catch (e) {
+                                graph.setMessage(' Could not duplicate ' + (t.name || 'the track')
+                                    + ': ' + ((e && (e.message || e)) || 'it failed') + ' ');
+                                return;
+                            }
+                            if (r && r.error) { graph.setMessage(' ' + r.error + ' '); return; }
+                            try { if (graph.wake) graph.wake(); } catch (e) { }
+                        }
+                    },
+                    {
+                        // MOVE, WITH AN AXIS. Moving a track was free on both axes, and the
+                        // usual reason to move one is to line it up with another -- which
+                        // means changing ONE of the two and holding the other still. Doing
+                        // that by hand on a trackpad is the fiddly part, so the axis is the
+                        // menu choice and the drag then cannot drift off it.
+                        //
+                        // One drag, parameterised. Three copies of this would have been three
+                        // places for the undo push, the mode freeze and the listener teardown
+                        // to drift apart, and the first two are what make it recoverable.
+                        label: 'Move \u25b8',
+                        move: () => { },
+                        click: async (scx, scy) => {
+                            // The axis rule and the names of the three choices live in one
+                            // module, so the drag and the menu cannot disagree about what
+                            // "vertically" means.
+                            const MV = await exec('baja/manchester/menu/move-axis.js');
+                            const startMove = (axis, how) => {
+                                const moveTrack = selectedTrack;
+                                if (!moveTrack || !moveTrack.tgraph) { graph.setMessage(' No track to move.'); return; }
+                                graph.showSideMenu(null);
                                 graph.clearMouseListeners();
-                                exec('baja/manchester/menu/mouse-over-highlight.js', graph, genegraph_panel_layout);
-                            });
+                                // NOTE: do NOT call graph.selectOff() here -- that would
+                                // deselect the track/annotations the user picked. Keep the
+                                // current selection intact while moving.
+                                graph.setMessage(' Move mode, ' + how + ' -- click and drag to reposition "'
+                                    + (moveTrack.name || 'track') + '".');
+                                // Freeze canvas panning while in move mode. FlexiGraph only
+                                // pans when graph.graph.mode === 'navigate', so take it off
+                                // navigate; each drag repositions the track, not the view.
+                                if (graph.graph) graph.graph.mode = 'move';
+                                // `armed` becomes true only on a real canvas mouse-DOWN that
+                                // happens AFTER these listeners exist. The menu-item click's
+                                // own mouse-up fires before any such press, so it is ignored
+                                // and the user still gets to drag.
+                                let dragging = false, armed = false, pushed = false, downx = 0, downy = 0, startXi = 0, startYi = 0;
+                                graph.addMouseDownListener((xwc, ywc) => {
+                                    // Re-assert non-navigate BEFORE FlexiGraph's own mousedown
+                                    // pan-anchor check runs, so this drag never pans the canvas.
+                                    if (graph.graph) graph.graph.mode = 'move';
+                                    dragging = true;
+                                    armed = true;
+                                    pushed = false;   // snapshot for undo on the first real move
+                                    downx = xwc; downy = ywc;
+                                    startXi = moveTrack.tgraph.xi;
+                                    startYi = moveTrack.tgraph.yi;
+                                    moveTrack.showResizeBar = true;
+                                });
+                                graph.addMouseMoveListener((xwc, ywc) => {
+                                    if (!dragging) return;
+                                    // Push the pre-move state onto the graph history exactly
+                                    // once per drag (before the position changes) so Ctrl+Z
+                                    // restores where the track was.
+                                    if (!pushed) {
+                                        try { graph.pushOntoHistory(); } catch (e) { }
+                                        pushed = true;
+                                    }
+                                    const at = MV.applyAxis(axis, { xi: startXi, yi: startYi },
+                                        { dx: xwc - downx, dy: ywc - downy });
+                                    moveTrack.tgraph.xi = at.xi;
+                                    moveTrack.tgraph.yi = at.yi;
+                                    try { moveTrack.tgraph.rescale(); } catch (e) { }
+                                });
+                                graph.addMouseUpListener((xwc, ywc) => {
+                                    // Ignore the mouse-up from the menu click itself.
+                                    if (!armed) return;
+                                    dragging = false;
+                                    moveTrack.showResizeBar = false;
+                                    // Drop complete: leave move mode and restore normal
+                                    // navigate (panning) + the mouse-over hover menu.
+                                    if (graph.graph) graph.graph.mode = 'navigate';
+                                    graph.clearMouseListeners();
+                                    exec('baja/manchester/menu/mouse-over-highlight.js', graph, genegraph_panel_layout);
+                                });
+                            };
+                            const items = (MV.AXES || []).map((a) => ({
+                                label: a.label, move: () => { }, click: () => startMove(a.key, a.how)
+                            }));
+                            try {
+                                Promise.resolve(exec('baja/manchester/menu/popup-menu.js', graph, items, scx || 0, scy || 0,
+                                    { modal: true, title: 'Move' }))
+                                    .catch(() => { try { graph.showSideMenu(items, null, 'Move \u25b8'); } catch (e) { } });
+                            } catch (e) {
+                                try { graph.showSideMenu(items, null, 'Move \u25b8'); } catch (e2) { }
+                            }
                         }
                     },
                     {
@@ -6049,9 +6106,9 @@ function (graph, genegraph_panel_layout) {
                 // Mark the top-level items that open a SUBMENU with ▸ (Compounds ▸ / Variants ▸
                 // already carry it) so every submenu reads consistently; orderMenu then groups them
                 // first. (Leaf actions like Move track / Properties / Delete are left unmarked.)
-                const __trackSubmenus = { 'Layers': 1, 'Data Layers': 1, 'Sequence': 1, 'Go to...': 1, 'Go to': 1, 'Machine Learning Models': 1 };
+                const __trackSubmenus = { 'Layers': 1, 'Data Layers': 1, 'Sequence': 1, 'Go to...': 1, 'Go to': 1, 'Machine Learning Models': 1, 'Move': 1 };
                 for (const it of track_list) { try { const l = ('' + (it && it.label || '')).trim(); if (__trackSubmenus[l] && !/[▸►]/.test(l)) it.label = l.replace(/\.\.\.$/, '') + ' ▸'; } catch (e) { } }
-                const __trackItemLabels = ['Change track name', 'Track display ▸', 'Move track', 'Modify\u2026', 'Machine Learning Models \u25b8', 'Protein domains (CDD) \u25b8', 'Fold protein', 'BLAST against UniProt', 'Convert to mRNA', 'Convert to protein', 'Copy to new track', 'Edit track',
+                const __trackItemLabels = ['Duplicate', 'Move \u25b8', 'Change track name', 'Track display ▸', 'Modify\u2026', 'Machine Learning Models \u25b8', 'Protein domains (CDD) \u25b8', 'Fold protein', 'BLAST against UniProt', 'Convert to mRNA', 'Convert to protein', 'Copy to new track', 'Edit track',
                     'Layers ▸', 'Data Layers ▸', 'Compounds ▸', 'Variants ▸', 'Sequence ▸', 'Go to ▸', 'Synthesis cost',
                     'Highlight sequence motif', 'Protein', 'Properties', 'Delete track'];
                 // An item whose LABEL is computed -- "Fold protein (AlphaFold, 110 aa)..." --
@@ -6105,7 +6162,9 @@ function (graph, genegraph_panel_layout) {
                 };
                 try {
                     const __groups = [
-                        ['Edit track', ['Change track name', 'Move track', 'Modify\u2026',
+                        // Duplicate and Move are NOT listed here: they are top-level now, and
+                        // a label named in a group is pulled into it.
+                        ['Edit track', ['Change track name', 'Modify\u2026',
                             'Copy to new track', 'Edit track', 'Track display \u25b8',
                             'Properties', 'Delete track']],
                         ['Convert', ['Convert to mRNA', 'Convert to protein']],
