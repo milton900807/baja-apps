@@ -1,0 +1,1056 @@
+{
+ "name": "BajaNMD-variant",
+ "version": "1.0",
+ "predicts": "NMD efficiency as a fraction of full decay, 0 to 1",
+ "combine": "last exon -> 0 (a rule: no experiment here covers it); otherwise the product of the regime fractions that apply, each clipped to 0..1",
+ "source": {
+  "paper": "Veiner et al. 2026, Quantitative prediction of nonsense-mediated mRNA decay across human genes by genomic language model and large-scale mutational scanning",
+  "repo": "https://github.com/Vejni/NMDetectiveAI",
+  "commit": "3c04f01",
+  "licence": "MIT"
+ },
+ "regimes": {
+  "start_proximal": {
+   "base": 1.031228,
+   "features": {
+    "dist_start": {
+     "t": [
+      4.5,
+      55.5,
+      61.5,
+      64.5,
+      67.5,
+      70.5,
+      73.5,
+      76.5,
+      79.5,
+      85.5,
+      88.5,
+      91.5,
+      94.5,
+      103.5,
+      106.5,
+      109.5,
+      115.5,
+      118.5,
+      121.5,
+      124.5,
+      127.5,
+      130.5,
+      136.5,
+      139.5,
+      142.5,
+      148.5,
+      157.5,
+      160.5,
+      163.5,
+      169.5,
+      172.5,
+      175.5,
+      181.5,
+      184.5,
+      187.5,
+      190.5,
+      193.5,
+      205.5,
+      211.5,
+      214.5
+     ],
+     "v": [
+      -1.006707,
+      -1.002314,
+      -0.980127,
+      -0.978804,
+      -0.926241,
+      -0.882051,
+      -0.840355,
+      -0.798894,
+      -0.783521,
+      -0.744452,
+      -0.722551,
+      -0.632665,
+      -0.595297,
+      -0.574455,
+      -0.472989,
+      -0.42569,
+      -0.403757,
+      -0.357419,
+      -0.354999,
+      -0.336061,
+      -0.303012,
+      -0.271308,
+      -0.254394,
+      -0.251093,
+      -0.211059,
+      -0.204078,
+      -0.180305,
+      -0.172105,
+      -0.170752,
+      -0.155843,
+      -0.15087,
+      -0.147249,
+      -0.084379,
+      -0.076415,
+      -0.04968,
+      -0.04094,
+      -0.037817,
+      -0.034735,
+      -0.025879,
+      -0.02156,
+      0.0
+     ]
+    },
+    "m1_A": {
+     "t": [
+      0.0
+     ],
+     "v": [
+      0.026417,
+      0.0
+     ]
+    },
+    "m1_F": {
+     "t": [
+      0.0
+     ],
+     "v": [
+      0.032721,
+      0.0
+     ]
+    },
+    "m1_G": {
+     "t": [
+      0.0
+     ],
+     "v": [
+      -0.125794,
+      0.0
+     ]
+    },
+    "m1_H": {
+     "t": [
+      0.0
+     ],
+     "v": [
+      0.003217,
+      0.0
+     ]
+    },
+    "m1_M": {
+     "t": [
+      0.0
+     ],
+     "v": [
+      0.042774,
+      0.0
+     ]
+    },
+    "m1_P": {
+     "t": [
+      0.0
+     ],
+     "v": [
+      -0.018893,
+      0.0
+     ]
+    },
+    "m1_Q": {
+     "t": [
+      0.0
+     ],
+     "v": [
+      0.023775,
+      0.0
+     ]
+    },
+    "m1_R": {
+     "t": [
+      0.0
+     ],
+     "v": [
+      -0.006518,
+      0.0
+     ]
+    },
+    "m1_S": {
+     "t": [
+      0.0
+     ],
+     "v": [
+      -0.038665,
+      0.0
+     ]
+    },
+    "m1_T": {
+     "t": [
+      0.0
+     ],
+     "v": [
+      -0.094757,
+      0.0
+     ]
+    },
+    "m1_Y": {
+     "t": [
+      0.0
+     ],
+     "v": [
+      0.007519,
+      0.0
+     ]
+    },
+    "next_atg": {
+     "t": [
+      31.5,
+      36.0,
+      40.5,
+      42.0,
+      43.5,
+      45.0,
+      51.0,
+      57.0,
+      58.5,
+      63.0,
+      64.5,
+      84.0,
+      90.0,
+      114.0,
+      124.5,
+      138.0,
+      139.5,
+      141.0,
+      147.0,
+      148.5
+     ],
+     "v": [
+      0.163292,
+      0.153511,
+      0.145689,
+      0.142748,
+      0.136603,
+      0.128214,
+      0.116555,
+      0.113692,
+      0.110691,
+      0.108694,
+      0.106368,
+      0.098886,
+      0.0919,
+      0.088391,
+      0.079939,
+      0.07818,
+      0.071204,
+      0.06862,
+      0.01999,
+      0.0012,
+      0.0
+     ]
+    },
+    "next_kozak": {
+     "t": [
+      0.0
+     ],
+     "v": [
+      -0.002283,
+      0.0
+     ]
+    }
+   },
+   "neutral": {
+    "dist_start": -0.526807,
+    "m1_A": 0.024395,
+    "m1_F": 0.031589,
+    "m1_G": -0.117406,
+    "m1_H": 0.003137,
+    "m1_M": 0.042111,
+    "m1_P": -0.017716,
+    "m1_Q": 0.022523,
+    "m1_R": -0.006141,
+    "m1_S": -0.035316,
+    "m1_T": -0.090815,
+    "m1_Y": 0.007365,
+    "next_atg": 0.079717,
+    "next_kozak": -0.001343
+   },
+   "n": 7605,
+   "range": {
+    "dist_start": [
+     3.0,
+     246.0
+    ],
+    "next_atg": [
+     4.0,
+     150.0
+    ],
+    "next_kozak": [
+     0.0,
+     2.0
+    ]
+   }
+  },
+  "penultimate_exon": {
+   "base": 1.045621,
+   "features": {
+    "dist_junction": {
+     "t": [
+      34.5,
+      43.5,
+      46.5,
+      49.5,
+      52.5,
+      55.5,
+      58.5,
+      61.5,
+      70.5,
+      73.5,
+      76.5,
+      85.5,
+      91.5,
+      217.5
+     ],
+     "v": [
+      -0.821388,
+      -0.820442,
+      -0.806418,
+      -0.500209,
+      -0.355545,
+      -0.259313,
+      -0.246134,
+      -0.22776,
+      -0.181193,
+      -0.138558,
+      -0.131594,
+      -0.126385,
+      -0.025415,
+      -0.002511,
+      0.0
+     ]
+    },
+    "stop_UAA": {
+     "t": [
+      0.0
+     ],
+     "v": [
+      0.000897,
+      0.0
+     ]
+    },
+    "stop_UAG": {
+     "t": [
+      0.0
+     ],
+     "v": [
+      -0.10029,
+      0.0
+     ]
+    },
+    "stop_UGA": {
+     "t": [
+      0.0
+     ],
+     "v": [
+      0.052585,
+      0.0
+     ]
+    }
+   },
+   "neutral": {
+    "dist_junction": -0.192522,
+    "stop_UAA": 0.000598,
+    "stop_UAG": -0.068249,
+    "stop_UGA": 0.034343
+   },
+   "n": 445,
+   "range": {
+    "dist_junction": [
+     12.0,
+     243.0
+    ]
+   }
+  },
+  "long_exon": {
+   "base": 0.029201,
+   "features": {
+    "to_end": {
+     "t": [
+      88.0,
+      251.5,
+      302.5,
+      338.5,
+      370.0,
+      874.0,
+      964.0,
+      1165.0,
+      1241.5,
+      2197.0
+     ],
+     "v": [
+      0.565648,
+      0.562719,
+      0.47852,
+      0.352534,
+      0.236587,
+      0.22503,
+      0.176247,
+      0.125373,
+      0.116146,
+      0.051102,
+      0.0
+     ]
+    },
+    "exon_len": {
+     "t": [
+      875.0,
+      1250.0,
+      2000.0,
+      2750.0,
+      3213.0
+     ],
+     "v": [
+      0.490331,
+      0.487143,
+      0.440831,
+      0.187823,
+      0.14291,
+      0.0
+     ]
+    },
+    "stop_UAA": {
+     "t": [
+      0.0
+     ],
+     "v": [
+      -6.9e-05,
+      0.0
+     ]
+    },
+    "stop_UAG": {
+     "t": [
+      0.0
+     ],
+     "v": [
+      -0.023409,
+      0.0
+     ]
+    },
+    "stop_UGA": {
+     "t": [
+      0.0
+     ],
+     "v": [
+      0.038308,
+      0.0
+     ]
+    }
+   },
+   "neutral": {
+    "to_end": 0.206814,
+    "exon_len": 0.240215,
+    "stop_UAA": -4.6e-05,
+    "stop_UAG": -0.015565,
+    "stop_UGA": 0.025517
+   },
+   "n": 893,
+   "range": {
+    "to_end": [
+     76.0,
+     3391.0
+    ],
+    "exon_len": [
+     125.0,
+     3426.0
+    ]
+   }
+  }
+ },
+ "validation": {
+  "start_proximal": {
+   "held_out": "five folds, whole genes held out",
+   "genes": 96,
+   "model": {
+    "r2": 0.494,
+    "spearman": 0.661,
+    "mae": 0.308,
+    "n": 7605
+   },
+   "distance_only": {
+    "r2": 0.471,
+    "spearman": 0.638,
+    "mae": 0.316,
+    "n": 7605
+   },
+   "rule_150nt": {
+    "r2": 0.279,
+    "spearman": 0.535,
+    "mae": 0.384,
+    "n": 7605
+   },
+   "replicate_spearman_one_vs_other_two": 0.814,
+   "anchors": {
+    "no_decay": 1.04040402471874,
+    "full_decay": -1.03378247389038
+   },
+   "table_check_max_abs_error": 1.7e-06
+  },
+  "penultimate_exon": {
+   "held_out": "fitted on one gene, tested on the other (ATP7A, BRCA1)",
+   "model": {
+    "r2": 0.644,
+    "spearman": 0.579,
+    "mae": 0.175,
+    "n": 445
+   },
+   "rule_50nt": {
+    "r2": 0.629,
+    "spearman": 0.627,
+    "mae": 0.179,
+    "n": 445
+   },
+   "anchors": {
+    "full_decay_by_gene": {
+     "ATP7A": -1.1431,
+     "BRCA1": -1.1896
+    },
+    "no_decay": 0.0
+   },
+   "table_check_max_abs_error": 8e-07
+  },
+  "long_exon": {
+   "held_out": "one exon length left out at a time, of [125, 250, 500, 750, 1000, 1500, 2500, 3000, 3426]; one gene (BRCA1)",
+   "model": {
+    "r2": 0.414,
+    "spearman": 0.575,
+    "mae": 0.243,
+    "n": 893
+   },
+   "rule_407nt": {
+    "r2": -0.105,
+    "spearman": 0.197,
+    "mae": 0.357,
+    "n": 893
+   },
+   "anchors": {
+    "full_decay": -0.919216465,
+    "no_decay": 0.0
+   },
+   "table_check_max_abs_error": 1.3e-06
+  },
+  "disputed_calls": {
+   "what": "2,147 gnomAD stops the authors list because the rule tree and NMDetective-AI call them differently. By construction the rule tree agrees with the deep model on none. Position only: this table has no sequence, so the context terms are at their means.",
+   "agree_with_deep_model": 0.674,
+   "spearman_with_deep_model": 0.057,
+   "by_rule_category": {
+    "55-nt rule": {
+     "n": 73,
+     "agree_with_deep_model": 0.685
+    },
+    "Last exon": {
+     "n": 11,
+     "agree_with_deep_model": 0.0
+    },
+    "Long exon": {
+     "n": 1047,
+     "agree_with_deep_model": 0.995
+    },
+    "Rule triggering": {
+     "n": 631,
+     "agree_with_deep_model": 0.0
+    },
+    "Start-proximal": {
+     "n": 385,
+     "agree_with_deep_model": 0.922
+    }
+   }
+  }
+ },
+ "test_vectors": [
+  {
+   "in": {
+    "n_exons": 12,
+    "exon_index": 4,
+    "exon_len": 180,
+    "to_end": 95,
+    "dist_start": 640,
+    "stop_type": "UGA"
+   },
+   "out": {
+    "efficiency": 1.0,
+    "regime": "trigger",
+    "parts": {
+     "long_exon": 1.0
+    }
+   }
+  },
+  {
+   "in": {
+    "n_exons": 12,
+    "exon_index": 4,
+    "exon_len": 180,
+    "to_end": 95,
+    "dist_start": 640,
+    "seq": "GGCTAAGATGGCAGCA",
+    "stop": 3
+   },
+   "out": {
+    "efficiency": 1.0,
+    "regime": "trigger",
+    "parts": {
+     "long_exon": 1.0
+    }
+   }
+  },
+  {
+   "in": {
+    "n_exons": 12,
+    "exon_index": 4,
+    "exon_len": 180,
+    "to_end": 95,
+    "dist_start": 60,
+    "stop_type": "UGA"
+   },
+   "out": {
+    "efficiency": 0.0,
+    "regime": "start_proximal",
+    "parts": {
+     "start_proximal": 0.0,
+     "long_exon": 1.0
+    }
+   }
+  },
+  {
+   "in": {
+    "n_exons": 12,
+    "exon_index": 4,
+    "exon_len": 180,
+    "to_end": 95,
+    "dist_start": 60,
+    "seq": "GGCTAAGATGGCAGCA",
+    "stop": 3
+   },
+   "out": {
+    "efficiency": 0.192,
+    "regime": "start_proximal",
+    "parts": {
+     "start_proximal": 0.192,
+     "long_exon": 1.0
+    }
+   }
+  },
+  {
+   "in": {
+    "n_exons": 12,
+    "exon_index": 4,
+    "exon_len": 180,
+    "to_end": 95,
+    "dist_start": 120,
+    "stop_type": "UGA"
+   },
+   "out": {
+    "efficiency": 0.6183,
+    "regime": "start_proximal",
+    "parts": {
+     "start_proximal": 0.6183,
+     "long_exon": 1.0
+    }
+   }
+  },
+  {
+   "in": {
+    "n_exons": 12,
+    "exon_index": 4,
+    "exon_len": 180,
+    "to_end": 95,
+    "dist_start": 120,
+    "seq": "GGCTAAGATGGCAGCA",
+    "stop": 3
+   },
+   "out": {
+    "efficiency": 0.8171,
+    "regime": "start_proximal",
+    "parts": {
+     "start_proximal": 0.8171,
+     "long_exon": 1.0
+    }
+   }
+  },
+  {
+   "in": {
+    "n_exons": 6,
+    "exon_index": 4,
+    "exon_len": 200,
+    "to_end": 20,
+    "dist_start": 900,
+    "stop_type": "UGA"
+   },
+   "out": {
+    "efficiency": 0.1248,
+    "regime": "penultimate_exon",
+    "parts": {
+     "penultimate_exon": 0.1248
+    }
+   }
+  },
+  {
+   "in": {
+    "n_exons": 6,
+    "exon_index": 4,
+    "exon_len": 200,
+    "to_end": 20,
+    "dist_start": 900,
+    "seq": "GGCTAAGATGGCAGCA",
+    "stop": 3
+   },
+   "out": {
+    "efficiency": 0.1765,
+    "regime": "penultimate_exon",
+    "parts": {
+     "penultimate_exon": 0.1765
+    }
+   }
+  },
+  {
+   "in": {
+    "n_exons": 6,
+    "exon_index": 4,
+    "exon_len": 200,
+    "to_end": 45,
+    "dist_start": 900,
+    "stop_type": "UGA"
+   },
+   "out": {
+    "efficiency": 0.1398,
+    "regime": "penultimate_exon",
+    "parts": {
+     "penultimate_exon": 0.1398
+    }
+   }
+  },
+  {
+   "in": {
+    "n_exons": 6,
+    "exon_index": 4,
+    "exon_len": 200,
+    "to_end": 45,
+    "dist_start": 900,
+    "seq": "GGCTAAGATGGCAGCA",
+    "stop": 3
+   },
+   "out": {
+    "efficiency": 0.1915,
+    "regime": "penultimate_exon",
+    "parts": {
+     "penultimate_exon": 0.1915
+    }
+   }
+  },
+  {
+   "in": {
+    "n_exons": 6,
+    "exon_index": 4,
+    "exon_len": 200,
+    "to_end": 70,
+    "dist_start": 900,
+    "stop_type": "UGA"
+   },
+   "out": {
+    "efficiency": 0.765,
+    "regime": "penultimate_exon",
+    "parts": {
+     "penultimate_exon": 0.765
+    }
+   }
+  },
+  {
+   "in": {
+    "n_exons": 6,
+    "exon_index": 4,
+    "exon_len": 200,
+    "to_end": 70,
+    "dist_start": 900,
+    "seq": "GGCTAAGATGGCAGCA",
+    "stop": 3
+   },
+   "out": {
+    "efficiency": 0.8167,
+    "regime": "penultimate_exon",
+    "parts": {
+     "penultimate_exon": 0.8167
+    }
+   }
+  },
+  {
+   "in": {
+    "n_exons": 6,
+    "exon_index": 4,
+    "exon_len": 200,
+    "to_end": 150,
+    "dist_start": 900,
+    "stop_type": "UGA"
+   },
+   "out": {
+    "efficiency": 0.9437,
+    "regime": "trigger",
+    "parts": {
+     "penultimate_exon": 0.9437,
+     "long_exon": 1.0
+    }
+   }
+  },
+  {
+   "in": {
+    "n_exons": 6,
+    "exon_index": 4,
+    "exon_len": 200,
+    "to_end": 150,
+    "dist_start": 900,
+    "seq": "GGCTAAGATGGCAGCA",
+    "stop": 3
+   },
+   "out": {
+    "efficiency": 0.9954,
+    "regime": "trigger",
+    "parts": {
+     "penultimate_exon": 0.9954,
+     "long_exon": 1.0
+    }
+   }
+  },
+  {
+   "in": {
+    "n_exons": 8,
+    "exon_index": 2,
+    "exon_len": 1500,
+    "to_end": 1200,
+    "dist_start": 700,
+    "stop_type": "UGA"
+   },
+   "out": {
+    "efficiency": 0.5627,
+    "regime": "long_exon",
+    "parts": {
+     "long_exon": 0.5627
+    }
+   }
+  },
+  {
+   "in": {
+    "n_exons": 8,
+    "exon_index": 2,
+    "exon_len": 1500,
+    "to_end": 1200,
+    "dist_start": 700,
+    "seq": "GGCTAAGATGGCAGCA",
+    "stop": 3
+   },
+   "out": {
+    "efficiency": 0.6011,
+    "regime": "long_exon",
+    "parts": {
+     "long_exon": 0.6011
+    }
+   }
+  },
+  {
+   "in": {
+    "n_exons": 8,
+    "exon_index": 2,
+    "exon_len": 3000,
+    "to_end": 2500,
+    "dist_start": 700,
+    "stop_type": "UGA"
+   },
+   "out": {
+    "efficiency": 0.1486,
+    "regime": "long_exon",
+    "parts": {
+     "long_exon": 0.1486
+    }
+   }
+  },
+  {
+   "in": {
+    "n_exons": 8,
+    "exon_index": 2,
+    "exon_len": 3000,
+    "to_end": 2500,
+    "dist_start": 700,
+    "seq": "GGCTAAGATGGCAGCA",
+    "stop": 3
+   },
+   "out": {
+    "efficiency": 0.187,
+    "regime": "long_exon",
+    "parts": {
+     "long_exon": 0.187
+    }
+   }
+  },
+  {
+   "in": {
+    "n_exons": 8,
+    "exon_index": 2,
+    "exon_len": 3000,
+    "to_end": 300,
+    "dist_start": 3100,
+    "stop_type": "UGA"
+   },
+   "out": {
+    "efficiency": 0.6272,
+    "regime": "long_exon",
+    "parts": {
+     "long_exon": 0.6272
+    }
+   }
+  },
+  {
+   "in": {
+    "n_exons": 8,
+    "exon_index": 2,
+    "exon_len": 3000,
+    "to_end": 300,
+    "dist_start": 3100,
+    "seq": "GGCTAAGATGGCAGCA",
+    "stop": 3
+   },
+   "out": {
+    "efficiency": 0.6655,
+    "regime": "long_exon",
+    "parts": {
+     "long_exon": 0.6655
+    }
+   }
+  },
+  {
+   "in": {
+    "n_exons": 8,
+    "exon_index": 7,
+    "exon_len": 300,
+    "to_end": 100,
+    "dist_start": 2000,
+    "stop_type": "UGA"
+   },
+   "out": {
+    "efficiency": 0.0,
+    "regime": "last_exon",
+    "parts": {}
+   }
+  },
+  {
+   "in": {
+    "n_exons": 8,
+    "exon_index": 7,
+    "exon_len": 300,
+    "to_end": 100,
+    "dist_start": 2000,
+    "seq": "GGCTAAGATGGCAGCA",
+    "stop": 3
+   },
+   "out": {
+    "efficiency": 0.0,
+    "regime": "last_exon",
+    "parts": {}
+   }
+  },
+  {
+   "in": {
+    "n_exons": 1,
+    "exon_index": 0,
+    "exon_len": 900,
+    "to_end": 400,
+    "dist_start": 300,
+    "stop_type": "UGA"
+   },
+   "out": {
+    "efficiency": 0.0,
+    "regime": "single_exon",
+    "parts": {}
+   }
+  },
+  {
+   "in": {
+    "n_exons": 1,
+    "exon_index": 0,
+    "exon_len": 900,
+    "to_end": 400,
+    "dist_start": 300,
+    "seq": "GGCTAAGATGGCAGCA",
+    "stop": 3
+   },
+   "out": {
+    "efficiency": 0.0,
+    "regime": "single_exon",
+    "parts": {}
+   }
+  },
+  {
+   "in": {
+    "n_exons": 9,
+    "exon_index": 1,
+    "exon_len": 110,
+    "to_end": 60,
+    "dist_start": 30,
+    "stop_type": "UGA"
+   },
+   "out": {
+    "efficiency": 0.0,
+    "regime": "start_proximal",
+    "parts": {
+     "start_proximal": 0.0
+    }
+   }
+  },
+  {
+   "in": {
+    "n_exons": 9,
+    "exon_index": 1,
+    "exon_len": 110,
+    "to_end": 60,
+    "dist_start": 30,
+    "seq": "GGCTAAGATGGCAGCA",
+    "stop": 3
+   },
+   "out": {
+    "efficiency": 0.1698,
+    "regime": "start_proximal",
+    "parts": {
+     "start_proximal": 0.1698
+    }
+   }
+  },
+  {
+   "in": {
+    "n_exons": 9,
+    "exon_index": 7,
+    "exon_len": 2600,
+    "to_end": 2000,
+    "dist_start": 5000,
+    "stop_type": "UGA"
+   },
+   "out": {
+    "efficiency": 0.2446,
+    "regime": "long_exon",
+    "parts": {
+     "long_exon": 0.2446
+    }
+   }
+  },
+  {
+   "in": {
+    "n_exons": 9,
+    "exon_index": 7,
+    "exon_len": 2600,
+    "to_end": 2000,
+    "dist_start": 5000,
+    "seq": "GGCTAAGATGGCAGCA",
+    "stop": 3
+   },
+   "out": {
+    "efficiency": 0.283,
+    "regime": "long_exon",
+    "parts": {
+     "long_exon": 0.283
+    }
+   }
+  }
+ ]
+}
