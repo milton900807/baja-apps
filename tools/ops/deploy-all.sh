@@ -3484,7 +3484,9 @@ fi
   # dead. Every collection was read as x && x.length > 0 and then iterated, and a JSON
   # string passes that test and iterates its characters.
   install_group "a saved track whose collections arrived as strings" \
-    "baja/bio/load-track.js:A COLLECTION THAT ARRIVED AS A STRING IS NOT A LIST OF CHARACTERS"
+    "flexigraph/list-of.js:A COLLECTION THAT ARRIVED AS A STRING IS NOT A LIST OF CHARACTERS" \
+    "flexigraph/gene.js:A SAVED COLLECTION THAT IS A STRING, not a list of its characters" \
+    "baja/bio/load-track.js:the loading is"
 
   install_group "Duplicate and Move on the track menu" \
     "baja/manchester/menu/move-axis.js:WHICH WAY A TRACK IS ALLOWED TO MOVE" \

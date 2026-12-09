@@ -5,6 +5,8 @@ function (progress, options) {
             progress(5)
         }
         const ORANGE = "rgb(1, 12, 110)";
+        // A SAVED COLLECTION THAT IS A STRING, not a list of its characters. See the module.
+        let listOf = await exec('flexigraph/list-of.js')
         let CanvasToSVGProxy = await exec('flexigraph/svg-canvas.js')
         const HM = await exec('baja/history/HM.js')
         let Oligo = await exec('flexigraph/oligo.js')
@@ -3867,9 +3869,10 @@ function (progress, options) {
 
                     }
 
-                    if (js.track_layers != null && js.track_layers.length > 0) {
+                    const __layers = listOf(js.track_layers, 'track_layers');
+                    if (__layers.length > 0) {
                         let tlayers = []
-                        for (let tl of js.track_layers) {
+                        for (let tl of __layers) {
 
                             // ONE DISPATCH, in baja/bio/rehydrate-layer.js. The chain that used
                             // to be here led with `if (!tl.attribution_type)`, which is true for
@@ -3888,16 +3891,18 @@ function (progress, options) {
 
                             } else {
                                 track_layer.svgs = []
-                                if (tl.svgs && tl.svgs.length > 0) {
-                                    for (let tli of tl.svgs) {
+                                const __svgs = listOf(tl.svgs, 'a layer svgs');
+                                if (__svgs.length > 0) {
+                                    for (let tli of __svgs) {
                                         track_layer.svgs.push(tli)
                                     }
                                 }
                             }
                             track_layer.tgraph = Object.assign(new MGrid(), tl.tgraph)
                             let tann = []
-                            if (tl.annotations && tl.annotations.length > 0) {
-                                for (let __a of tl.annotations) {
+                            const __tann = listOf(tl.annotations, 'a layer annotations');
+                            if (__tann.length > 0) {
+                                for (let __a of __tann) {
                                     if (__a.type === 'NMD') {
                                         __a.shapeFunction = getIon(shapes[__a.type])
                                         tann.push(Object.assign(new NMDAnnotation(), __a))
@@ -3914,8 +3919,9 @@ function (progress, options) {
                     }
 
                     let annn = []
-                    if (js.annotations && js.annotations.length > 0) {
-                        for (let a of js.annotations) {
+                    const __ann = listOf(js.annotations, 'annotations');
+                    if (__ann.length > 0) {
+                        for (let a of __ann) {
                             if (a.type === 'NMD') {
                                 a.shapeFunction = getIon(shapes[a.type])
                                 annn.push(Object.assign(new NMDAnnotation(), a))
@@ -3931,7 +3937,8 @@ function (progress, options) {
                     }
 
                     let o = []
-                    if (js.oligos && js.oligos.length > 0 && js.oligos[0]) {
+                    const __olig = listOf(js.oligos, 'oligos');
+                    if (__olig.length > 0 && __olig[0]) {
                         // Files saved between 2026-09-10 19:14 and the fix carry a serialiser
                         // artefact: a compound flagged as a duplicate sequence had an enumerable
                         // __dupGroup array holding its partners, so the seen-set serialiser met a
@@ -3945,8 +3952,8 @@ function (progress, options) {
                         const __recovered = [];
                         const __ids = new Set();
                         const __isCompound = (a) => a && typeof a === 'object' && !Array.isArray(a) && (a.type != null || a.sequence != null || a.synthesisSequence != null);
-                        for (const a of js.oligos) { if (__isCompound(a) && a.id != null) __ids.add('' + a.id); }
-                        for (const a of js.oligos) {
+                        for (const a of __olig) { if (__isCompound(a) && a.id != null) __ids.add('' + a.id); }
+                        for (const a of __olig) {
                             if (!__isCompound(a)) continue;
                             const g = a.__dupGroup;
                             if (Array.isArray(g)) {
@@ -3961,7 +3968,7 @@ function (progress, options) {
                             }
                             try { delete a.__dupGroup; } catch (e2) { }
                         }
-                        const __list = js.oligos.filter(__isCompound).concat(__recovered);
+                        const __list = __olig.filter(__isCompound).concat(__recovered);
                         if (__recovered.length) {
                             try { console.warn('[state] restored ' + __recovered.length + ' compound(s) displaced by a duplicate-group serialiser artefact.'); } catch (e) { }
                         }
@@ -4014,8 +4021,9 @@ function (progress, options) {
                         }
                     }
                     let sids = [];
-                    if (js.snpindels && js.snpindels.length > 0 && js.snpindels[0]) {
-                        for (let sid of js.snpindels) {
+                    const __snps = listOf(js.snpindels, 'snpindels');
+                    if (__snps.length > 0 && __snps[0]) {
+                        for (let sid of __snps) {
                             if (sid.type === 'mutation-annotation') {
                                 let s = new MutationAnnotation(sid.type, sid.xi, sid.xf, sid.name, sid.phase, sid.transcriptStrand, sid.id, sid.phaseset)
                                 if (s.setAnnotation)
@@ -4041,8 +4049,9 @@ function (progress, options) {
                     }
 
                     let struct = [];
-                    if (js.structures && js.structures.length > 0 && js.structures[0]) {
-                        for (let strc of js.structures) {
+                    const __strs = listOf(js.structures, 'structures');
+                    if (__strs.length > 0 && __strs[0]) {
+                        for (let strc of __strs) {
                             let rna = new RNASecondaryStructure(strc.name, strc.xi, strc.xf, strc.sequence, strc.strand);
                             rna.pos = strc.pos;
                             rna.tgraph.xi = strc.tgraph.xi;
@@ -4118,15 +4127,23 @@ function (progress, options) {
                 var foo = Object.assign(new Track(), js);
 
                 let annn = []
-                if (foo.annotations && foo.annotations.length > 0) {
-                    for (let a of foo.annotations) {
+                const __fann = listOf(foo.annotations, 'annotations');
+                if (__fann.length > 0) {
+                    for (let a of __fann) {
                         a.shapeFunction = getIon(shapes[a.type])
                         annn.push(Object.assign(new Annotation(), a))
                     }
                 }
                 let o = []
-                if (foo.oligos && foo.oligos.length > 0 && foo.oligos[0]) {
-                    for (let a of js.oligos) {
+                // The guard asks foo.oligos and the loop reads js.oligos. They are the same
+                // list on every track that gets here, since foo is assigned from js, but they
+                // are not the same EXPRESSION: a track with one and not the other either
+                // loads nothing or throws. Both are made safe here and the mismatch is left
+                // exactly as it behaves, rather than quietly changed under a crash fix.
+                const __fo = listOf(foo.oligos, 'oligos');
+                const __jo = listOf(js.oligos, 'oligos');
+                if (__fo.length > 0 && __fo[0]) {
+                    for (let a of __jo) {
                         if (a != null) {
 
                             if (a.type === 'amplicon') {

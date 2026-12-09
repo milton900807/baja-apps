@@ -1,5 +1,8 @@
 // A SAVED TRACK WHOSE COLLECTIONS ARRIVED AS STRINGS STILL LOADS.
 //
+// The collection that threw was a track LAYER's annotations, in flexigraph/gene.js, which
+// keeps its own copy of the loading. Both loaders now read through one helper.
+//
 //     node tools/test/load-track-string-collections.js
 //
 // Reported as scrolling having stopped, with this in the console:
@@ -119,6 +122,43 @@ const base = () => ({ name: 'T', xi: 0, xf: 1000, y: 0, strand: 1, sequence: 'A'
             ok(warnings.some((w) => /not a list/.test(w)),
                'and says it left it empty');
         }
+    }
+
+    // ---- THE FILE THAT ACTUALLY THREW -------------------------------------------------
+    //
+    // The console named it, and it was not this loader. "debubg" is load-track.js at VM241,
+    // while the throw was VM217:6603, and VM217 is the module that logs "update graph" at
+    // 4718: flexigraph/gene.js, which carries its own copy of the loading. Subtract the
+    // 2698-line prelude and 6603 lands on `__a.shapeFunction` inside the loop over a track
+    // LAYER's annotations. Aiming the fix at load-track.js alone would have left the crash
+    // exactly where it was.
+    //
+    // Running gene.js here means standing up a canvas, so what is checked is that it reads
+    // every collection through the shared helper rather than iterating the raw value.
+    {
+        const g = fs.readFileSync('flexigraph/gene.js', 'utf8');
+        ok(/exec\('flexigraph\/list-of\.js'\)/.test(g),
+           'gene.js takes the same helper');
+        for (const [expr, what] of [
+            ["listOf(tl.annotations", "a layer's annotations, which is the one that threw"],
+            ["listOf(js.annotations", 'the track annotations'],
+            ["listOf(js.track_layers", 'the layers'],
+            ["listOf(tl.svgs", "a layer's svgs"],
+            ["listOf(js.oligos", 'the oligos'],
+            ["listOf(js.snpindels", 'the variants'],
+            ["listOf(js.structures", 'the structures'],
+        ]) ok(g.indexOf(expr) >= 0, 'gene.js reads ' + what + ' through it');
+
+        // And no raw iteration of those collections is left behind in it.
+        ok(!/for \(let __a of tl\.annotations\)/.test(g),
+           'and no longer walks a layer annotation collection that might be a string');
+        ok(!/for \(let a of js\.annotations\)/.test(g),
+           'nor the track annotations');
+
+        // The helper itself is one module, not a copy per loader.
+        const lt = fs.readFileSync('baja/bio/load-track.js', 'utf8');
+        ok(/exec\('flexigraph\/list-of\.js'\)/.test(lt),
+           'and load-track.js shares it rather than keeping its own');
     }
 
     console.warn = realWarn;

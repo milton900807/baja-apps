@@ -20,37 +20,10 @@ function (js) {
         let RNASecondaryStructure = await exec('baja/structure/rna-secondary-structure-track.js')
         let TrackPlot = await exec('flexigraph/track-plot.js')
 
-        // A COLLECTION THAT ARRIVED AS A STRING IS NOT A LIST OF CHARACTERS.
-        //
-        // Every collection here was read as `x && x.length > 0` and then iterated. A JSON
-        // string passes that test -- it has a length -- and `for...of` then walks its
-        // CHARACTERS, so the first thing the loader tried to annotate was the string "[",
-        // and assigning a property to a string primitive throws. The error came out of the
-        // render loop as an uncaught TypeError, which stops the update: the canvas is then
-        // dead, and what the user sees is that scrolling has stopped working.
-        //
-        // So a string that parses to an array is accepted, and SAID OUT LOUD, because a
-        // track whose annotations were saved as a string is a bug on the save side and
-        // quietly repairing it on load is how that bug stays hidden. Anything else becomes
-        // an empty list rather than a crash: a track that loads without its oligos can be
-        // looked at and reported, one that throws takes the editor with it.
-        const listOf = (v, what) => {
-            if (v == null) return [];
-            if (Array.isArray(v)) return v;
-            if (typeof v === 'string') {
-                let parsed = null;
-                try { parsed = JSON.parse(v); } catch (e) { parsed = null; }
-                if (Array.isArray(parsed)) {
-                    console.warn('load-track: ' + what + ' arrived as a JSON string rather than '
-                        + 'an array (' + parsed.length + ' items). It has been parsed, but '
-                        + 'whatever saved this track wrote it that way.');
-                    return parsed;
-                }
-            }
-            console.warn('load-track: ' + what + ' is a ' + (typeof v)
-                + ' and not a list; it has been left empty rather than read as one.');
-            return [];
-        };
+        // A saved collection that is a string, not a list of its characters. The same
+        // helper flexigraph/gene.js uses, which is where this actually threw: the loading is
+        // written out in more than one place and the crash was waiting in each of them.
+        const listOf = await exec('flexigraph/list-of.js');
 
         let foo = Object.assign(new Track(), js);
         if (js.sequence != null && js.sequence.length > 0) {
