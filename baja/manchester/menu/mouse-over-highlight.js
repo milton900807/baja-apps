@@ -4423,6 +4423,21 @@ function (graph, genegraph_panel_layout) {
                                             }
                                         });
                                     }
+                                    // WHICH OF THEM DESTROY THE MESSAGE. One peak per variant
+                                    // that puts a stop where decay is predicted, on a layer
+                                    // of the track: baja/bio/variants/nmd-variant-layer.js.
+                                    if ((tr.snpindels || []).length) {
+                                        __items.push({
+                                            label: 'Predict NMD (draw peaks)', move: () => { },
+                                            click: async () => {
+                                                graph.showSideMenu(null);
+                                                try {
+                                                    const r = await exec('baja/bio/variants/nmd-variant-layer.js', graph, tr, {});
+                                                    graph.setMessage(' ' + ((r && r.ok) ? r.answer : ('NMD not drawn: ' + ((r && r.why) || 'it did not run'))) + ' ');
+                                                } catch (e) { try { graph.setMessage(' NMD not drawn: ' + (e && e.message ? e.message : e) + ' '); } catch (e2) { } }
+                                            }
+                                        });
+                                    }
                                     // WHICH SAMPLE HAS WHICH CHANGE. Variants that arrived
                                     // from a multi-sample VCF carry their genotypes; the
                                     // strip under the track lays them out sample by sample.

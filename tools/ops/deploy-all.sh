@@ -3521,6 +3521,17 @@ fi
     "baja/manchester/menu/trackdb.js:median 0.02 at the acceptor, so anything that picks strong" \
     "baja/manchester/menu/editor-capabilities.js:FIND CANDIDATE EXONS in a track with the BajaSplice exon finder"
 
+  # ---- predicted NMD for the variants on a track, as a layer of peaks ---------------
+  #
+  # BajaNMD answers for an exon going in or out. Nothing answered for the variants already
+  # on a track, so which truncating changes destroy the message and which escape had to be
+  # worked out by hand from the exon it sat in. Each variant is written into the spliced
+  # message and the stop it makes is scored; the peaks are a polygon layer on the track.
+  install_group "predicted NMD for the variants on a track" \
+    "baja/bio/variants/nmd-variant-layer.js:WHICH VARIANTS ON THIS TRACK END THE MESSAGE EARLY ENOUGH TO DESTROY IT" \
+    "baja/manchester/menu/editor-capabilities.js:DECAY, PER VARIANT, DRAWN WHERE THE VARIANTS ARE" \
+    "baja/manchester/menu/mouse-over-highlight.js:WHICH OF THEM DESTROY THE MESSAGE"
+
   install_group "a project shared with a group is in the member's list" \
     "project/projects-screen.js:A PROJECT SHARED WITH A GROUP IS IN THE LIST, WHOEVER OWNS THE FOLDER IT LIVES IN" \
     "project/projects-screen.js:THE GROUPS FIRST, because they are part of WHERE the list comes from" \
