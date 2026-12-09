@@ -122,13 +122,33 @@ const cases = (t, minus) => {
         let r = await run(t);
         ok(r && r.ok, tag + 'the track is read' + (r && r.why ? (' (' + r.why + ')') : ''));
         if (!r || !r.ok) continue;
+        ok(/BajaNMD-variant/.test(r.method), tag + 'scored by the trained model: ' + r.method);
+        const by = {};
         list.forEach((c, i) => {
-            const row = r.rows[i];
-            ok(row.rule === c[0] && row.score === WANT[c[0]],
-                tag + c[1].id + ' -> ' + row.rule + ' ' + row.score + ' (' + (row.why || row.effect) + ')');
+            const row = r.rows[i]; by[c[1].id] = row;
+            // the rule tree's verdict is still on every row, for reading the two side by side
+            ok(row.rule === c[0] && row.rule_score === WANT[c[0]],
+                tag + c[1].id + ' -> rule ' + row.rule + ' ' + row.rule_score + ', model ' + row.score + ' (' + (row.why || row.regime) + ')');
             ok(row.effect === 'nonsense', tag + c[1].id + ' is called nonsense: ' + row.effect);
         });
-        ok(r.triggering === 5, tag + 'five of six put a stop where decay is predicted: ' + r.triggering);
+        // WHAT THE EXPERIMENTS SAY, which is not always what the rules said.
+        ok(by['near-start'].score < 0.05 && by['near-start'].regime === 'start_proximal',
+            tag + 'a stop 27 nt from the start escapes: ' + by['near-start'].score);
+        ok(by['mid'].score >= 0.95 && by['mid'].regime === 'trigger', tag + 'a stop with nothing to help it decays in full: ' + by['mid'].score);
+        ok(by['last-50'].score > 0.05 && by['last-50'].score < 0.35 && by['last-50'].regime === 'penultimate_exon',
+            tag + 'a stop 30 nt before the last junction mostly escapes: ' + by['last-50'].score);
+        ok(by['penultimate-far'].score >= 0.9, tag + 'one 90 nt before it does not: ' + by['penultimate-far'].score);
+        ok(by['last-exon'].score === 0 && by['last-exon'].regime === 'last_exon', tag + 'the last exon is still 0, by rule');
+        ok(by['long-exon'].score >= 0.9 && by['long-exon'].rule === 'long_exon',
+            tag + 'a 450 nt exon is NOT long enough to escape, whatever the 407 nt rule says: model '
+            + by['long-exon'].score + ' against rule ' + (by['long-exon'].rule_score / 0.65).toFixed(2));
+        ok(r.triggering === 3 && r.partial === 1, tag + 'three reach half of full decay and one decays in part: '
+            + r.triggering + ', ' + r.partial);
+
+        // and the rule tree alone, when asked for or when the model is missing
+        const rr = await run(t, { method: 'rules' });
+        ok(rr.method === 'rule tree' && rr.rows[2].score === 1 && Math.abs(rr.rows[0].score - 0.12 / 0.65) < 1e-3,
+            tag + 'method: rules scores with the tree, as a fraction of its triggering leaf: ' + rr.rows.map((x) => x.score).join(', '));
 
         // ---- changes that leave the stop where it was --------------------------------------
         const m = t.__m, c30 = codonOff(t, 30);
@@ -155,7 +175,7 @@ const cases = (t, minus) => {
         t.snpindels = [variant(t, minus, del - 1, m.substr(del - 1, 2), m.substr(del - 1, 1), 'fs')];
         r = await run(t);
         const fsr = r.rows[0];
-        ok(fsr.effect === 'frameshift' && fsr.rule === 'trigger' && fsr.score === 0.65,
+        ok(fsr.effect === 'frameshift' && fsr.rule === 'trigger' && fsr.rule_score === 0.65 && fsr.score >= 0.95,
             tag + 'a frameshift is followed to the stop it makes: ' + fsr.effect + ' ' + fsr.rule + ' ' + fsr.score
             + (fsr.why ? (' (' + fsr.why + ')') : ''));
         const tgaCodon = Math.floor((e3start + 19 * 3 + 1 - 1 - t.__s0) / 3) + 1;
@@ -191,11 +211,13 @@ const cases = (t, minus) => {
         const layer = t.track_layers[0];
         ok(layer && layer.polygon_type === 'fill' && layer.polygonpts.length > 6, 'as a filled polygon: ' + (layer && layer.polygonpts.length) + ' points');
         const yAt = (x) => { const p = layer.polygonpts.find((q) => q.x === x); return p ? p.y : null; };
-        list.forEach((c) => {
-            const want = WANT[c[0]];
-            if (want > 0) ok(Math.abs(yAt(c[1].xi) - want) < 1e-9, 'apex over ' + c[1].id + ' is its score: ' + yAt(c[1].xi));
+        list.forEach((c, i) => {
+            const want = r.rows[i].score;
+            if (want > 0.02) ok(Math.abs(yAt(c[1].xi) - want) < 1e-9, 'apex over ' + c[1].id + ' is its score: ' + yAt(c[1].xi));
             else ok(yAt(c[1].xi) == null, 'no peak over ' + c[1].id + ', which escapes');
         });
+        ok(layer.decor.axis.ticks.join() === '0,0.5,1' && /held out|Held out/.test(layer.decor.help.note),
+            'the axis runs 0 to 1 and the panel says how the model did on held-out data');
         ok(layer.polygonpts.every((p, i, a) => i === 0 || a[i - 1].x <= p.x), 'points run left to right');
         ok(layer.decor && layer.decor.axis && /NMD/.test(layer.decor.callout.text), 'with an axis and a label: ' + layer.decor.callout.text);
         ok(layer.decor.help.rows.length === 1 + list.length, 'and a row per variant behind the "?"');
@@ -212,6 +234,25 @@ const cases = (t, minus) => {
             + between.map((p) => p.y.toFixed(2)).join(','));
         ok(t.track_layers.length === 1, 'and drawing again replaces the layer rather than stacking a second');
     }
+
+    // ---- THE BROWSER AND PYTHON EVALUATE THE SAME MODEL -------------------------------------
+    // model.json carries inputs and the answers predict.py gave for them. The layer's own
+    // arithmetic has to give the same ones, or the number on screen is not the number that
+    // was validated.
+    const mj = JSON.parse(fs.readFileSync('py/bajanmd-lib/bajanmd/variant/model.json', 'utf8'));
+    const tp = plusTrack(); tp.snpindels = [cases(tp, false)[0][1]];
+    const live = await load('baja/bio/variants/nmd-variant-layer.js', null, tp, { computeOnly: true });
+    let worst = 0, regimeOk = true;
+    for (const v of mj.test_vectors) {
+        const got = live.predict(v.in);
+        worst = Math.max(worst, Math.abs(got.efficiency - v.out.efficiency));
+        if (got.regime !== v.out.regime) regimeOk = false;
+        for (const k of Object.keys(v.out.parts)) worst = Math.max(worst, Math.abs(got.parts[k] - v.out.parts[k]));
+    }
+    ok(mj.test_vectors.length >= 20 && worst < 1e-4, mj.test_vectors.length + ' test vectors agree with predict.py to ' + worst.toExponential(1));
+    ok(regimeOk, 'and name the same regime');
+    const js = await load('baja/bio/variants/nmd-variant-model.js');
+    ok(JSON.stringify(js.regimes) === JSON.stringify(mj.regimes), 'the browser copy holds exactly the tables in model.json');
 
     console.log(fails ? ('\n' + fails + ' FAILED') : '\nall passed');
     process.exit(fails ? 1 : 0);

@@ -13,9 +13,14 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest"]
+# only to refit BajaNMD-variant; evaluating it needs nothing beyond the standard library
+train = ["lightgbm", "scikit-learn", "scipy"]
 
 [tool.setuptools.packages.find]
 include = ["bajanmd*"]
+
+[tool.setuptools.package-data]
+bajanmd = ["variant/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

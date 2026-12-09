@@ -12,15 +12,25 @@ function (graph, track, opts) {
     // and the place the ribosome now stops is put through the rules that decide whether a
     // stop is read as premature.
     //
-    // THE HEIGHT OF A PEAK IS AN EFFICACY, NOT A PROBABILITY. The numbers are the leaves of
-    // the NMDetective-B decision tree (Lindeboom et al., Nat Genet 2019): the mean fall in
-    // transcript level measured for premature stops of each kind. 0.65 is a stop that
-    // triggers decay in full; the others are the four ways a stop escapes it.
+    // THE HEIGHT OF A PEAK IS A MEASURED QUANTITY, PREDICTED: NMD efficiency as a fraction of
+    // full decay, 0 to 1. It comes from BajaNMD-variant (nmd-variant-model.js), three small
+    // models fitted to reporter experiments that walked a stop codon through each of the
+    // ways a premature stop escapes, and read how much RNA was left:
     //
-    //   last exon                         no junction complex downstream to mark it premature
-    //   last 50 nt of the exon before it  the ribosome clears the last junction complex
-    //   under 150 nt from the start       translation reinitiates downstream
-    //   exon longer than 407 nt           partial escape, for reasons still argued over
+    //   start-proximal     how far from the start codon, and the sequence around the stop
+    //   penultimate exon   how far from the last exon junction
+    //   long exon          how far from the next junction, and how long the exon is
+    //
+    // LEARNED CURVES WHERE THE RULES HAD STEPS. The decision tree this replaced gave every
+    // stop under 150 nt from the start one number and every stop past it another. Measured,
+    // escape fades over about 150 nt rather than ending at a line, and a stop 3 kb from the
+    // next junction decays far less than one 300 nt from it in the same exon.
+    //
+    // ONE THING IS STILL A RULE: a stop in the LAST EXON scores 0, because no experiment in
+    // the training data puts one there. And where two models apply their fractions are
+    // multiplied, which is an assumption. The rule tree's own verdict is kept on every row
+    // (rule, rule_score) so the two can be read side by side, and it is what is drawn if
+    // the model cannot be loaded.
     //
     // A variant that leaves the stop where it was -- missense, synonymous, in-frame, a UTR or
     // a deep intron -- scores 0 and draws nothing, which is the answer and not a gap. One
@@ -81,6 +91,67 @@ function (graph, track, opts) {
         return out;
     };
 
+    // ---- the model, evaluated exactly as py/bajanmd-lib/bajanmd/variant/predict.py does ----
+    const ATG_CAP = 150;
+    const contextOf = (seq, stop) => {
+        const f = {};
+        const kind = ({ TAA: 'UAA', TAG: 'UAG', TGA: 'UGA' })[seq.substr(stop, 3)] || '';
+        for (const k of ['UAA', 'UAG', 'UGA']) f['stop_' + k] = (kind === k) ? 1 : 0;
+        const p4 = seq.substr(stop + 3, 1);
+        for (const b of 'ACGT') f['plus4_' + b] = (p4 === b) ? 1 : 0;
+        const aa = (stop >= 3) ? (AA[seq.substr(stop - 3, 3)] || '') : '';
+        for (const a1 of 'ACDEFGHIKLMNPQRSTVWY') f['m1_' + a1] = (aa === a1) ? 1 : 0;
+        const j = seq.indexOf('ATG', stop + 3);
+        if (j < 0 || j - stop > ATG_CAP) { f.next_atg = ATG_CAP; f.next_kozak = 0; }
+        else {
+            f.next_atg = j - stop;
+            f.next_kozak = ((seq[j - 3] === 'A' || seq[j - 3] === 'G') ? 1 : 0) + ((seq[j + 3] === 'G') ? 1 : 0);
+        }
+        return f;
+    };
+    const regimeOf = (M, name, feats) => {
+        const r = M.regimes[name];
+        let y = r.base;
+        for (const f of Object.keys(r.features)) {
+            const tv = r.features[f], x = feats[f];
+            if (x == null) { y += (r.neutral && r.neutral[f]) || 0; continue; }
+            let i = 0;
+            while (i < tv.t.length && tv.t[i] < x) i++;      // first threshold at or above x
+            y += tv.v[i];
+        }
+        return Math.min(1, Math.max(0, y));
+    };
+    const predictWith = (M, q) => {
+        const parts = {};
+        if (q.n_exons < 2) return { efficiency: 0, regime: 'single_exon', parts: parts };
+        if (q.exon_index >= q.n_exons - 1) return { efficiency: 0, regime: 'last_exon', parts: parts };
+        let ctx = (q.seq != null && q.stop != null) ? contextOf(q.seq, q.stop) : {};
+        if (q.stop_type && !Object.keys(ctx).length) {
+            ctx = {}; for (const k of ['UAA', 'UAG', 'UGA']) ctx['stop_' + k] = (k === q.stop_type) ? 1 : 0;
+        }
+        const R = M.regimes;
+        if (q.dist_start <= R.start_proximal.range.dist_start[1]) {
+            parts.start_proximal = regimeOf(M, 'start_proximal', Object.assign({}, ctx, { dist_start: q.dist_start }));
+        }
+        if (q.exon_index === q.n_exons - 2 && q.to_end <= R.penultimate_exon.range.dist_junction[1]) {
+            parts.penultimate_exon = regimeOf(M, 'penultimate_exon', Object.assign({}, ctx, { dist_junction: q.to_end }));
+        }
+        if (q.to_end > R.long_exon.range.to_end[0] - 1) {
+            parts.long_exon = regimeOf(M, 'long_exon', Object.assign({}, ctx, { to_end: q.to_end, exon_len: q.exon_len }));
+        }
+        let e = 1, lead = 'trigger', low = 0.9;
+        for (const k of Object.keys(parts)) { e *= parts[k]; if (parts[k] < low) { low = parts[k]; lead = k; } }
+        return { efficiency: Math.round(e * 1e4) / 1e4, regime: lead, parts: parts };
+    };
+    const REGIME_TEXT = {
+        trigger: 'nothing lets it escape: full decay',
+        start_proximal: 'close to the start codon, where translation can begin again',
+        penultimate_exon: 'close to the last exon junction',
+        long_exon: 'far from the next exon junction',
+        last_exon: 'in the last exon: escapes decay (a rule, not learned)',
+        single_exon: 'single-exon transcript: no junction, so no decay by this route'
+    };
+
     return (async () => {
         const t = track;
         if (!t) return { ok: false, why: 'no track to read' };
@@ -88,6 +159,12 @@ function (graph, track, opts) {
         if (!all.length) return { ok: false, why: (t.name || 'this track') + ' has no variants on it' };
 
         const S = await exec('baja/bio/track-strand.js');
+        // The rule tree is the fallback, so a missing model costs accuracy and not the answer.
+        let M = null;
+        if (o.method !== 'rules') {
+            try { M = await exec('baja/bio/variants/nmd-variant-model.js'); } catch (e) { M = null; }
+            if (!M || !M.regimes || !M.regimes.start_proximal) M = null;
+        }
         const gs = S.geneStrand(t), orient = S.orientation(t);
         const storedAt = (x) => {
             const i = Math.floor(x) - Math.floor(+t.xi);
@@ -246,8 +323,18 @@ function (graph, track, opts) {
             const lensM = lens.slice();
             { let acc = 0; for (let i = 0; i < lensM.length; i++) { acc += lens[i]; if (start < acc) { lensM[i] += delta; break; } } }
             const j = judge(lensM, cdsStart, stopM);
-            row.rule = j.rule; row.score = j.score;
+            row.rule = j.rule; row.rule_score = j.score;
             row.exon = j.exon; row.to_junction = j.to_junction; row.from_start = j.from_start;
+            if (M) {
+                let ei = 0, endOf = 0;
+                for (; ei < lensM.length; ei++) { endOf += lensM[ei]; if (stopM < endOf) break; }
+                const pr = predictWith(M, { n_exons: lensM.length, exon_index: ei, exon_len: lensM[Math.min(ei, lensM.length - 1)],
+                    to_end: endOf - stopM, dist_start: stopM - cdsStart, seq: mut, stop: stopM });
+                row.score = pr.efficiency; row.regime = pr.regime; row.parts = pr.parts;
+            } else {
+                // the tree's leaf as a fraction of its own triggering leaf, so both are 0 to 1
+                row.score = Math.round((j.score / SCORE.trigger) * 1e4) / 1e4; row.regime = null;
+            }
             const early = stopRef < wtStop;
             row.effect = (delta % 3 !== 0)
                 ? ('frameshift' + (early ? '' : ', reading past the normal stop'))
@@ -255,17 +342,22 @@ function (graph, track, opts) {
         }
 
         const scored = rows.filter((r) => r.score != null);
-        const hits = scored.filter((r) => r.score > 0);
+        // A peak for anything that decays at all; "triggers decay" is kept for half or more.
+        const hits = scored.filter((r) => r.score > 0.02);
+        const strong = scored.filter((r) => r.score >= 0.5);
         const unread = rows.filter((r) => r.score == null);
-        const summary = hits.length
-            ? (hits.length + ' of ' + rows.length + ' variant' + (rows.length === 1 ? '' : 's') + ' on '
-                + (t.name || 'the track') + ' put a stop where decay is predicted'
-                + (unread.length ? ('; ' + unread.length + ' could not be read') : '') + '.')
-            : ('None of the ' + rows.length + ' variant' + (rows.length === 1 ? '' : 's') + ' on '
-                + (t.name || 'the track') + ' is predicted to trigger decay'
-                + (unread.length ? (' (' + unread.length + ' could not be read)') : '') + '.');
-        const result = { ok: true, rows: rows, scored: scored.length, triggering: hits.length,
-            unread: unread.length, answer: summary, scores: SCORE };
+        const nV = rows.length + ' variant' + (rows.length === 1 ? '' : 's');
+        const summary = (strong.length
+            ? (strong.length + ' of ' + nV + ' on ' + (t.name || 'the track') + ' put a stop where at least half '
+                + 'of full decay is predicted')
+            : ('None of the ' + nV + ' on ' + (t.name || 'the track') + ' is predicted to reach half of full decay'))
+            + ((hits.length > strong.length) ? ('; ' + (hits.length - strong.length) + ' more decay in part') : '')
+            + (unread.length ? ('; ' + unread.length + ' could not be read') : '') + '.'
+            + (M ? '' : ' Scored with the rule tree: the trained model could not be loaded.');
+        const result = { ok: true, rows: rows, scored: scored.length, triggering: strong.length,
+            partial: hits.length - strong.length, unread: unread.length, answer: summary, scores: SCORE,
+            method: M ? (M.name + ' ' + M.version) : 'rule tree',
+            predict: M ? ((q) => predictWith(M, q)) : null };
         if (o.computeOnly) return result;
 
         // ---- the peaks ---------------------------------------------------------------------
@@ -326,25 +418,37 @@ function (graph, track, opts) {
         const fmt = (s) => (+s).toFixed(2);
         const order = rows.slice().sort((a, b) => ((b.score == null ? -1 : b.score) - (a.score == null ? -1 : a.score)) || (a.x - b.x));
         const CAP = 60;
-        const help = { title: 'Predicted NMD for the variants on ' + (t.name || 'this track'), rows: [['answer', summary]], note:
-            'Each variant is written into the spliced message and translated from the track’s start codon; the '
-            + 'stop it produces is scored with the NMDetective-B decision tree (Lindeboom et al. 2019). The score is '
-            + 'the mean fall in transcript level for stops of that kind, 0 to ' + fmt(SCORE.trigger) + ', not a '
-            + 'probability. Splicing changes are not modelled, so a variant that moves a splice site is listed as '
-            + 'not read rather than scored.' };
+        const V = (M && M.validation) || {};
+        const held = (k) => (V[k] && V[k].model) ? ('R\u00b2 ' + V[k].model.r2 + ' on ' + V[k].held_out) : 'not reported';
+        const help = { title: 'Predicted NMD for the variants on ' + (t.name || 'this track'), rows: [['answer', summary]], note: M
+            ? ('Each variant is written into the spliced message and translated from the track\u2019s start codon. The '
+                + 'stop it makes is scored by ' + M.name + ' ' + M.version + ', fitted to reporter experiments that moved a '
+                + 'stop codon through each way a premature stop escapes decay (Veiner et al. 2026). The score is NMD '
+                + 'efficiency as a fraction of full decay, 0 to 1. Held out: start-proximal ' + held('start_proximal')
+                + '; penultimate exon ' + held('penultimate_exon') + '; long exon ' + held('long_exon') + '. A stop in the '
+                + 'last exon scores 0 by rule. Splicing changes are not modelled, so a variant that moves a splice site '
+                + 'is listed as not read rather than scored.')
+            : ('The trained model could not be loaded, so each stop is scored with the NMDetective-B decision tree '
+                + '(Lindeboom et al. 2019), shown as a fraction of its triggering value. Splicing changes are not modelled.') };
         for (const r of order.slice(0, CAP)) {
-            help.rows.push([r.label, (r.score == null)
-                ? ('not read: ' + (r.why || 'unknown'))
-                : (fmt(r.score) + ' · ' + (r.effect || '') + (r.rule && r.rule !== 'none'
-                    ? (' · stop at codon ' + r.stop_codon + ' · ' + RULE_TEXT[r.rule])
-                    : (' · ' + RULE_TEXT.none)))]);
+            let said;
+            if (r.score == null) said = 'not read: ' + (r.why || 'unknown');
+            else if (!r.rule || r.rule === 'none') said = fmt(r.score) + ' \u00b7 ' + (r.effect || '') + ' \u00b7 ' + RULE_TEXT.none;
+            else {
+                const partsSaid = r.parts ? Object.keys(r.parts).map((k) => k.replace(/_/g, ' ') + ' ' + fmt(r.parts[k])).join(', ') : '';
+                said = fmt(r.score) + ' \u00b7 ' + (r.effect || '') + ' \u00b7 stop at codon ' + r.stop_codon + ' \u00b7 '
+                    + (M ? (REGIME_TEXT[r.regime] || '') : RULE_TEXT[r.rule])
+                    + (partsSaid ? (' (' + partsSaid + ')') : '')
+                    + (M ? (' \u00b7 rule tree: ' + fmt(r.rule_score / SCORE.trigger)) : '');
+            }
+            help.rows.push([r.label, said]);
         }
         if (order.length > CAP) help.rows.push(['and', (order.length - CAP) + ' more, all scoring at or below the last one shown.']);
         layer.decor = {
-            axis: { ticks: [0, SCORE.ejc_50, SCORE.long_exon, SCORE.trigger],
-                labels: ['0', fmt(SCORE.ejc_50), fmt(SCORE.long_exon), fmt(SCORE.trigger)], title: 'NMD efficacy' },
-            callout: { text: 'NMD: ' + hits.length + ' of ' + rows.length + ' variant' + (rows.length === 1 ? '' : 's')
-                + ' predicted to trigger decay', x0: lo, x1: hi, color: 'rgba(190,60,45,0.95)' },
+            axis: { ticks: [0, 0.5, 1], labels: ['0', '0.5', '1'], title: 'NMD efficiency' },
+            callout: { text: 'NMD: ' + strong.length + ' of ' + nV + ' at half of full decay or more'
+                + ((hits.length > strong.length) ? (', ' + (hits.length - strong.length) + ' in part') : '')
+                + (M ? '' : ' (rule tree)'), x0: lo, x1: hi, color: 'rgba(190,60,45,0.95)' },
             help: help
         };
         try { t.addLayer(layer); } catch (e) { t.track_layers = (t.track_layers || []).concat([layer]); }

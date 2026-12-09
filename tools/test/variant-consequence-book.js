@@ -36,8 +36,15 @@ global.lion_engine = { exec: (p, ...a) => load(p, ...a), createIonFunction: (f) 
     ok(!!book, 'the shelf has a book called Variant consequence analysis');
     if (book) {
         ok(book.ready === true && !book.group, 'ready, and at the top level of the Models menu');
-        ok(book.docs && /NOT A TRAINED MODEL/.test(book.docs.provenance) && /NOT A PROBABILITY/.test(book.docs.usage),
+        ok(book.docs && /TRAINED ON EXPERIMENTS/.test(book.docs.provenance) && /not a probability/.test(book.docs.usage),
             'its card says what the number is and is not');
+        // The figures on the card are the model's own, so a retrain cannot leave it quoting an old fit.
+        const mj = JSON.parse(fs.readFileSync('py/bajanmd-lib/bajanmd/variant/model.json', 'utf8')).validation;
+        ok(book.docs.provenance.indexOf('R\u00b2 ' + mj.start_proximal.model.r2) >= 0
+            && book.docs.provenance.indexOf('R\u00b2 ' + mj.long_exon.model.r2) >= 0
+            && book.docs.provenance.indexOf('R\u00b2 ' + mj.penultimate_exon.model.r2) >= 0,
+            'and quotes the held-out scores in model.json: ' + [mj.start_proximal.model.r2, mj.long_exon.model.r2, mj.penultimate_exon.model.r2].join(', '));
+        ok(/NO BETTER THAN THE RULE/.test(book.docs.provenance), 'including where it does not beat the rule');
         const r = await book.open();
         ok(asked === 'Variant consequence analysis', 'it asks for its tracks the way every book does');
         ok(calls.length === 1 && calls[0].track === tracks[0], 'and runs the NMD layer module on that track');

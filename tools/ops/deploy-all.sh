@@ -3551,6 +3551,18 @@ fi
     "baja/manchester/menu/mouse-over-highlight.js:Variant consequence analysis (NMD peaks)" \
     "baja/manchester/menu/editor-capabilities.js:ON THE MODEL SHELF IT IS CALLED VARIANT CONSEQUENCE ANALYSIS"
 
+  # ---- the NMD score is learned from experiments -------------------------------------
+  #
+  # The variant NMD layer scored each stop with the NMDetective-B rule tree: one number
+  # under 150 nt from the start and another past it, one for any exon over 407 nt. It is
+  # scored now by BajaNMD-variant, fitted to deep mutational scans of premature stops and
+  # checked on genes it was not fitted to. All-or-none: the layer needs the tables.
+  install_group "the NMD score is learned from experiments" \
+    "baja/bio/variants/nmd-variant-model.js:BAJANMD-VARIANT, AS THE BROWSER READS IT" \
+    "baja/bio/variants/nmd-variant-layer.js:THE HEIGHT OF A PEAK IS A MEASURED QUANTITY, PREDICTED" \
+    "baja/ml/models-catalogue.js:THE NMD SCORE ON THIS CARD IS LEARNED FROM EXPERIMENTS" \
+    "baja/manchester/menu/editor-capabilities.js:SCORED BY A MODEL TRAINED ON EXPERIMENTS, BajaNMD-variant"
+
   install_group "a project shared with a group is in the member's list" \
     "project/projects-screen.js:A PROJECT SHARED WITH A GROUP IS IN THE LIST, WHOEVER OWNS THE FOLDER IT LIVES IN" \
     "project/projects-screen.js:THE GROUPS FIRST, because they are part of WHERE the list comes from" \

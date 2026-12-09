@@ -3043,17 +3043,19 @@ function (graph, genegraph_panel_layout) {
                 // ON THE MODEL SHELF IT IS CALLED VARIANT CONSEQUENCE ANALYSIS, so a request
                 // by that name has to land here as well.
                 name: 'variant_nmd_layer',
+                // SCORED BY A MODEL TRAINED ON EXPERIMENTS, BajaNMD-variant, not by the rule tree.
                 summary: 'PREDICTED NONSENSE-MEDIATED DECAY FOR THE VARIANTS ON A TRACK, drawn '
                     + 'as a layer of peaks: one peak over each SNP or indel that puts a stop '
                     + 'codon where the transcript is predicted to be degraded, its height the '
-                    + 'NMD efficacy (0 to 0.65, NMDetective-B rules: last exon, last 50 nt of '
-                    + 'the penultimate exon, under 150 nt from the start, exon over 407 nt). '
+                    + 'NMD efficiency as a fraction of full decay, 0 to 1, from BajaNMD-variant, '
+                    + 'a model trained on reporter experiments (start-proximal, penultimate-exon '
+                    + 'and long-exon escape). '
                     + 'This is the answer to "variant consequence analysis", "which of these '
-                    + 'variants trigger NMD", "NMD track '
-                    + 'for the variants", "predict NMD for the SNPs", "which truncating '
-                    + 'variants escape decay". Missense and other changes that leave the stop '
-                    + 'in place score 0 and draw nothing; splice-site changes are listed as '
-                    + 'not read. For an EXON being skipped or included, use BajaNMD instead.',
+                    + 'variants trigger NMD", "NMD track for the variants", "predict NMD for '
+                    + 'the SNPs", "which truncating variants escape decay". Missense and other '
+                    + 'changes that leave the stop in place score 0 and draw nothing; '
+                    + 'splice-site changes are listed as not read. For an EXON being skipped or '
+                    + 'included, use BajaNMD instead.',
                 needs: 'track',
                 params: {
                     track: {
