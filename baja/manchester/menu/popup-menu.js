@@ -54,7 +54,25 @@ function (graph, items, screenX, screenY, opts) {
         // it is marked aria-modal so the canvas press handler stands down (see
         // layer-row-press.js, which already tests for exactly that). It does not collapse
         // into anything: it is open or it is gone.
-        const modal = !!(o.modal || o.center);
+        // A SUBMENU OF A CENTRED MENU IS CENTRED TOO.
+        //
+        // The track menu opens in the middle, and choosing a row calls its click with the
+        // coordinates the menu was given, so "a submenu opens where this one was". For a
+        // centred menu those coordinates are 0, 0: it was never placed at a point. So every
+        // level under it -- Models, and whatever a model then asks -- opened at the top-left
+        // corner, as far from the menu that led to it as the window allows.
+        //
+        // A centred menu therefore leaves a note when a row is chosen (handOnCentre below),
+        // and the next menu to open picks it up and takes the middle as well. The note is
+        // good for that one handoff only: it is dropped on the next press anywhere, so a
+        // row that ran a tool instead of opening a menu does not centre some unrelated menu
+        // opened afterwards. A caller that really wants the pointer says modal: false.
+        let handed = null;
+        try { handed = window.__bajaPopupCentred || null; } catch (e) { handed = null; }
+        if (handed) { try { handed.cancel(); } catch (e) { } }
+        const inherited = !!(handed && (Date.now() - handed.at) < 30000
+            && o.modal !== false && o.center !== false);
+        const modal = !!(o.modal || o.center || inherited);
         let back = null;
         if (modal) {
             back = document.createElement('div');
@@ -206,6 +224,41 @@ function (graph, items, screenX, screenY, opts) {
             window.addEventListener('blur', close);
         }, 0);
 
+        // ---- handing the middle on to the next level ---------------------------------------
+        //
+        // Two kinds of menu can come next and both have to land in the middle. Another of
+        // these reads the note. An older script that calls graph.showSideMenu is caught by
+        // arming the graph's own floating session, centred, which is what turns a side menu
+        // into a floating one; left alone it would collapse to a chip in the corner.
+        const handOnCentre = () => {
+            const note = { at: Date.now() };
+            let armed = null;
+            try {
+                if (graph && graph.armFloatingMenu) {
+                    let w = 0, h = 0;
+                    try { const c0 = (graph.graph || graph).canvas.getCTX().canvas; w = c0.width; h = c0.height; } catch (e) { }
+                    if (graph.armFloatingMenu(w / 2, h / 2, '', { center: true })) armed = graph.__floatAt;
+                }
+            } catch (e) { armed = null; }
+            const onPress = () => { note.cancel(); };
+            note.cancel = () => {
+                try { document.removeEventListener('mousedown', onPress, true); } catch (e) { }
+                try { document.removeEventListener('touchstart', onPress, true); } catch (e) { }
+                // Only a session nothing has drawn in. One that is on screen belongs to its
+                // own menu now, and closing it here would take that menu away mid-press.
+                try { if (armed && graph.__floatAt === armed && !armed.rendered) graph.__floatAt = null; } catch (e) { }
+                try { if (window.__bajaPopupCentred === note) window.__bajaPopupCentred = null; } catch (e) { }
+            };
+            try { window.__bajaPopupCentred = note; } catch (e) { return; }
+            // A tick late, like the listeners above: the press that chose the row is still
+            // on its way through the document and must not be the one that drops the note.
+            setTimeout(() => {
+                try { if (window.__bajaPopupCentred !== note) return; } catch (e) { return; }
+                document.addEventListener('mousedown', onPress, true);
+                document.addEventListener('touchstart', onPress, true);
+            }, 0);
+        };
+
         // ---- choosing --------------------------------------------------------------------
         el.addEventListener('click', (e) => {
             const b = e.target && e.target.closest ? e.target.closest('button[data-i]') : null;
@@ -213,6 +266,7 @@ function (graph, items, screenX, screenY, opts) {
             e.stopPropagation();
             const it = list[+b.getAttribute('data-i')];
             close();
+            if (modal) handOnCentre();
             // The SAME coordinates go to the handler, so a submenu opens where this one was
             // rather than back at the corner.
             try { const rr = it && it.click && it.click(screenX, screenY); if (rr && rr.catch) rr.catch(() => { }); }
