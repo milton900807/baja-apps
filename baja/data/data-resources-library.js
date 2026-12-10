@@ -251,29 +251,38 @@ function (graph, genegraph_panel_layout, tracks) {
         // browser, so a bigWig sitting in your own folder could not be reached from the card
         // that offers bigWigs by name.
         //
-        // Each opens baja/data/my-data.js with the action already chosen, which is the same
-        // path upload-data.js takes after an upload: pick a track, then the file browser
-        // filtered to that kind. That flow does the loading; nothing here is a second copy
-        // of it.
+        // Each runs baja/data/my-data.js with the action already chosen, which is the flow
+        // upload-data.js uses after an upload. That flow does the loading; nothing here is a
+        // second copy of it.
+        //
+        // THROUGH __onParentTrack, like every other card here, and not by arming the canvas.
+        // A book that armed select-track mode was fighting the shelf it was opened from: the
+        // shelf closes once a book is chosen and its onClose puts the hover menu back, which
+        // clears the listeners the book had just installed. Armed and disarmed in the same
+        // breath, so the file browser never opened. The track is picked in the shelf and
+        // handed over instead.
         const myDataBooks = () => [
             {
                 title: 'bigWig coverage', badge: '.bw',
                 blurb: 'A bigWig from your own space, drawn as a coverage layer on the track you '
                     + 'pick. Both spellings are listed, .bw and .bigwig. The track needs a '
                     + 'chromosome for the file to be read against it.',
-                open: () => exec('baja/data/my-data.js', graph, genegraph_panel_layout, 'rnaseq')
+                open: () => __onParentTrack('bigWig coverage', (list) => exec('baja/data/my-data.js',
+                    graph, genegraph_panel_layout, 'rnaseq', list[0]))
             },
             {
                 title: 'Phased VCF', badge: '.vcf',
                 blurb: 'A phased VCF from your own space, added to the track you pick as its '
                     + 'variants.',
-                open: () => exec('baja/data/my-data.js', graph, genegraph_panel_layout, 'vcf')
+                open: () => __onParentTrack('Phased VCF', (list) => exec('baja/data/my-data.js',
+                    graph, genegraph_panel_layout, 'vcf', list[0]))
             },
             {
                 title: 'BED intervals', badge: '.bed',
                 blurb: 'A BED file from your own space, added to the track you pick as an interval '
                     + 'layer.',
-                open: () => exec('baja/data/my-data.js', graph, genegraph_panel_layout, 'bed')
+                open: () => __onParentTrack('BED intervals', (list) => exec('baja/data/my-data.js',
+                    graph, genegraph_panel_layout, 'bed', list[0]))
             },
             {
                 title: 'Browse all my files', badge: 'File browser',

@@ -1,4 +1,14 @@
-function (graph, genegraph_panel_layout, preAction) {
+function (graph, genegraph_panel_layout, preAction, presetTrack) {
+  // `presetTrack` is the track to act on. Given one, NOTHING is armed on the canvas: the
+  // action runs on that track at once.
+  //
+  // This is why the library's bigWig card did nothing. A book that armed canvas
+  // select-track mode was fighting the shelf it was opened from: the shelf closes after a
+  // book is chosen and its onClose puts the hover menu back, which clears the listeners
+  // this had just installed. The mode was armed and disarmed in the same breath, so the
+  // track click never came and the file browser never opened. The books that work pick
+  // their track INSIDE the shelf and never touch the canvas, which is what this parameter
+  // lets these do.
   // `preAction` is one of the menu item keys below ('rnaseq' | 'vcf' | 'bed' | 'layers').
   // Given one, clicking a track goes STRAIGHT into that item instead of opening the menu:
   // the My data library has already asked which kind of file this is, and asking again in a
@@ -6,11 +16,14 @@ function (graph, genegraph_panel_layout, preAction) {
   // Without it the menu appears exactly as before, which is what the older callers get.
   return new Promise(async (resolve, reject) => {
     const server = window["env"]["apiUrl"] + "/" + getUser();
-    graph.clearMouseListeners("baja/manchester/menu/mouse-over-highlight.js");
-    graph.selectOff();
+    const __canvasPick = !presetTrack;
+    if (__canvasPick) {
+      graph.clearMouseListeners("baja/manchester/menu/mouse-over-highlight.js");
+      graph.selectOff();
 
-    graph.setMouseMode("select-track");
-    graph.selectOff();
+      graph.setMouseMode("select-track");
+      graph.selectOff();
+    }
     // Name the action the library already chose, so the prompt says what this click is FOR
     // rather than the generic one it would have shown before the choice existed.
     const PRE_LABEL = {
@@ -19,15 +32,15 @@ function (graph, genegraph_panel_layout, preAction) {
       bed: "add a BED file",
       layers: "edit its layers",
     };
-    graph.setMessage(" Select a track... ");
-    graph.setCenterMessage(
+    if (__canvasPick) graph.setMessage(" Select a track... ");
+    if (__canvasPick) graph.setCenterMessage(
       (preAction && PRE_LABEL[preAction]
         ? " Click a track to " + PRE_LABEL[preAction]
         : " Click on a track")
         // Said here because this is the only thing on screen at this point.
         + ", or press Escape to go back to the canvas. ",
     );
-    let selectedTrack = null;
+    let selectedTrack = presetTrack || null;
     let menuList = [];
 
     // A WAY BACK TO THE CANVAS. This put the editor into select-track mode and waited: a
@@ -58,7 +71,7 @@ function (graph, genegraph_panel_layout, preAction) {
     const onKey = (e) => {
       if (e && e.key === 'Escape') { e.preventDefault(); leaveToCanvas('Closed.'); }
     };
-    try { window.addEventListener('keydown', onKey, true); } catch (e) { }
+    if (__canvasPick) { try { window.addEventListener('keydown', onKey, true); } catch (e) { } }
     function convertToLocal(x, gxi, gxf, xi, xf) {
       return xi + ((x - gxi) * (xf - xi)) / (gxf - gxi);
     }
@@ -860,6 +873,24 @@ function (graph, genegraph_panel_layout, preAction) {
         log("");
       },
     });
+
+    // GIVEN A TRACK, DO THE THING. No listeners, no mode change, nothing to escape from:
+    // the shelf asked which track and this is the answer to it.
+    if (presetTrack) {
+      const item = preAction && menuList.find((m) => m && m.key === preAction);
+      if (item) {
+        try { await item.click(0, 0); } catch (e) {
+          try { graph.setMessage(' That could not be loaded: ' + ((e && (e.message || e)) || 'it failed') + ' '); } catch (e2) { }
+        }
+        resolve(null);
+        return;
+      }
+      // No action named, or one this does not have: show the menu for that track rather
+      // than returning silently, which is the fault this whole change is about.
+      try { graph.showMenu(menuList, 0, 0); } catch (e) { }
+      resolve(null);
+      return;
+    }
 
     graph.addMouseMoveListener((x, y) => {
       let p_trackIndex = graph.getTrack(x, y);

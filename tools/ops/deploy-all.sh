@@ -3500,7 +3500,9 @@ fi
   install_group "My data: a way back, and the bigWigs" \
     "baja/data/my-data.js:A WAY BACK TO THE CANVAS" \
     "baja/data/my-data.js:BOTH SPELLINGS. A bigWig is as often named .bigwig as .bw" \
-    "baja/data/data-resources-library.js:THE THREE KINDS THE CARD ALREADY PROMISED"
+    "baja/data/data-resources-library.js:THE THREE KINDS THE CARD ALREADY PROMISED" \
+    "baja/data/data-resources-library.js:THROUGH __onParentTrack, like every other card here" \
+    "baja/data/my-data.js:GIVEN A TRACK, DO THE THING"
 
   install_group "saying why a track was pruned" \
     "flexigraph/gene.js:WHICH CHECK FAILED, AND ON WHAT" \
