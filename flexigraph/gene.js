@@ -4307,16 +4307,28 @@ function (progress, options) {
             // rejected on add and pruned automatically so they never enter or
             // linger in the graph.
             isValidTrack(t) {
+                return this.whyTrackInvalid(t) === null;
+            }
+
+            // WHICH CHECK FAILED, AND ON WHAT. isValidTrack answered yes or no, and the prune
+            // below printed only the name, so a track with no name at all was reported as
+            // "removing invalid track: undefined" -- which says a track went away and nothing
+            // about which one or why. That is a report that cannot be acted on: a half-built
+            // track pruned before its grid is attached and a genuine track with broken
+            // coordinates read exactly alike.
+            //
+            // Returns null when the track is valid, otherwise the reason.
+            whyTrackInvalid(t) {
                 const num = (v) => typeof v === 'number' && isFinite(v);
-                if (!t) return false;
-                if (!num(t.xi) || !num(t.xf)) return false;
+                if (!t) return 'there is no track object';
+                if (!num(t.xi) || !num(t.xf)) return 'xi/xf are not finite numbers (xi=' + t.xi + ', xf=' + t.xf + ')';
                 const width = t.xf - t.xi;
-                if (!num(width) || width <= 0) return false;
+                if (!num(width) || width <= 0) return 'its width is ' + width + ', which is not a positive number';
                 const g = t.tgraph;
-                if (!g) return false;
-                if (!num(g.xi) || !num(g.width) || g.width <= 0) return false;
-                if (!num(g.height) || Math.abs(g.height) <= 0) return false;
-                return true;
+                if (!g) return 'it has no tgraph yet, so it may simply not be built';
+                if (!num(g.xi) || !num(g.width) || g.width <= 0) return 'its grid xi/width are ' + g.xi + '/' + g.width;
+                if (!num(g.height) || Math.abs(g.height) <= 0) return 'its grid height is ' + g.height;
+                return null;
             }
 
             // Prune any invalid tracks already in the graph (e.g. added via a
@@ -4325,9 +4337,20 @@ function (progress, options) {
                 if (!this.track || !this.track.length) return 0;
                 let removed = 0;
                 for (let i = this.track.length - 1; i >= 0; i--) {
-                    if (!this.isValidTrack(this.track[i])) {
-                        console.warn('[track] removing invalid track (NaN/zero coordinates or dimensions):',
-                            this.track[i] && this.track[i].name);
+                    const why = this.whyTrackInvalid(this.track[i]);
+                    if (why !== null) {
+                        const t = this.track[i];
+                        // Enough to tell WHICH object this was when it has no name: what it
+                        // holds is what identifies it.
+                        let what = '';
+                        try {
+                            what = ' [' + ['sequence', 'annotations', 'track_layers', 'oligos']
+                                .map((k) => k + '=' + (t && t[k] != null
+                                    ? (t[k].length != null ? t[k].length : typeof t[k]) : '-'))
+                                .join(' ') + ' id=' + (t && t.id) + ']';
+                        } catch (e) { }
+                        console.warn('[track] removing invalid track "' + (t && t.name)
+                            + '": ' + why + what);
                         this.track.splice(i, 1);
                         removed++;
                     }

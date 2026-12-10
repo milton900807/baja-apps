@@ -3483,6 +3483,17 @@ fi
   # scrolling having stopped: an uncaught throw there stops the update and the canvas is
   # dead. Every collection was read as x && x.length > 0 and then iterated, and a JSON
   # string passes that test and iterates its characters.
+  # ---- saying WHY a track was pruned ------------------------------------------------
+  #
+  # "removing invalid track (NaN/zero coordinates or dimensions): undefined" twice on a
+  # load. Two tracks went away and the message named neither which ones nor why: a
+  # half-built track pruned before its grid is attached reads exactly like a real track
+  # with broken coordinates, and those want opposite fixes. Also fixes GETXT asking for a
+  # content type as its responseType, which warned on every call.
+  install_group "saying why a track was pruned" \
+    "flexigraph/gene.js:WHICH CHECK FAILED, AND ON WHAT" \
+    "lib/core.js:is a CONTENT TYPE, not a responseType"
+
   install_group "a saved track whose collections arrived as strings" \
     "flexigraph/list-of.js:A COLLECTION THAT ARRIVED AS A STRING IS NOT A LIST OF CHARACTERS" \
     "flexigraph/gene.js:A SAVED COLLECTION THAT IS A STRING, not a list of its characters" \
