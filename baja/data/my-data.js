@@ -21,12 +21,44 @@ function (graph, genegraph_panel_layout, preAction) {
     };
     graph.setMessage(" Select a track... ");
     graph.setCenterMessage(
-      preAction && PRE_LABEL[preAction]
-        ? " Click a track to " + PRE_LABEL[preAction] + "... "
-        : " Click on  a track... ",
+      (preAction && PRE_LABEL[preAction]
+        ? " Click a track to " + PRE_LABEL[preAction]
+        : " Click on a track")
+        // Said here because this is the only thing on screen at this point.
+        + ", or press Escape to go back to the canvas. ",
     );
     let selectedTrack = null;
     let menuList = [];
+
+    // A WAY BACK TO THE CANVAS. This put the editor into select-track mode and waited: a
+    // click that missed a track returned silently, Escape did nothing, and the only exits
+    // were the Cancel buttons INSIDE the file dialogs, which are two steps further in. Until
+    // a track was picked there was nothing to press, so the message asking for a track was
+    // also the thing you could not get out of.
+    //
+    // One function, because leaving has four parts and leaving half-done is worse than not
+    // leaving: the listeners go, the mode goes back to navigate, the two messages are
+    // cleared, and the hover menu is put back. A promise that never settles also leaves the
+    // caller waiting for ever, so it resolves.
+    let left = false;
+    const leaveToCanvas = (why) => {
+      if (left) return;
+      left = true;
+      try { window.removeEventListener('keydown', onKey, true); } catch (e) { }
+      try { graph.clearMouseListeners(); } catch (e) { }
+      try { graph.setMouseMode('navigate'); } catch (e) { }
+      try { graph.setCenterMessage(' '); } catch (e) { }
+      try { graph.setMessage(why ? (' ' + why + ' ') : ' '); } catch (e) { }
+      try { exec('baja/manchester/menu/mouse-over-highlight.js', graph, genegraph_panel_layout); } catch (e) { }
+      try { if (graph.wake) graph.wake(); } catch (e) { }
+      resolve(null);
+    };
+    // Escape, the way every other panel in the editor closes. Captured, so a focused widget
+    // inside a dialog does not swallow it.
+    const onKey = (e) => {
+      if (e && e.key === 'Escape') { e.preventDefault(); leaveToCanvas('Closed.'); }
+    };
+    try { window.addEventListener('keydown', onKey, true); } catch (e) { }
     function convertToLocal(x, gxi, gxf, xi, xf) {
       return xi + ((x - gxi) * (xf - xi)) / (gxf - gxi);
     }
@@ -256,7 +288,10 @@ function (graph, genegraph_panel_layout, preAction) {
               drive: "user",
               user: getUser(),
               root: "/" + getUser(),
-              filetype: ".bw",
+              // BOTH SPELLINGS. A bigWig is as often named .bigwig as .bw, and a browser
+              // filtered to one of them shows an empty folder to somebody looking straight
+              // at their own files. big-data-transfer.js already lists them this way.
+              filetype: ".bw,.bigwig",
               columns: columns,
               "ionfunction.fileClick": createIonFunction(async (element) => {
                 let progressBar;
@@ -834,6 +869,13 @@ function (graph, genegraph_panel_layout, preAction) {
         return;
       }
     });
+    // Last on the menu, after the things this was opened to do.
+    menuList.push({
+      label: "Close and return to the canvas",
+      move: () => { },
+      click: () => leaveToCanvas("Closed."),
+    });
+
     graph.addMouseDownListener(async (x, y) => {
       let trackIndex = graph.getTrack(x, y);
       if (trackIndex >= 0) {
@@ -842,7 +884,17 @@ function (graph, genegraph_panel_layout, preAction) {
       let editor;
       let typeAhead;
 
-      if (!selectedTrack) return;
+      // A CLICK THAT MISSES EVERY TRACK IS STILL A CLICK. It used to return silently, so
+      // the one action available on an empty canvas did nothing at all and the mode looked
+      // stuck. It now offers the way out at the point where somebody is already looking.
+      if (!selectedTrack) {
+        graph.showMenu([
+          { label: "No track there", header: true },
+          { label: "Close and return to the canvas", move: () => { }, click: () => leaveToCanvas("Closed.") },
+          { label: "Keep choosing a track", move: () => { }, click: () => { try { graph.showSideMenu(null); } catch (e) { } } }
+        ], x, y);
+        return;
+      }
       if (preAction) {
         const item = menuList.find((m) => m && m.key === preAction);
         // An unknown key falls through to the menu rather than doing nothing: a typo in a

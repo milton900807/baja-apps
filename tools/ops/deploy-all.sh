@@ -3490,6 +3490,18 @@ fi
   # half-built track pruned before its grid is attached reads exactly like a real track
   # with broken coordinates, and those want opposite fixes. Also fixes GETXT asking for a
   # content type as its responseType, which warned on every call.
+  # ---- My data: a way back, and the bigWigs -----------------------------------------
+  #
+  # Opening Layers > Data resources > My data put the editor into select-track mode with no
+  # exit: a click that missed a track returned silently and Escape did nothing. And the
+  # card's own blurb offered bigWig, VCF and BED "kinds" that did not exist, so the only
+  # way in was a file browser over the whole drive and a bigWig could not be reached from
+  # the card that names bigWigs. The loader was there the whole time.
+  install_group "My data: a way back, and the bigWigs" \
+    "baja/data/my-data.js:A WAY BACK TO THE CANVAS" \
+    "baja/data/my-data.js:BOTH SPELLINGS. A bigWig is as often named .bigwig as .bw" \
+    "baja/data/data-resources-library.js:THE THREE KINDS THE CARD ALREADY PROMISED"
+
   install_group "saying why a track was pruned" \
     "flexigraph/gene.js:WHICH CHECK FAILED, AND ON WHAT" \
     "lib/core.js:is a CONTENT TYPE, not a responseType"

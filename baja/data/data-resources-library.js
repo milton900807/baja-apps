@@ -245,7 +245,36 @@ function (graph, genegraph_panel_layout, tracks) {
         // Each card arms the track click and drops straight into the browser for that type
         // (my-data.js `preAction`), rather than clicking a track and being asked the same
         // question again in a popup menu.
+        // THE THREE KINDS THE CARD ALREADY PROMISED. Its blurb says "Pick a kind and the
+        // file browser opens on it", and the entry below it says "not only the three types
+        // above" -- and there were no three types: the only way in was the whole-drive file
+        // browser, so a bigWig sitting in your own folder could not be reached from the card
+        // that offers bigWigs by name.
+        //
+        // Each opens baja/data/my-data.js with the action already chosen, which is the same
+        // path upload-data.js takes after an upload: pick a track, then the file browser
+        // filtered to that kind. That flow does the loading; nothing here is a second copy
+        // of it.
         const myDataBooks = () => [
+            {
+                title: 'bigWig coverage', badge: '.bw',
+                blurb: 'A bigWig from your own space, drawn as a coverage layer on the track you '
+                    + 'pick. Both spellings are listed, .bw and .bigwig. The track needs a '
+                    + 'chromosome for the file to be read against it.',
+                open: () => exec('baja/data/my-data.js', graph, genegraph_panel_layout, 'rnaseq')
+            },
+            {
+                title: 'Phased VCF', badge: '.vcf',
+                blurb: 'A phased VCF from your own space, added to the track you pick as its '
+                    + 'variants.',
+                open: () => exec('baja/data/my-data.js', graph, genegraph_panel_layout, 'vcf')
+            },
+            {
+                title: 'BED intervals', badge: '.bed',
+                blurb: 'A BED file from your own space, added to the track you pick as an interval '
+                    + 'layer.',
+                open: () => exec('baja/data/my-data.js', graph, genegraph_panel_layout, 'bed')
+            },
             {
                 title: 'Browse all my files', badge: 'File browser',
                 blurb: 'Your whole space in the file browser — everything, not only the three types '
