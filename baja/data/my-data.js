@@ -101,70 +101,21 @@ function (graph, genegraph_panel_layout, preAction, presetTrack) {
       return colors[number - 1];
     }
 
+    // THE SAME CONVERSION THE FILE-FIRST FLOW USES. This was written out here and the
+    // library's bigWig card needed it in the other order -- pick the file, then say which
+    // track -- so it moved to baja/data/apply-bigwig-to-track.js and both call that. Two
+    // copies of a loader is two places for the range, the chromosome fix and the scaling to
+    // come apart, and nothing on screen would say which one had drawn a layer.
     let loadData = async (__selectedTrack, element) => {
-      let TrackLayer = await exec("baja/bio/track-layer.js");
-
-      let em = new EngineMonitor((msg) => {
-        log(msg);
-      });
-      let epath = element.path;
-      epath = epath.replace(/\/+/g, "/");
-      let range = {
-        start: __selectedTrack.xi,
-        end: __selectedTrack.xf,
-      };
-      // The track's own selectedRange() rather than the raw marks: it resolves
-      // world-coordinate marks and offset marks to the same absolute span.
-      {
-        const __sel = (__selectedTrack.selectedRange && __selectedTrack.selectedRange()) || null;
-        if (__sel) { range.start = __sel.start; range.end = __sel.end; }
-      }
-
-      let fix = (ochr) => {
-        const regex = /^chrx$/i;
-        const regey = /^chry$/i;
-        if (regex.test(ochr)) {
-          return "X";
-        } else if (regey.test(ochr)) {
-          return "Y";
-        } else {
-          return ochr;
-        }
-      };
-
-      let res = await exec(
-        "py/baja/bigwig/view-bigwig-userdata.py",
-        em,
-        epath,
-        range.start,
-        range.end,
-        fix(__selectedTrack.chr),
-      );
-
-      try {
-        let rv = JSON.parse(res.values);
-        let rs_base = element.path.split(".bw")[0];
-        let layer = new TrackLayer(rs_base, __selectedTrack.xi, 0, __selectedTrack.xf, 1);
-        let index = 0;
-        layer.data_type = "RNASeq";
-
-        let max_exp = rv.reduce((max, tuple) => Math.max(max, tuple[1]), -Infinity);
-        if (!max_exp) {
-          max_exp = 1.0;
-        }
-        layer.addPolygonPoint(range.start, (0 / max_exp) * -1);
-        for (let v of rv) {
-          if (v === NaN) {
-            v = 0;
-          }
-          layer.addPolygonPoint(v[0], v[1] / max_exp);
-          index++;
-        }
-        layer.addPolygonPoint(range.end, (0 / max_exp) * -1);
-        layer.sortPolygonPoints();
-        __selectedTrack.addLayer(layer);
-      } catch (exception) {
-        console.log(" faield to load for " + __selectedTrack.name);
+      const r = await exec('baja/data/apply-bigwig-to-track.js', __selectedTrack,
+        element && element.path);
+      if (r === 'no-chromosome') {
+        graph.setMessage(' ' + (__selectedTrack.name || 'That track')
+          + ' has no chromosome, so a bigWig cannot be read against it. ');
+      } else if (r === 'empty') {
+        graph.setMessage(' That bigWig holds no coverage over this range. ');
+      } else if (!r) {
+        graph.setMessage(' That bigWig could not be read. ');
       }
     };
 
@@ -326,12 +277,14 @@ function (graph, genegraph_panel_layout, preAction, presetTrack) {
                 let epath = "/bd/" + element.path;
                 epath = epath.replace(/\/+/g, "/");
 
-                if (selectedTrack.isSelected() || selectedTrack.getHighlightedSequence() != null) {
-                  if (selectedTrack.track_type === "CDNA") {
-                    await loadExonData(selectedTrack, element);
-                  } else {
-                    await loadData(selectedTrack, element);
-                  }
+                // NO SELECTION MEANS THE WHOLE TRACK, not nothing at all. This ran only
+                // when something was selected and was silent otherwise, so picking a file on
+                // a track with no marked sequence did nothing and said nothing. The loaders
+                // already fall back to the track's full extent when there is no selection.
+                if (selectedTrack.track_type === "CDNA") {
+                  await loadExonData(selectedTrack, element);
+                } else {
+                  await loadData(selectedTrack, element);
                 }
               }),
               "ionfunction.openfile": createIonFunction(async (file, text) => { }),
@@ -383,7 +336,13 @@ function (graph, genegraph_panel_layout, preAction, presetTrack) {
             },
           };
 
-          CurrentLayout.reset("mainPanel");
+          // THE PANEL IS MOUNTED, NOT THROWN AWAY. All three of these built their file
+          // browser and then called reset('mainPanel'), which remounts the editor's own
+          // stashed layout: the panel was constructed, dropped on the floor, and the canvas
+          // came straight back. Pressing the item looked like pressing nothing, which is
+          // exactly how it was reported. The Cancel button inside the panel is what calls
+          // reset, and it still does.
+          CurrentLayout.setComponent("mainPanel", bwpanel);
         }
       },
       move: () => {
@@ -644,7 +603,13 @@ function (graph, genegraph_panel_layout, preAction, presetTrack) {
             },
           };
 
-          CurrentLayout.reset("mainPanel");
+          // THE PANEL IS MOUNTED, NOT THROWN AWAY. All three of these built their file
+          // browser and then called reset('mainPanel'), which remounts the editor's own
+          // stashed layout: the panel was constructed, dropped on the floor, and the canvas
+          // came straight back. Pressing the item looked like pressing nothing, which is
+          // exactly how it was reported. The Cancel button inside the panel is what calls
+          // reset, and it still does.
+          CurrentLayout.setComponent("mainPanel", bwpanel);
         }
       },
       move: () => {
@@ -850,7 +815,13 @@ function (graph, genegraph_panel_layout, preAction, presetTrack) {
             },
           };
 
-          CurrentLayout.reset("mainPanel");
+          // THE PANEL IS MOUNTED, NOT THROWN AWAY. All three of these built their file
+          // browser and then called reset('mainPanel'), which remounts the editor's own
+          // stashed layout: the panel was constructed, dropped on the floor, and the canvas
+          // came straight back. Pressing the item looked like pressing nothing, which is
+          // exactly how it was reported. The Cancel button inside the panel is what calls
+          // reset, and it still does.
+          CurrentLayout.setComponent("mainPanel", bwpanel);
         }
       },
       move: () => {

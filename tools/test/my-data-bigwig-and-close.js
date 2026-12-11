@@ -54,37 +54,76 @@ const myDataBooks = new AF('exec', 'graph', 'genegraph_panel_layout', 'getUser',
 
     // Each runs the My data flow with its kind already chosen, AND with the track, so
     // nothing is armed on the canvas. See below for why that matters.
-    const bw = books.find((x) => /bigWig/i.test(x.title));
-    opened.length = 0;
-    await bw.open();
-    ok(opened.length === 1 && /my-data\.js$/.test(opened[0][0]),
-       'the bigWig entry runs the My data flow');
-    ok(opened[0][3] === 'rnaseq',
-       'with the action already chosen, so it does not ask which kind a second time');
-    ok(opened[0][4] && opened[0][4].name === 'T1',
-       'and the track it is to load onto, picked before the flow starts');
-
     for (const [t, key] of [[/VCF/i, 'vcf'], [/BED/i, 'bed']]) {
         opened.length = 0;
         await books.find((x) => t.test(x.title)).open();
         ok(opened[0] && opened[0][3] === key && opened[0][4], 'and ' + key + ' likewise');
     }
 
-    // ---- WHY IT DID NOTHING AT ALL ----------------------------------------------------
+    // ---- THE PANEL WAS BUILT AND THROWN AWAY -------------------------------------------
     //
-    // The first version of these books armed canvas select-track mode and waited for a
-    // click. That was fighting the shelf they were opened from: the shelf closes once a
-    // book is chosen and its onClose runs restoreHover, which re-execs the hover menu and
-    // clears the listeners the book had just installed. Armed and disarmed in the same
-    // breath, so the track click never came and the file browser never opened.
+    // This is why no file browser ever appeared, from either order. All three flows in
+    // my-data.js built their browser panel and then called CurrentLayout.reset('mainPanel'),
+    // which remounts the editor's OWN stashed layout: the panel was constructed, dropped,
+    // and the canvas came straight back. Pressing the item looked like pressing nothing.
+    {
+        const md = fs.readFileSync('baja/data/my-data.js', 'utf8');
+        const mounts = (md.match(/CurrentLayout\.setComponent\("mainPanel", bwpanel\)/g) || []).length;
+        ok(mounts === 3, 'all three file browsers are mounted, not discarded (' + mounts + ')');
+        // reset is still right for LEAVING: it is what the Cancel button does.
+        ok(/label: "Cancel"[\s\S]{0,200}CurrentLayout\.reset\("mainPanel"\)/.test(md),
+           'and Cancel still returns to the editor through reset');
+
+        // A FILE PICKED WITH NOTHING SELECTED IS NOT A NO-OP. The handler ran only when the
+        // track had a selection and was silent otherwise.
+        ok(!/if \(selectedTrack\.isSelected\(\) \|\| selectedTrack\.getHighlightedSequence\(\) != null\) \{/.test(md),
+           'picking a file with nothing selected loads over the whole track rather than doing nothing');
+    }
+
+    // ---- ONE CONVERSION, TWO ORDERS ------------------------------------------------------
+    {
+        const md = fs.readFileSync('baja/data/my-data.js', 'utf8');
+        ok(/exec\('baja\/data\/apply-bigwig-to-track\.js'/.test(md),
+           'the track-first flow calls the shared bigWig loader');
+        ok(/exec\('baja\/data\/apply-bigwig-to-track\.js'/.test(lib),
+           'and so does the file-first card, rather than a second copy');
+        const ap = fs.readFileSync('baja/data/apply-bigwig-to-track.js', 'utf8');
+        ok(/view-bigwig-userdata\.py/.test(ap), 'which is where the read now lives');
+        // The guard that never fired: NaN is not equal to itself.
+        ok(!/if \(v === NaN\)/.test(ap),
+           'and the dead `if (v === NaN)` guard is gone from the code (it is never true)');
+        ok(/isFinite\(y\) \? y \/ max_exp : 0/.test(ap), 'a missing value is drawn as zero rather than NaN');
+        ok(/return 'empty'/.test(ap),
+           'and an empty read is reported rather than drawn as a confident flat zero');
+    }
+
+    // ---- file first, then the track ------------------------------------------------------
+    {
+        ok(/const __pickMyFileThenTrack = /.test(lib), 'there is a file-then-track picker');
+        const bwSrc2 = lib.slice(lib.indexOf("title: 'bigWig coverage'"), lib.indexOf("title: 'Phased VCF'"));
+        ok(/__pickMyFileThenTrack/.test(bwSrc2), 'and the bigWig card uses it');
+        ok(/filetype: '\.bw,\.bigwig'/.test(bwSrc2), 'listing both spellings');
+        const pick = lib.slice(lib.indexOf('const __pickMyFileThenTrack'), lib.indexOf('// ---- Variants'));
+        ok(/CurrentLayout\.setComponent\('mainPanel', panel\)/.test(pick),
+           'the browser is mounted, which is the thing the old flows forgot');
+        ok(/__onParentTrack\(title/.test(pick),
+           'and the track is picked afterwards with the same picker the other cards use');
+        ok(/no-chromosome/.test(pick) && /holds no coverage/.test(pick),
+           'with each outcome said, since none of them is a layer appearing');
+    }
+
+    // ---- NOTHING ARMS THE CANVAS -------------------------------------------------------
+    //
+    // An earlier version of these books armed canvas select-track mode and waited for a
+    // click, which fought the shelf they were opened from: the shelf closes once a book is
+    // chosen and its onClose runs restoreHover, which re-execs the hover menu and clears the
+    // listeners the book had just installed.
     {
         ok(/onClose: restoreHover/.test(lib) && /restoreHover = \(\) => \{[\s\S]{0,160}mouse-over-highlight/.test(lib),
            'the shelf does put the hover menu back when it closes');
         const bwSrc = lib.slice(lib.indexOf("title: 'bigWig coverage'"), lib.indexOf("title: 'Browse all my files'"));
-        ok(/__onParentTrack/.test(bwSrc),
-           'so the track is picked inside the shelf, the way every other card here does it');
         ok(!/graph, genegraph_panel_layout, 'rnaseq'\)/.test(bwSrc),
-           'and the flow is no longer started without a track, which is what armed the canvas');
+           'so no card starts a flow that waits for a canvas click');
     }
 
     // The card's blurb claimed these existed before they did.

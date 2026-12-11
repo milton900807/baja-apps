@@ -3502,7 +3502,10 @@ fi
     "baja/data/my-data.js:BOTH SPELLINGS. A bigWig is as often named .bigwig as .bw" \
     "baja/data/data-resources-library.js:THE THREE KINDS THE CARD ALREADY PROMISED" \
     "baja/data/data-resources-library.js:THROUGH __onParentTrack, like every other card here" \
-    "baja/data/my-data.js:GIVEN A TRACK, DO THE THING"
+    "baja/data/my-data.js:GIVEN A TRACK, DO THE THING" \
+    "baja/data/my-data.js:THE PANEL IS MOUNTED, NOT THROWN AWAY" \
+    "baja/data/apply-bigwig-to-track.js:Apply a bigWig coverage onto" \
+    "baja/data/data-resources-library.js:FILE FIRST, THEN THE TRACK"
 
   install_group "saying why a track was pruned" \
     "flexigraph/gene.js:WHICH CHECK FAILED, AND ON WHAT" \

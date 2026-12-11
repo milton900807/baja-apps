@@ -71,6 +71,72 @@ function (graph, genegraph_panel_layout, tracks) {
             });
         };
 
+        // Pick a file from the person's own space, THEN the track it lands on.
+        //
+        // The second half is __onParentTrack, the same picker every other card uses, so a
+        // single track on the board goes straight through and several put up the same
+        // pick-a-track level people already know.
+        //
+        // The browser is mounted with setComponent and comes back with reset, which remounts
+        // the editor's stashed layout and re-arms the hover menu. Building the panel and
+        // calling reset instead is how the file browser in my-data.js never appeared: the
+        // panel was constructed and dropped, and the canvas came straight back.
+        const __pickMyFileThenTrack = ({ title, filetype, apply }) => {
+            const back = () => { try { CurrentLayout.reset('mainPanel'); } catch (e) { } };
+            const browser = {
+                wid: 'simple-file-browser',
+                width: '100%', height: '100%',
+                data: {
+                    width: '100%', drive: 'user', user: getUser(), root: '/' + getUser(),
+                    filetype: filetype,
+                    columns: isMobile() ? 1 : 4,
+                    'ionfunction.fileClick': createIonFunction(async (element) => {
+                        const path = element && element.path;
+                        back();
+                        if (!path) return;
+                        // Now the track, with the file already chosen and named in the prompt.
+                        await __onParentTrack(title + ' \u2014 ' + ('' + path).split('/').pop(),
+                            async (list) => {
+                                const track = list && list[0];
+                                if (!track) return false;
+                                let r;
+                                try { r = await apply(track, path); } catch (e) { r = false; }
+                                // SAID, not left blank. A bigWig with no coverage over this
+                                // gene and a track that cannot be read against are different
+                                // answers, and neither is a layer appearing.
+                                const name = track.name || 'that track';
+                                let msg = ' Added ' + ('' + path).split('/').pop() + ' to ' + name + '. ';
+                                if (r === 'no-chromosome') msg = ' ' + name + ' has no chromosome, so a bigWig cannot be read against it. ';
+                                else if (r === 'empty') msg = ' That file holds no coverage over ' + name + '. ';
+                                else if (!r) msg = ' That file could not be read. ';
+                                try { graph.setResultMessage(msg); } catch (e) { try { graph.setMessage(msg); } catch (e2) { } }
+                                try { if (graph.wake) graph.wake(); } catch (e) { }
+                                return r;
+                            });
+                    }),
+                    'ionfunction.openfile': createIonFunction(async () => { }),
+                    'ionfunction.path': createIonFunction(async () => { })
+                }
+            };
+            const panel = {
+                wid: 'card',
+                data: {
+                    cards: [[
+                        {
+                            title: ' ', body: '', width: '100%',
+                            component: {
+                                wid: 'mt-button',
+                                data: { buttons: [{ label: 'Cancel', ionFunction: createIonFunction(async () => back()) }] }
+                            }
+                        },
+                        { title: ' ', body: '', width: '100%', component: browser }
+                    ]]
+                }
+            };
+            try { CurrentLayout.setComponent('mainPanel', panel); } catch (e) { }
+            return true;
+        };
+
         // ---- Variants: databases, then classes ------------------------------------------
         //
         // Two levels because they are two genuinely separate decisions. WHICH database is a
@@ -263,12 +329,19 @@ function (graph, genegraph_panel_layout, tracks) {
         // handed over instead.
         const myDataBooks = () => [
             {
+                // FILE FIRST, THEN THE TRACK. The other cards here name a dataset and then ask
+                // which track; this one is a browse through your own space, where the file is
+                // the thing being chosen and the track is where it lands. Asking for the track
+                // first means choosing a destination for a file you have not found yet.
                 title: 'bigWig coverage', badge: '.bw',
-                blurb: 'A bigWig from your own space, drawn as a coverage layer on the track you '
-                    + 'pick. Both spellings are listed, .bw and .bigwig. The track needs a '
-                    + 'chromosome for the file to be read against it.',
-                open: () => __onParentTrack('bigWig coverage', (list) => exec('baja/data/my-data.js',
-                    graph, genegraph_panel_layout, 'rnaseq', list[0]))
+                blurb: 'Pick a bigWig from your own space, then the track to draw it on as a '
+                    + 'coverage layer. Both spellings are listed, .bw and .bigwig. The track '
+                    + 'needs a chromosome for the file to be read against it.',
+                open: () => __pickMyFileThenTrack({
+                    title: 'bigWig coverage',
+                    filetype: '.bw,.bigwig',
+                    apply: (track, path) => exec('baja/data/apply-bigwig-to-track.js', track, path)
+                })
             },
             {
                 title: 'Phased VCF', badge: '.vcf',
