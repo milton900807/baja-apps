@@ -46,14 +46,33 @@ Params (after the EngineMonitor at param(0)):
     param(7) : length of the intron upstream of the exon in the transcript, or ''
     param(8) : length of the intron downstream, or ''
 
-Resolves { rows, n_bound, n_tested, n_called, n_block_skip, n_block_keep, model,
-           model_note, regions, exon_len, strand, error }
-where rows is a JSON array, blockable bound rows first, of
+AND THE ROWS WITH NO MEASURED DIRECTION ARE SENT TOO, which is the point of
+`include_uncalled`. Every protein the model has a head for is scored in every region,
+and one that is predicted to be there but has no called direction comes back tier
+'uncalled' with its direction empty. Dropping those made the answer read as "nothing is
+here" when what was true was "nothing was measured here", and for this table that is not
+a corner case: HNRNPA1 is called only in the two upstream regions, so SMN2 exon 7 --
+the example three paragraphs above, the one nusinersen is built on -- came back empty,
+because the silencer the oligo covers is HNRNPA1 in down_prox and that row was never
+called. `n_no_direction` counts them and `no_head` names the proteins the running model
+could not score at all, which is not nothing when v1 stands in for v3. An uncalled row
+that nothing bound is counted in `n_uncalled_scored` and not sent, because there are 474
+of them and the only use for one is not drawing it.
+
+Resolves { rows, n_bound, n_tested, n_called, n_no_direction, no_head, n_block_skip,
+           n_block_keep, model, model_note, regions, exon_len, strand, error }
+where rows is a JSON array, blockable bound rows first and uncalled rows last, of
     {rbp, region, direction, tier, block_gives, blockable, core, eclip, tested, bound,
-     raw, specificity, vs_shuffle, at, site_lo, site_hi}
-    direction   : 'stabilizes' | 'destabilizes'
+     raw, specificity, vs_shuffle, at, site_lo, site_hi, auroc, lean}
+    direction   : 'stabilizes' | 'destabilizes', or '' on an uncalled row
     tier        : 'replicated' (both cell lines) | 'single' | 'leans' (no call; the
-                  raw direction and the measured eCLIP peaks lean the same way)
+                  raw direction and the measured eCLIP peaks lean the same way) |
+                  'uncalled' (no direction was measured for this protein in this
+                  region; scored and reported anyway, with no direction)
+    auroc       : how well the knockdown separated the protein's predicted targets,
+                  as the table measured it. 0.5 is no separation
+    lean        : which way that auroc leans, or '' when it barely leans. NOT a call,
+                  and on an uncalled row not gated by eCLIP either
     block_gives : 'skip' | 'keep' -- what an oligo over this site would do to the exon
     blockable   : false for the general splicing machinery, whose "destabilizes" means
                   the exons that survive its knockdown, not repression
@@ -121,6 +140,8 @@ minus = strand in ("-1", "-")
 n = len(seq_x)
 
 rows = []
+no_head = []
+n_uncalled_scored = 0
 regions = {}
 model_name = ""
 model_note = ""
@@ -141,7 +162,7 @@ else:
         from bajaclip.direction import (load_table, exon_direction, region_spans, REGIONS,
                                         CORE)
 
-        table = load_table("bajaclip_v3", include_leans=True)
+        table = load_table("bajaclip_v3", include_leans=True, include_uncalled=True)
         if not table:
             raise RuntimeError("the direction table is not installed beside the model")
 
@@ -179,6 +200,11 @@ else:
 
         works.msg("Scoring %d proteins around the exon…" % len({r["rbp"] for r in table}))
         found = exon_direction(model, seq, exon_start, exon_len, table, up_limit, down_limit)
+        # A protein the running model has no head for is dropped by exon_direction, and
+        # dropped silently it is indistinguishable from one that was scored and not found.
+        # It matters because the model that scores is not always the one the table was
+        # measured on: v1 and v3 do not carry the same proteins.
+        no_head = sorted({r["rbp"] for r in table} - {r["rbp"] for r in found})
         for r in found:
             # The span an oligo would have to cover is the scoring window itself, not its
             # centre, and on a minus-strand track its two ends arrive in the other order.
@@ -189,6 +215,7 @@ else:
             rows.append({
                 "rbp": r["rbp"], "region": r["region"], "direction": r["direction"],
                 "call": r["call"], "tier": r["tier"], "block_gives": r["block_gives"],
+                "auroc": r["auroc"], "lean": r["lean"],
                 "blockable": bool(r["blockable"]), "core": bool(r["core"]),
                 "eclip": r["eclip"],
                 "tested": bool(r["tested"]), "bound": bool(r["bound"]),
@@ -200,8 +227,19 @@ else:
         # What a reader wants first: a site they could act on. Predicted to be there and
         # worth blocking, then the directions that held in both cell lines ahead of one
         # cell line ahead of a bare lean, then how clearly the head stands out.
+        # AND AN UNCALLED ROW NOTHING BOUND IS NOT SENT. There are 474 of them against 28
+        # called pairs, and the only thing a caller does with one is not draw it, so sending
+        # them all would be a tenfold payload for nothing. The COUNT is sent instead, so the
+        # trim is visible rather than a quiet disappearance: n_uncalled_scored says how many
+        # were scored here, and n_no_direction how many of those had a protein on them.
+        n_uncalled_scored = sum(1 for r in rows if r["tier"] == "uncalled" and r["tested"])
+        rows = [r for r in rows if r["tier"] != "uncalled" or r["bound"]]
+        # Uncalled rows sort last whatever they scored. They are not candidates and must
+        # not sit among them; they are shown so a reader can see the table had no answer
+        # there, which is a different thing and belongs under its own heading.
         tier_rank = {"replicated": 0, "single": 1, "leans": 2}
-        rows.sort(key=lambda d: (not (d["bound"] and d["blockable"]), not d["bound"],
+        rows.sort(key=lambda d: (d["tier"] == "uncalled",
+                                 not (d["bound"] and d["blockable"]), not d["bound"],
                                  tier_rank.get(d["tier"], 3),
                                  -(d["specificity"] or 0), -(d["raw"] or 0), d["rbp"]))
         works.progress(100)
@@ -210,9 +248,14 @@ else:
 
 works.resolve({
     "rows": json.dumps(rows),
-    "n_bound": sum(1 for r in rows if r["bound"]),
-    "n_tested": sum(1 for r in rows if r["tested"]),
-    "n_called": len(rows),
+    # Counted over CALLED rows only, so the headline keeps meaning what it meant: how
+    # many protein and region pairs with a measured direction were scored here.
+    "n_bound": sum(1 for r in rows if r["bound"] and r["tier"] != "uncalled"),
+    "n_tested": sum(1 for r in rows if r["tested"] and r["tier"] != "uncalled"),
+    "n_called": sum(1 for r in rows if r["tier"] != "uncalled"),
+    "n_no_direction": sum(1 for r in rows if r["bound"] and r["tier"] == "uncalled"),
+    "n_uncalled_scored": n_uncalled_scored,
+    "no_head": json.dumps(no_head),
     "n_block_skip": sum(1 for r in rows if r["bound"] and r["blockable"]
                         and r["block_gives"] == "skip"),
     "n_block_keep": sum(1 for r in rows if r["bound"] and r["blockable"]

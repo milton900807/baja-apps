@@ -64,8 +64,8 @@ import csv
 import numpy as np
 
 __all__ = ["REGIONS", "load_table", "region_spans", "exon_direction", "block_gives",
-           "CORE", "STRIDE", "RAW_FLOOR", "BOUND_RANK", "N_SHUFFLE", "BEATS_SHUFFLES",
-           "LEAN_FLOOR", "GOALS"]
+           "raw_lean", "CORE", "STRIDE", "RAW_FLOOR", "BOUND_RANK", "N_SHUFFLE",
+           "BEATS_SHUFFLES", "LEAN_FLOOR", "GOALS"]
 
 # In transcript order. The same five the table was measured on, with the same widths.
 REGIONS = ("up_distal", "up_prox", "exon", "down_prox", "down_distal")
@@ -117,13 +117,37 @@ def block_gives(direction):
     return ""
 
 
-def load_table(name: str = "bajaclip_v3", include_leans: bool = False):
+def raw_lean(auroc):
+    """Which way the raw knockdown direction leans, or "" if it barely leans at all.
+
+    The ONE place that reads a sign off an auroc. The leans tier is this plus the eCLIP
+    gate, and an uncalled row reports it with no gate at all and says so, so letting the
+    two spell the rule out separately is how they come to disagree about 0.45.
+    """
+    if auroc is None or abs(float(auroc) - 0.5) < LEAN_FLOOR:
+        return ""
+    return "stabilizes" if float(auroc) > 0.5 else "destabilizes"
+
+
+def load_table(name: str = "bajaclip_v3", include_leans: bool = False,
+               include_uncalled: bool = False):
     """The called rows of the direction table: [{rbp, region, direction, call, ...}].
 
     Only called rows are returned, plus -- with include_leans -- the few whose raw
     direction and measured eCLIP peaks lean the same way without reaching a call. The
     file also holds every tested protein and region with its scores, which is what a
     reader checking a call wants and what a caller asking "what acts here" does not.
+
+    include_uncalled ADDS THE REST, tier "uncalled", with direction and block_gives
+    empty. A caller that drops them cannot tell "this protein is not here" from "nobody
+    measured a direction for this protein in this region", and those are opposite
+    situations for someone deciding where to put an oligo. SMN2 exon 7 is the case that
+    made this worth the parameter: HNRNPA1 is called only up_distal and up_prox, so the
+    silencer nusinersen covers -- HNRNPA1 in down_prox, the row this docstring's own
+    example is about -- is uncalled, and a caller taking called rows alone reports
+    nothing there and reads as though nothing were there. An uncalled row carries the
+    table's auroc and `lean` so the hole can be shown with its evidence, and carries no
+    direction, because none was called.
     """
     from bajaclip.weights import direction_path
     path = direction_path(name)
@@ -138,11 +162,13 @@ def load_table(name: str = "bajaclip_v3", include_leans: bool = False):
                 auroc = float(r["auroc"])
             except (KeyError, TypeError, ValueError):
                 auroc = None
+            lean = raw_lean(auroc)
             if call in ("replicated", "single") and direction in ("stabilizes", "destabilizes"):
                 tier = call
-            elif (include_leans and auroc is not None and r.get("eclip") == "agrees"
-                    and abs(auroc - 0.5) >= LEAN_FLOOR):
-                tier, direction = "leans", ("stabilizes" if auroc > 0.5 else "destabilizes")
+            elif include_leans and lean and r.get("eclip") == "agrees":
+                tier, direction = "leans", lean
+            elif include_uncalled:
+                tier, direction = "uncalled", ""
             else:
                 continue
             core = str(r.get("core_splicing_factor", "")).strip().lower() == "true"
@@ -150,6 +176,7 @@ def load_table(name: str = "bajaclip_v3", include_leans: bool = False):
                 "rbp": r["rbp"], "region": r["region"], "direction": direction,
                 "call": call, "tier": tier,
                 "block_gives": block_gives(direction),
+                "lean": lean,
                 "blockable": not core,
                 "auroc": float(r["auroc"]) if r.get("auroc") else None,
                 "responders": int(float(r["responders_in_band"]))
@@ -210,7 +237,7 @@ def exon_direction(model, seq, exon_start, exon_len, table, up_limit=None, down_
     whose protein the model has a head for:
 
         rbp, region, direction, call, tier, block_gives, blockable, core, eclip,
-        auroc, responders                                              from the table
+        auroc, responders, lean                                        from the table
         tested       False when the region had no sequence to score here
         raw          the head's best sigmoid in the region
         specificity  fraction of the other heads it beats at that window
@@ -221,7 +248,15 @@ def exon_direction(model, seq, exon_start, exon_len, table, up_limit=None, down_
 
     The shuffles are seeded, so the same exon gives the same answer twice.
 
-    Rows the model has no head for are left out; the caller can tell from the count.
+    Rows the model has no head for are left out, so a caller that wants to report them
+    has to compare what came back against the table it sent. With include_uncalled that
+    matters more than it used to: v1 and v3 do not carry the same proteins, and a
+    protein the running model has no head for would otherwise look like one that was
+    scored and not found.
+
+    An uncalled row is scored exactly like any other and comes back with `bound` set the
+    same way; what it does not have is a direction. It is a site, with no measured
+    consequence to blocking it.
     """
     seq = str(seq).upper().replace("U", "T")
     spans = region_spans(exon_start, exon_len, len(seq), up_limit, down_limit)

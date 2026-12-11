@@ -30,6 +30,17 @@ function (graph, genegraph_panel_layout, track, annotation) {
     // Writing one heading per goal and letting the short list pass for a finding would
     // misread the table, so a caption says which side is thin and why.
     //
+    // AND AN EMPTY LIST IS TWO DIFFERENT ANSWERS, SO IT IS NEVER PRINTED AS ONE. A protein
+    // is missing from the lists above for either of two reasons: it is not predicted to be
+    // here, or nobody measured a direction for it in this region. For deciding where to put
+    // an oligo those are opposites, and the table has far more of the second than a reader
+    // would guess: HNRNPA1 is called in the two upstream regions and nowhere else, so the
+    // silencer nusinersen sits on, HNRNPA1 in the 300 nt downstream of SMN2 exon 7, is an
+    // uncalled row and this menu used to answer that exon with "none predicted here". Every
+    // protein is now scored in every region, and the ones predicted to be here with no
+    // measured direction get their own heading, their auroc, and no direction, because none
+    // was measured. They are not candidates and are not drawn as any.
+    //
     // WHICH SIDE IS UPSTREAM is the gene's strand, not the track's, and a minus-strand
     // track stores its string one of two ways. Both come from baja/bio/track-strand.js,
     // which reads them off the annotations and the exon boundaries; this file decides
@@ -138,14 +149,21 @@ function (graph, genegraph_panel_layout, track, annotation) {
             down_distal: '300 to 1,000 nt downstream'
         };
         const TIER = { replicated: 'both cell lines', single: 'one cell line', leans: 'leans only' };
-        const MARK = { replicated: '●', single: '○', leans: '·' };
+        const MARK = { replicated: '●', single: '○', leans: '·', uncalled: '?' };
         const pct = (x) => Math.round(100 * (+x || 0)) + '%';
-        const bound = rows.filter((r) => r.bound);
+        // A row with no measured direction is not a candidate and is counted nowhere a
+        // candidate is counted. The headline keeps meaning what it meant: of the pairs that
+        // HAVE a direction, how many were scored and how many came back bound.
+        const called = rows.filter((r) => r.tier !== 'uncalled');
+        const bound = called.filter((r) => r.bound);
         const act = (goal) => bound.filter((r) => r.blockable && r.block_gives === goal);
         const toSkip = act('skip');          // block something that HOLDS the exon in
         const toKeep = act('keep');          // block something that PUSHES the exon out
         const notBlockable = bound.filter((r) => !r.blockable);
-        const tested = rows.filter((r) => r.tested).length;
+        const tested = called.filter((r) => r.tested).length;
+        const noDirection = rows.filter((r) => r.tier === 'uncalled' && r.bound);
+        let noHead = [];
+        try { noHead = JSON.parse(data.no_head || '[]'); } catch (e) { noHead = []; }
 
         const headline = bound.length
             ? ('Blocking a site around ' + exonLabel + ': ' + toSkip.length + ' candidate'
@@ -154,8 +172,16 @@ function (graph, genegraph_panel_layout, track, annotation) {
             : ('None of the ' + tested + ' measured protein and region pairs is predicted to bind '
                 + exonLabel + '. That is an answer about these proteins, not about the exon: '
                 + 'only proteins with a knockdown and a clear direction are in the table.');
-        say(headline);
-        try { (graph.setResultMessage || graph.setMessage).call(graph, ' ' + headline + ' '); } catch (e) { }
+        // Said in the headline and not only in the menu, because an empty headline is what
+        // a reader acts on, and "none predicted here" with proteins sitting on the exon
+        // under an uncalled row is the one wrong impression this screen can leave.
+        const alsoHere = noDirection.length
+            ? (' ' + noDirection.length + ' other protein'
+                + (noDirection.length === 1 ? ' is' : 's are') + ' predicted to bind here with '
+                + 'no measured direction in that region, listed below.')
+            : '';
+        say(headline + alsoHere);
+        try { (graph.setResultMessage || graph.setMessage).call(graph, ' ' + headline + alsoHere + ' '); } catch (e) { }
 
         const profile = async (r) => {
             try { graph.showSideMenu(null); } catch (e) { }
@@ -217,6 +243,45 @@ function (graph, genegraph_panel_layout, track, annotation) {
             }
         });
 
+        // WHAT THE TABLE HAD TO SAY ABOUT A ROW IT DID NOT CALL, written out rather than
+        // summarized, because the whole point of the row is that a reader can see how close
+        // the measurement came and decide for themselves.
+        const auroc = (r) => ((+r.auroc || 0) ? (+r.auroc).toFixed(2) : '?');
+        const leanText = (r) => (r.lean === 'stabilizes'
+            ? 'the knockdown leans to holding exons in'
+            : (r.lean === 'destabilizes'
+                ? 'the knockdown leans to pushing exons out'
+                : 'the knockdown separated almost nothing'));
+        const noDirRowFor = (r) => ({
+            label: (MARK.uncalled) + ' ' + r.rbp + (r.core ? ' *' : '')
+                + '   ' + (REGION[r.region] || r.region)
+                + ' · no measured direction · ' + leanText(r) + ' (auroc ' + auroc(r) + ')'
+                + ' · beats ' + pct(r.specificity) + ' of proteins',
+            move: () => { },
+            click: () => {
+                const span = hasSite(r)
+                    ? (r.site_lo.toLocaleString() + ' to ' + r.site_hi.toLocaleString())
+                    : 'not reported';
+                const sub = [
+                    {
+                        label: r.rbp + ' · ' + (REGION[r.region] || r.region)
+                            + ' · NO DIRECTION WAS MEASURED HERE · site ' + span, header: true
+                    },
+                    { label: 'Profile ' + r.rbp + ' across what was read', click: () => profile(r), move: () => { } },
+                    { label: 'Walk an 18 nt oligo across this site', click: () => walk(r), move: () => { } },
+                    {
+                        label: 'The knockdown separated this protein\u2019s predicted targets at auroc '
+                            + auroc(r) + ', which is not the 2.5 standard deviations a call needs, and '
+                            + 'the measured eCLIP peaks did not back it either. So this is a site with '
+                            + 'no measured consequence to blocking it: BajaCLIP puts the protein here, '
+                            + 'and nothing says which way the exon would move without it.', header: true
+                    }
+                ];
+                if (graph.openMenuAtPointer) graph.openMenuAtPointer(sub, r.rbp);
+                else graph.showSideMenu(sub);
+            }
+        });
+
         // Captions are {label, header: true} with NO click. An empty click would draw a
         // button that does nothing when pressed.
         const menu = [{ label: 'Block a site to move ' + exonLabel, header: true }];
@@ -231,6 +296,30 @@ function (graph, genegraph_panel_layout, track, annotation) {
         });
         toKeep.forEach((r) => menu.push(rowFor(r)));
         if (!bound.length) menu.push({ label: headline, header: true });
+        // THE THIRD LIST, AND THE REASON IT IS A LIST AND NOT A FOOTNOTE. Everything above
+        // is a protein whose direction somebody measured. These are predicted to be here
+        // just as strongly and have no direction at all, so neither heading above can hold
+        // them and leaving them out turns "nothing was measured here" into "nothing is
+        // here". They sit under their own heading, with no goal attached, because blocking
+        // one of them has no measured consequence to predict.
+        if (noDirection.length) {
+            menu.push({
+                label: 'Predicted here, but NO MEASURED DIRECTION (' + noDirection.length + ')'
+                    + ' · not candidates, and not counted above', header: true
+            });
+            noDirection.forEach((r) => menu.push(noDirRowFor(r)));
+            menu.push({
+                label: 'The knockdown scan called a direction for 24 of the 502 protein and region '
+                    + 'pairs it tested, so most of the table is this. A protein can be called '
+                    + 'in one region and uncalled in another: HNRNPA1 is called upstream only, '
+                    + 'which is why the ISS-N1 silencer that nusinersen covers, HNRNPA1 downstream '
+                    + 'of SMN2 exon 7, appears here and not above.'
+                    + (+data.n_uncalled_scored
+                        ? (' ' + (+data.n_uncalled_scored).toLocaleString() + ' uncalled pairs were '
+                            + 'scored here; the rest had nothing predicted on them.')
+                        : ''), header: true
+            });
+        }
         if (notBlockable.length) {
             menu.push({
                 label: '* Also predicted to bind, but not a site to block: '
@@ -254,10 +343,22 @@ function (graph, genegraph_panel_layout, track, annotation) {
                     + none.map((k) => REGION[k]).join('; ') + '.', header: true
             });
         }
+        // A protein the running model has no head for was not scored, which is a third
+        // thing again, and it is worth naming when the model is not the one the table was
+        // measured on.
+        if (noHead.length) {
+            const shown = noHead.slice(0, 12).join(', ')
+                + (noHead.length > 12 ? (', and ' + (noHead.length - 12) + ' more') : '');
+            menu.push({
+                label: 'Not scored at all: ' + (data.model || 'the running model')
+                    + ' has no head for ' + shown + '.', header: true
+            });
+        }
         if (data.model_note) menu.push({ label: '' + data.model_note, header: true });
         menu.push({
             label: '● held in both cell lines   ○ one cell line   · no call, but the raw direction '
-                + 'and the measured eCLIP peaks lean the same way. Directions are measured (ENCODE '
+                + 'and the measured eCLIP peaks lean the same way   ? predicted here with no '
+                + 'measured direction at all. Directions are measured (ENCODE '
                 + 'knockdowns, K562 and HepG2); binding is predicted. A row is a candidate for an '
                 + 'experiment, not a forecast that this exon moves.', header: true
         });

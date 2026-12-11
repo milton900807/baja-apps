@@ -2696,6 +2696,28 @@ if [[ $DO_API -eq 1 ]]; then
     "baja/bio/rbp/rbp-direction.js:AND THE LIST IS ORGANIZED BY WHAT YOU WOULD DO, NOT BY WHAT THE PROTEIN DOES" \
     "py/bio/rbp/rbp-direction.py:AND WHICH OF THEM IS A SITE AN OLIGO COULD SIT ON" \
     "py/bajaclip-lib/bajaclip/direction.py:BLOCKING ONE OF THESE SITES IS THE POINT OF ASKING"
+
+  # ---- a protein with no measured direction is its own answer, not an empty list ----
+  #
+  # The menu scored only the protein and region pairs the ENCODE knockdown scan called a
+  # direction for, 28 of the 502 in the table, and said "none predicted here" when none of
+  # them bound. For SMN2 exon 7 that was the wrong impression from the right data: HNRNPA1
+  # is called in the two upstream regions only, so the silencer nusinersen covers, HNRNPA1
+  # in the 300 nt downstream, was never scored and the exon came back empty. Every protein
+  # is now scored in every region. The ones predicted to be there with no called direction
+  # get their own heading with the table auroc beside them and no direction, since none was
+  # measured, and the proteins the running model has no head for are named rather than
+  # dropped, which matters whenever v1 stands in for v3.
+  #
+  # All-or-none, and each half fails differently alone. direction.py alone widens what the
+  # server asks for and nothing reads the extra rows. The server script alone sends rows
+  # the module counts among the candidates, so the headline reports uncalled rows as
+  # measured pairs. The module alone reads auroc, lean and no_head off rows the server does
+  # not send, and draws a heading over an empty list on every exon.
+  install_group "a site with no measured direction is shown as one" \
+    "baja/bio/rbp/rbp-direction.js:AND AN EMPTY LIST IS TWO DIFFERENT ANSWERS, SO IT IS NEVER PRINTED AS ONE" \
+    "py/bio/rbp/rbp-direction.py:AND THE ROWS WITH NO MEASURED DIRECTION ARE SENT TOO" \
+    "py/bajaclip-lib/bajaclip/direction.py:The ONE place that reads a sign off an auroc"
 fi
 
 

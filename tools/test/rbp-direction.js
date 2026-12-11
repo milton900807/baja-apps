@@ -165,6 +165,59 @@ const rowsOf = (m) => m.filter((x) => !x.header);
     ok(captions(g.menu).filter((c) => /none predicted here/.test(c)).length === 2,
         'and both goal headings say so, instead of one of them merely looking empty');
 
+    console.log('a protein predicted here with no measured direction is its own answer');
+    // SMN2 exon 7, which is what this section exists for: nothing CALLED binds, and the
+    // protein that matters sits in a region the knockdown scan never called.
+    g = mkGraph();
+    reply = answer([
+        row({ rbp: 'HNRNPC', bound: false, raw: 0.1, specificity: 0.4 }),
+        row({
+            rbp: 'HNRNPA1', region: 'down_prox', tier: 'uncalled', call: '', direction: '',
+            block_gives: '', auroc: 0.406, lean: 'destabilizes', bound: true,
+            raw: 0.71, specificity: 0.95
+        })
+    ], { no_head: JSON.stringify(['TRA2B', 'SRSF2']), n_uncalled_scored: 474 });
+    await run(g, t, t.annotations[1]);
+    let ucaps = captions(g.menu), urows = rowsOf(g.menu);
+    ok(/None of the 1 measured protein and region pairs/.test(g.said[g.said.length - 1]),
+        'the uncalled row is not counted among the measured pairs: ' + g.said[g.said.length - 1]);
+    // Both the status line and the result message, counted rather than read off the end
+    // of the list: they go to the same array here, so reading the last one would pass
+    // whenever EITHER carried it, and the status line is the one a reader sees first.
+    const alsoSaid = g.said.filter((m) => /1 other protein is predicted to bind here with no measured direction/.test(m));
+    ok(alsoSaid.length === 2,
+        'and both the status line and the result message say it is there, because an empty '
+        + 'headline is what gets acted on: ' + alsoSaid.length);
+    const iSkip2 = g.menu.findIndex((x) => x.header && /To PUSH IT OUT/.test(x.label));
+    const iKeep2 = g.menu.findIndex((x) => x.header && /To HOLD IT IN/.test(x.label));
+    const iNone = g.menu.findIndex((x) => x.header && /NO MEASURED DIRECTION/.test(x.label));
+    ok(iNone > iKeep2 && iKeep2 > iSkip2, 'it gets its own heading, after both goal lists');
+    ok(/\(1\)/.test(g.menu[iNone].label) && /not candidates/.test(g.menu[iNone].label),
+        'the heading counts them and says they are not candidates: ' + g.menu[iNone].label);
+    ok(!/HNRNPA1/.test(g.menu.slice(iSkip2, iNone).map((x) => x.label).join(' ')),
+        'and it is in NEITHER goal list, because blocking it has no measured consequence');
+    ok(urows.length === 1 && /^\? HNRNPA1/.test(urows[0].label),
+        'one row, marked apart from a call: ' + (urows[0] || {}).label);
+    ok(/no measured direction/.test(urows[0].label) && /auroc 0\.41/.test(urows[0].label)
+        && /leans to pushing exons out/.test(urows[0].label),
+        'carrying what the table did say, so a reader can judge it: ' + urows[0].label);
+    ok(ucaps.some((c) => /HNRNPA1 is called upstream only/.test(c) && /ISS-N1/.test(c)),
+        'with the case that makes the hole concrete named in a caption');
+    ok(ucaps.some((c) => /474 uncalled pairs were scored here/.test(c)),
+        'and the uncalled rows the server scored but did not send are counted, not dropped quietly');
+    ok(ucaps.some((c) => /no head for TRA2B, SRSF2/.test(c)),
+        'and a protein the running model cannot score at all is a third thing, also said');
+    urows[0].click();
+    ok(g.menu[0].header && /NO DIRECTION WAS MEASURED HERE/.test(g.menu[0].label),
+        'opening it leads with that, not with a goal: ' + g.menu[0].label);
+    ok(captions(g.menu).some((c) => /no measured consequence to blocking it/.test(c)),
+        'and says plainly what is and is not known about the site');
+    ok(rowsOf(g.menu).length === 2
+        && rowsOf(g.menu).every((r) => /Profile|Walk an 18 nt/.test(r.label)),
+        'it still leads to the two exploratory actions, which claim nothing');
+    ok(!captions(g.menu).some((c) => /WEAKENS it/.test(c)),
+        'but not to the note on reading a walk for a goal, because it has no goal');
+
     console.log('what could not be read, and which model read it');
     g = mkGraph();
     reply = answer([row({})], {
