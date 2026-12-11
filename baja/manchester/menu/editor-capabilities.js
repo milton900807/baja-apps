@@ -3143,6 +3143,51 @@ function (graph, genegraph_panel_layout) {
             },
 
             {
+                name: 'map_exon_inclusion',
+                summary: 'MAP WHICH SEQUENCE HOLDS AN EXON IN AND WHICH KEEPS IT OUT, drawn as '
+                    + 'two polygon layers on the track. This is the answer to "what controls this '
+                    + 'exon", "why is this exon skipped", "find the enhancers and silencers for '
+                    + 'this exon", "map inclusion and exclusion", "which sequence includes this '
+                    + 'exon", "show the cis elements for this exon", "splicing regulatory map". '
+                    + 'A window is dinucleotide shuffled, which destroys motif structure while '
+                    + 'holding base composition, and the EXON is re-scored by BajaSplice ExonNet, '
+                    + 'which scores the acceptor and donor as a PAIR. Destroying sequence that '
+                    + 'lowers the score was holding the exon IN (an enhancer); sequence that '
+                    + 'raises it was keeping it OUT (a silencer). NEEDS AN EXON: select one '
+                    + 'annotation first, or give the acceptor and donor. BajaCLIP can be asked '
+                    + 'for named RBPs alongside. The walk stops at what the model can see and '
+                    + 'says when it did, because a profile that stops reads as empty sequence '
+                    + 'and is not. A region carrying information the model uses is NOT a protein '
+                    + 'bound there and NOT a working ASO target.',
+                needs: 'track',
+                params: {
+                    track: { type: 'string', about: 'which track, by name. Omit for the selected one' },
+                    rbps: {
+                        type: 'string',
+                        about: 'RBPs to read with BajaCLIP alongside, comma separated, such as '
+                            + 'TDP43,HNRNPA1. Omit for none'
+                    },
+                    window: { type: 'string', about: 'nucleotides destroyed at a time, default 50' }
+                },
+                run: async (a) => {
+                    const t = a.track ? matchTrack(a.track) : (oneSelTrack() || oneTrack());
+                    if (!t) { result('Which track? Name it, or click one first.'); return; }
+                    const r = await exec('baja/bio/splicing/exon-inclusion-layer.js', graph,
+                        genegraph_panel_layout, t, { rbps: a.rbps || '', window: +a.window || 50 });
+                    if (!r) return r;
+                    // From what was drawn, not from what was asked for.
+                    result(r.inclusion + ' window(s) hold the exon in and ' + r.exclusion
+                        + ' keep it out, with ' + r.weak + ' inside their own error bar. Scored by '
+                        + (r.scoredWith || 'the model') + ' at ' + (+r.referenceScore).toFixed(3)
+                        + (r.reachClipped ? '. The walk stopped at the receptive field, so sequence '
+                            + 'beyond it is unmeasured rather than empty' : '')
+                        + '. The model says these regions carry information it uses, not that a '
+                        + 'protein binds there.');
+                    return r;
+                }
+            },
+
+            {
                 name: 'find_cryptic_exons',
                 summary: 'FIND CANDIDATE EXONS in a track with the BajaSplice exon finder and '
                     + 'draw them as a layer. This is the answer '

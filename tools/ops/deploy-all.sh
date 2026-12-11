@@ -3542,6 +3542,19 @@ fi
     "baja/manchester/menu/editor-capabilities.js:IT CANNOT FETCH ONE NAMED VARIANT" \
     "baja/manchester/menu/editor-capabilities.js:AN rsID IS A SHAPE, NOT A WORD"
 
+  # ---- what holds an exon in, and what keeps it out ---------------------------------
+  #
+  # A window is dinucleotide shuffled, which destroys motif structure while holding base
+  # composition, and the EXON is re-scored by ExonNet, which scores the acceptor and donor
+  # as a pair. Sequence whose destruction lowers the score was holding the exon in;
+  # sequence whose destruction raises it was keeping it out. bajasplice/cis.py answers
+  # this for one SITE and attribution.py per base; neither answers inclusion.
+  install_group "what holds an exon in and what keeps it out" \
+    "py/bajasplice-lib/bajasplice/exon_cis.py:Which sequence holds a cassette exon IN, and which keeps it OUT" \
+    "py/bio/splice/exon-inclusion-map.py:Which sequence holds this exon in, and which keeps it out" \
+    "baja/bio/splicing/exon-inclusion-layer.js:WHAT HOLDS THIS EXON IN, AND WHAT KEEPS IT OUT" \
+    "baja/manchester/menu/editor-capabilities.js:MAP WHICH SEQUENCE HOLDS AN EXON IN AND WHICH KEEPS IT OUT"
+
   install_group "the BajaSplice exon finder" \
     "baja/bio/splicing/cryptic-exon-layer.js:THE BAJASPLICE EXON FINDER, DRAWN ON THE TRACK IT SEARCHED" \
     "baja/bio/splicing/cryptic-exon-layer.js:GENE MODE WHERE THERE IS A GENE" \
