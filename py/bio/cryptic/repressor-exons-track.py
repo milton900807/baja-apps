@@ -14,6 +14,11 @@ boundary pairs by the splice model's P(acceptor) x P(donor) and summing the verd
 leaves 5% genuinely split. So the answer carries consequenceProbability, and the split ones say
 so rather than picking a side.
 
+A THIRD ANSWER THAT IS NOT A HEDGE. An exon landing in a UTR, or past the stop codon, changes
+no protein at all, and saying so is not the same as being unsure between the other two. Such an
+exon comes back as no_change and is drawn flat on the sequence line, because hanging it below
+would claim the message is destroyed.
+
 WHY COVERAGE GIVES NO INCLUSION LEVEL. A bump is reads over the exon; inclusion is the exon
 against the transcripts that skipped it, and a bigWig holds no junction reads. An inclusion of
 1.0 computed with no skipping evidence is not a measurement, so usage comes back null and
@@ -64,7 +69,7 @@ for _lib in (os.path.expanduser("~/baja-apps/py/baja-repressor-finder-lib"),
         sys.path.insert(0, _lib)
 
 EMPTY = {"exons": json.dumps([]), "n": "0", "nRepressor": "0", "nSwitch": "0",
-         "nSplit": "0", "boundaryModel": "", "error": None}
+         "nSplit": "0", "nNoChange": "0", "boundaryModel": "", "error": None}
 
 gene = str(works.param(1) or "").strip()
 bwspec = str(works.param(2) or "").strip()
@@ -175,6 +180,7 @@ else:
             "exons": json.dumps(rows), "n": str(len(rows)),
             "nRepressor": str(sum(1 for d in rows if d["consequence"] == "repressor")),
             "nSwitch": str(sum(1 for d in rows if d["consequence"] == "switch")),
+            "nNoChange": str(sum(1 for d in rows if d["consequence"] == "no_change")),
             "nSplit": str(n_split), "boundaryModel": model_note, "error": None})
     except SystemExit:
         pass

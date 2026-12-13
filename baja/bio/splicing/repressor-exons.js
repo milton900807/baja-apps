@@ -110,7 +110,7 @@ function (graph, genegraph_panel_layout, presetTrack, opts) {
             layer.color = 'rgba(201,58,92,0.25)';
             layer.fillstyle = layer.color;
 
-            let drawn = 0, nRep = 0, nSw = 0, nSplit = 0, offTranscript = 0, named = 0;
+            let drawn = 0, nRep = 0, nSw = 0, nNo = 0, nSplit = 0, offTranscript = 0, named = 0;
             for (const r of rows) {
                 // Genomic to track-local where the track is a spliced transcript. An exon the
                 // splicing removed is not on that mRNA; it is counted rather than dropped in
@@ -126,11 +126,15 @@ function (graph, genegraph_panel_layout, presetTrack, opts) {
                 if (!isFinite(lo) || !isFinite(hi)) continue;
 
                 const p = +r.consequenceProbability;
-                if (r.consequence === 'repressor') nRep++; else if (r.consequence === 'switch') nSw++;
+                if (r.consequence === 'repressor') nRep++;
+                else if (r.consequence === 'switch') nSw++;
+                else if (r.consequence === 'no_change') nNo++;
                 if (p < 0.9) nSplit++;
                 if (r.rbp && r.rbp !== 'no call') named++;
 
-                const short = (r.consequence === 'repressor' ? 'decay' : (r.consequence === 'switch' ? 'protein' : '?'))
+                const short = (r.consequence === 'repressor' ? 'decay'
+                    : (r.consequence === 'switch' ? 'protein'
+                        : (r.consequence === 'no_change' ? 'no change' : '?')))
                     + ' ' + p.toFixed(2)
                     + ((r.rbp && r.rbp !== 'no call') ? (' · ' + r.rbp) : '');
                 layer.addExon(lo, hi, r.consequence, p, r.rbp, r.rbpProbability, short);
@@ -154,6 +158,7 @@ function (graph, genegraph_panel_layout, presetTrack, opts) {
             // that should not be read as one from the splice model.
             say(' ' + drawn + ' exon(s) on ' + (track.name || 'the track') + ': '
                 + nRep + ' destroy the message, ' + nSw + ' change the protein'
+                + (nNo ? (', ' + nNo + ' change no protein (UTR or past the stop)') : '')
                 + (nSplit ? (', ' + nSplit + ' too close to call and drawn hatched') : '')
                 + (offTranscript ? (', ' + offTranscript + ' off the spliced transcript') : '')
                 + '. ' + (named ? (named + ' with an RBP named; ') : 'No RBP named; ')
@@ -161,7 +166,8 @@ function (graph, genegraph_panel_layout, presetTrack, opts) {
                 + '. Below the line destroys the message, above it changes the protein. ');
 
             const out = {
-                exons: rows, drawn: drawn, repressor: nRep, switch: nSw, split: nSplit,
+                exons: rows, drawn: drawn, repressor: nRep, switch: nSw, noChange: nNo,
+                split: nSplit,
                 named: named, offTranscript: offTranscript,
                 boundaryModel: res.boundaryModel || null, track: track.name || null
             };

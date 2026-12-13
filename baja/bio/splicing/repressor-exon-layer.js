@@ -63,6 +63,10 @@ return new Promise(async (resolve, reject) => {
             const a = 0.25 + 0.55 * Math.max(0, Math.min(1, probability));
             if (consequence === 'repressor') return 'rgba(201,58,92,' + a.toFixed(2) + ')';
             if (consequence === 'switch') return 'rgba(38,122,166,' + a.toFixed(2) + ')';
+            // An exon that changes no protein gets a color that claims nothing: it is grey, and
+            // drawn flat on the line rather than below it, because hanging it below would say
+            // the message is destroyed.
+            if (consequence === 'no_change') return 'rgba(130,130,130,' + a.toFixed(2) + ')';
             return 'rgba(130,130,130,' + a.toFixed(2) + ')';
         }
 
@@ -104,10 +108,13 @@ return new Promise(async (resolve, reject) => {
                     const x = px(e.x0);
                     let w = px(e.x1) - x;
                     if (Math.abs(w) < 2) w = (w < 0 ? -2 : 2);     // visible when zoomed out
-                    const h = ampPx * Math.max(0.12, e.probability);
-                    // Repressor hangs below the sequence line, switch rises above it.
+                    const flat = (e.consequence === 'no_change');
+                    const h = flat ? Math.max(2, ampPx * 0.06)
+                                   : ampPx * Math.max(0.12, e.probability);
+                    // Repressor hangs below the sequence line, switch rises above it, and an
+                    // exon that changes no protein straddles it.
                     const up = (e.consequence === 'switch');
-                    const top = up ? (y0 - h) : y0;
+                    const top = flat ? (y0 - h / 2) : (up ? (y0 - h) : y0);
                     ctx.fillStyle = this.highlight ? 'magenta' : this.colorFor(e.consequence, e.probability);
                     ctx.fillRect(x, top, w, h);
                     // A call one base could overturn is hatched, not solid.

@@ -2,7 +2,8 @@
 
 The reading frame decides it, so this needs sequence and annotation and no perturbation data.
 An exon whose length is not a multiple of three, or which puts a stop inside itself, sends the
-message to decay; one that inserts in frame changes the protein. Because one base of boundary
+message to decay; one that inserts in frame changes the protein; one that lands in a UTR or past
+the stop codon changes no protein, and says so rather than being forced into either answer. Because one base of boundary
 error flips that, the verdict is summed over the boundaries BajaSplice scores, weighted, and
 reported as a probability rather than a label.
 """
@@ -41,19 +42,33 @@ def one_transcript(d, chrom, start, end, G):
     if not found:
         return None
 
-    def protein(m):
+    def protein(m, off):
         out = []
-        for j in range(offset, len(m) - 2, 3):
+        for j in range(off, len(m) - 2, 3):
             aa = CODON.get(m[j:j + 3].decode(), "X")
             if aa == "*":
                 return "".join(out)
             out.append(aa)
         return "".join(out)
 
-    with_ = protein(b"".join(parts[:at] + [new] + parts[at:]))
-    without = protein(b"".join(parts))
+    # THE START CODON MOVES WITH A 5'UTR INSERTION. The offset above is where the start codon
+    # sits in the transcript WITHOUT the cassette. An exon landing ahead of the start codon
+    # pushes that codon downstream by its own length, so translating the included transcript
+    # from the unshifted offset reads the wrong frame and reports a frameshift that is not
+    # there. Such an exon is in the 5'UTR and changes no protein at all.
+    seam = sum(len(q) for q in parts[:at])
+    with_ = protein(b"".join(parts[:at] + [new] + parts[at:]),
+                    offset + (len(new) if seam <= offset else 0))
+    without = protein(b"".join(parts), offset)
     if not without:
         return None
+    # THE PLAIN TEST FIRST, BECAUSE IT NEEDS NO ARITHMETIC. If the included protein IS the
+    # reference protein, the exon changed nothing, whatever the bookkeeping says: it sits in a
+    # UTR, or past the stop codon, where GENCODE's CDS bounds are a codon or two from where the
+    # translation actually ends. This has to precede the length test below, since an exon of
+    # non-multiple-of-three length shifts no frame when it lands outside the coding sequence.
+    if with_ == without:
+        return "no_change"
     if len(new) % 3:
         return "repressor"                      # frameshift, stop downstream
     pre = os.path.commonprefix([with_, without])

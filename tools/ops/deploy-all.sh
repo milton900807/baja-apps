@@ -3626,6 +3626,29 @@ fi
     "baja/ml/models-catalogue.js:THE NMD SCORE ON THIS CARD IS LEARNED FROM EXPERIMENTS" \
     "baja/manchester/menu/editor-capabilities.js:SCORED BY A MODEL TRAINED ON EXPERIMENTS, BajaNMD-variant"
 
+  # ---- an exon that changes no protein says so --------------------------------------
+  #
+  # The consequence call took the start codon's place from the transcript WITHOUT the cassette,
+  # so an exon landing ahead of the start codon pushed that codon downstream while the offset
+  # stayed put: the included transcript was translated out of frame and reported a frameshift
+  # that was not there. On a four-tissue GTEx junction set that is about a sixth of the
+  # cassettes with a coding host, every one of them called a repressor when it destroys nothing.
+  # The offset now moves with such an exon, and an included protein identical to the reference
+  # returns no_change, which needs no CDS arithmetic to be right and also catches exons past the
+  # stop codon, where GENCODE's CDS bounds sit a codon or two from where translation ends.
+  #
+  # All five files together: the verdict is new vocabulary, and a surface that knows only two
+  # answers draws no_change below the sequence line in repressor colour, claiming decay that
+  # does not happen. test_consequence.py is deliberately NOT listed; it runs from the checkout
+  # and the server has no use for it.
+  install_group "an exon that changes no protein says so" \
+    "py/baja-repressor-finder-lib/baja_repressor_finder/consequence.py:THE START CODON MOVES WITH A 5'UTR INSERTION" \
+    "py/baja-repressor-finder-lib/baja_repressor_finder/consequence.py:THE PLAIN TEST FIRST, BECAUSE IT NEEDS NO ARITHMETIC" \
+    "baja/bio/splicing/repressor-exon-layer.js:drawn flat on the line rather than below it" \
+    "baja/bio/splicing/repressor-exons.js:change no protein (UTR or past the stop)" \
+    "py/bio/cryptic/repressor-exons-track.py:A THIRD ANSWER THAT IS NOT A HEDGE" \
+    "baja/manchester/menu/editor-capabilities.js:CHANGES NO PROTEIN, and comes back as no_change"
+
   # ---- repressor exons in the coverage on a track ----------------------------------
   #
   # A coverage bump in an intron said nothing about what it does to the message, so whether a
