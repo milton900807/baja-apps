@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "baja-repressor-finder"
+version = "1.0"
+description = "Calls cryptic exons from RNA-seq, says whether each one destroys the message or changes the protein, and names the RBP holding it where that can be justified"
+requires-python = ">=3.9"
+dependencies = ["numpy", "pandas", "scipy"]
+
+[project.optional-dependencies]
+bigwig = ["pyBigWig"]
+splice = ["torch", "bajasplice"]
+
+[project.scripts]
+baja-repressor-finder = "baja_repressor_finder.cli:main"
+
+[tool.setuptools]
+packages = ["baja_repressor_finder"]
+
+[tool.setuptools.package-data]
+baja_repressor_finder = ["calibration/*.tsv"]
