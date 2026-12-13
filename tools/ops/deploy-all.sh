@@ -3626,6 +3626,39 @@ fi
     "baja/ml/models-catalogue.js:THE NMD SCORE ON THIS CARD IS LEARNED FROM EXPERIMENTS" \
     "baja/manchester/menu/editor-capabilities.js:SCORED BY A MODEL TRAINED ON EXPERIMENTS, BajaNMD-variant"
 
+  # ---- repressor exons in the coverage on a track ----------------------------------
+  #
+  # A coverage bump in an intron said nothing about what it does to the message, so whether a
+  # cryptic exon destroys the transcript or changes the protein had to be worked out by hand
+  # from the frame. The spliced message is now translated with the exon and without it, and the
+  # verdict is summed over the boundaries BajaSplice scores rather than read off the nearest
+  # dinucleotide: one base moves the frame, so the nearest-dinucleotide rule left the verdict
+  # unsafe on 55% of candidates and the weighted sum leaves 5% genuinely split. The verdicts are
+  # a polygon layer, repressor below the sequence line and switch above it.
+  #
+  # The library's modules are listed one by one, as the BajaNMD group lists its own, so the
+  # entry script's sys.path fallback finds them on a box where the package was never pip
+  # installed into the venv. All of them or none: a menu entry whose script is missing is
+  # worse than no entry, and an entry script whose library is missing fails at import with
+  # nothing useful on screen.
+  install_group "repressor exons in the coverage on a track" \
+    "baja/bio/splicing/repressor-exons.js:REPRESSOR EXONS FOUND IN THE COVERAGE ON A TRACK, AND LABELLED WHERE THEY ARE" \
+    "baja/bio/splicing/repressor-exons.js:WHY INCLUSION IS NOT REPORTED HERE" \
+    "baja/bio/splicing/repressor-exon-layer.js:REPRESSOR EXONS DRAWN AS POLYGONS OVER THE COVERAGE THAT FOUND THEM" \
+    "baja/bio/splicing/repressor-exon-layer.js:HEIGHT IS CONFIDENCE, NOT ABUNDANCE" \
+    "py/bio/cryptic/repressor-exons-track.py:REPRESSOR EXONS ON A TRACK, FROM THE COVERAGE ALREADY LOADED" \
+    "py/bio/cryptic/repressor-exons-track.py:WHY COVERAGE GIVES NO INCLUSION LEVEL" \
+    "baja/manchester/menu/editor-capabilities.js:FIND REPRESSOR EXONS in the coverage already loaded on a track" \
+    "py/baja-repressor-finder-lib/baja_repressor_finder/__init__.py:does it destroy the message or change the protein?" \
+    "py/baja-repressor-finder-lib/baja_repressor_finder/config.py:Where the reference data and the calibration tables live" \
+    "py/baja-repressor-finder-lib/baja_repressor_finder/genome.py:Reading the genome and the annotation, once per run" \
+    "py/baja-repressor-finder-lib/baja_repressor_finder/boundaries.py:Which splice boundaries the sequence supports, and how much weight each one carries" \
+    "py/baja-repressor-finder-lib/baja_repressor_finder/consequence.py:Does the exon destroy the message or change the protein?" \
+    "py/baja-repressor-finder-lib/baja_repressor_finder/attribute.py:Which RBP is holding the exon shut, where that can be justified" \
+    "py/baja-repressor-finder-lib/baja_repressor_finder/io.py:Getting candidate exons out of RNA-seq evidence" \
+    "py/baja-repressor-finder-lib/baja_repressor_finder/cli.py:cryptic exons from RNA-seq, with their consequence and their regulator" \
+    "py/baja-repressor-finder-lib/baja_repressor_finder/calibration/tdp43.tsv:461 catalogue cryptic exons against 1844 exons released by other RBPs"
+
   install_group "a project shared with a group is in the member's list" \
     "project/projects-screen.js:A PROJECT SHARED WITH A GROUP IS IN THE LIST, WHOEVER OWNS THE FOLDER IT LIVES IN" \
     "project/projects-screen.js:THE GROUPS FIRST, because they are part of WHERE the list comes from" \

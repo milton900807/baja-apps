@@ -3245,6 +3245,69 @@ function (graph, genegraph_panel_layout) {
             },
 
             {
+                name: 'find_repressor_exons',
+                summary: 'FIND REPRESSOR EXONS in the coverage already loaded on a track and '
+                    + 'draw them as a polygon layer. This is the answer to "find repressor '
+                    + 'exons", "which cryptic exons destroy the message", "repressor or switch", '
+                    + '"does this exon trigger decay", "label the repressor exons on this '
+                    + 'track", "NMD exons in the coverage", "baja repressor finder". Each bump in '
+                    + 'an intron that stands above that intron\u2019s OWN background is promoted '
+                    + 'to an exon and the spliced message is translated with it and without it: '
+                    + 'an exon that puts a stop in, or shifts the frame, DESTROYS the message, '
+                    + 'and one that inserts in frame CHANGES THE PROTEIN. That is read from the '
+                    + 'reading frame, so it needs no perturbation data and no model. THE VERDICT '
+                    + 'CARRIES A PROBABILITY because the frame moves with the splice boundary: '
+                    + 'several boundaries sit within a few bases of a coverage edge and one base '
+                    + 'changes the frame, so taking the nearest AG and GT leaves the verdict '
+                    + 'unsafe on 55% of candidates, while weighting the boundary pairs by '
+                    + 'BajaSplice P(acceptor) x P(donor) and summing the verdict over them '
+                    + 'leaves 5% genuinely split. Split calls are hatched rather than solid. '
+                    + 'Repressor polygons hang BELOW the sequence line and switch polygons rise '
+                    + 'above it, and polygon height is the confidence in the verdict, NOT the '
+                    + 'depth of coverage, which the coverage track already shows. An RBP is '
+                    + 'named only from the knockdown panel or a calibrated sequence signature, '
+                    + 'and TDP-43 is the only RBP calibrated, so no call is the usual answer. '
+                    + 'INCLUSION IS NOT REPORTED from coverage: inclusion is the exon against '
+                    + 'the transcripts that skipped it and a bigWig holds no junction reads, so '
+                    + 'a ratio with nothing in its denominator is left out rather than printed. '
+                    + 'This is NOT BajaCrypticFinder, which ranks candidates by UG occupancy and '
+                    + 'gives each a TDP-43 threshold band by gene, and NOT the BajaSplice exon '
+                    + 'finder, which says where a pair looks like an exon from sequence alone.',
+                needs: 'track',
+                params: {
+                    track: {
+                        type: 'string',
+                        about: 'which track, by name. Omit for the selected one, or when only '
+                            + 'one is open'
+                    }
+                },
+                run: async (a) => {
+                    const t = a.track ? matchTrack(a.track) : (oneSelTrack() || oneTrack());
+                    if (!t) { result('Which track? Name it, or click one first.'); return; }
+                    const r = await exec('baja/bio/splicing/repressor-exons.js', graph,
+                        genegraph_panel_layout, t);
+                    // REPORTED FROM WHAT WAS DRAWN. The layer says its piece on the track; this
+                    // is the one line for the result area and the numbers come off the return.
+                    if (!r) return r;
+                    const n = +r.drawn || 0;
+                    if (!n) {
+                        result('No repressor exons were drawn on ' + (t.name || 'that track')
+                            + '. Either no coverage is loaded on it, or no bump in its introns '
+                            + 'stands above that intron\u2019s own background, which is a '
+                            + 'statement about this sample rather than about the gene.');
+                        return r;
+                    }
+                    result(n + ' exon' + (n === 1 ? '' : 's') + ' on ' + (t.name || 'that track')
+                        + ': ' + (+r.repressor || 0) + ' destroy the message, '
+                        + (+r.switch || 0) + ' change the protein'
+                        + ((+r.split || 0) ? (', ' + r.split + ' too close to call') : '')
+                        + '. ' + ((+r.named || 0) ? (r.named + ' with an RBP named.')
+                            : 'No RBP could be named, which is the usual answer.'));
+                    return r;
+                }
+            },
+
+            {
                 name: 'load_transposable_elements',
                 summary: 'LOAD TRANSPOSABLE ELEMENTS AND REPEATS onto a track as a layer: the '
                     + 'Ensembl repeat annotation for the track\u2019s own genomic span, drawn by '
