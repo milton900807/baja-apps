@@ -525,14 +525,52 @@ def record_to_results(
     return out
 
 
+# WHAT SEPARATED THE COLUMNS, AND SAYING SO WHEN IT WAS NOT A TAB.
+#
+# A VCF is tab-delimited. A file whose columns are separated by SPACES split into one field
+# here, failed the len < 8 guard below, and was dropped -- every line of it, silently. The
+# caller got an empty result and the track got no layer, with nothing printed and nothing
+# raised: "it does not load", and no way to tell that from a file with no variants in range.
+#
+# The \r in rstrip below is belt and braces, NOT a fix: open_maybe_gzip reads in text mode,
+# and universal newlines has already turned CRLF into \n before a line gets here. I thought
+# the CRLF in the reported file was a second fault and it is not. It is left in because it
+# nothing and holds if this is ever read from a binary or byte stream, but nothing in the
+# shipped path depends on it and it fixed nothing.
+#
+# Whitespace is only tried when the tab split does not produce the fixed columns, so a
+# well-formed file is never touched by it. That is safe for the fixed columns: no VCF fixed
+# column may contain a space.
+PARSE_NOTES: Dict[str, object] = {}
+
+
+def split_vcf_line(line: str) -> Tuple[List[str], str]:
+    """(columns, how) where how is 'tab', 'whitespace' or 'short'."""
+    line = line.rstrip("\r\n")
+    f = line.split("\t")
+    if len(f) >= 8:
+        return f, "tab"
+    g = line.split()
+    if len(g) >= 8:
+        return g, "whitespace"
+    return f, "short"
+
+
 def stream_parse_vcf(vcf_path: str, chrom_filter: Optional[str], start: Optional[int], end: Optional[int], sample_index: int):
     results: List[Dict[str, object]] = []
+    PARSE_NOTES.clear()
+    data_lines = 0
+    by_how = {"tab": 0, "whitespace": 0, "short": 0}
+    off_chrom = 0
+    out_of_range = 0
     with open_maybe_gzip(vcf_path) as fh:
         for line in fh:
             if not line or line.startswith("#"):
                 continue
-            parts = line.rstrip("\n").split("\t")
-            if len(parts) < 8:
+            data_lines += 1
+            parts, how = split_vcf_line(line)
+            by_how[how] += 1
+            if how == "short":
                 continue
 
             rchrom = parts[0]
@@ -544,8 +582,10 @@ def stream_parse_vcf(vcf_path: str, chrom_filter: Optional[str], start: Optional
             info = parts[7] if len(parts) > 7 else "."
 
             if not normalize_chrom_match(rchrom, chrom_filter):
+                off_chrom += 1
                 continue
             if not in_range(pos, start, end):
+                out_of_range += 1
                 continue
 
             fmt = parts[8] if len(parts) > 8 else ""
@@ -565,6 +605,29 @@ def stream_parse_vcf(vcf_path: str, chrom_filter: Optional[str], start: Optional
                     sample_index=sample_index,
                 )
             )
+
+    # WHY THE ANSWER IS WHAT IT IS, always, not only when it is empty. An empty list has
+    # several causes that look identical to a caller, and the one that actually happened here
+    # -- a file no line of which was tab-separated -- was the only one nobody could see.
+    PARSE_NOTES.update({
+        "dataLines": data_lines,
+        "separatedBy": ("tab" if by_how["tab"] else ("whitespace" if by_how["whitespace"] else "none")),
+        "whitespaceSeparatedLines": by_how["whitespace"],
+        "unparseableLines": by_how["short"],
+        "skippedWrongChromosome": off_chrom,
+        "skippedOutOfRange": out_of_range,
+        "kept": len(results),
+    })
+    if by_how["whitespace"]:
+        print("VCF WARNING: %d of %d data lines are separated by spaces, not tabs. A VCF is "
+              "tab-delimited; these were read anyway, but the file is malformed and other "
+              "tools will reject it." % (by_how["whitespace"], data_lines))
+    if by_how["short"]:
+        print("VCF WARNING: %d of %d data lines have fewer than 8 columns and were skipped."
+              % (by_how["short"], data_lines))
+    if not results:
+        print("VCF: no variants kept from %d data lines (%d wrong chromosome, %d out of "
+              "range, %d unparseable)." % (data_lines, off_chrom, out_of_range, by_how["short"]))
 
     return results
 
@@ -626,4 +689,5 @@ if not tabix_had_any:
         snps = []
 
 
-works.resolve({"results": snps})
+# The notes travel with the results so a caller showing "0 variants" can say why.
+works.resolve({"results": snps, "notes": dict(PARSE_NOTES)})

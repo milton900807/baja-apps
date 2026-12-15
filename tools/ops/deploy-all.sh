@@ -227,6 +227,22 @@ if [[ $DO_API -eq 1 ]]; then
     say "  install-group-file-access.py is not at ${REF:0:12}; skipped."
   fi
 
+  # Uploading to the drive root put the file in <key>/<encodeEmail>/someone@example.com rather
+  # than in the root. manchester/fb.js opens its browser at / + getUser(), so every path it
+  # reports is rooted at the plain address, and /upload joined that address on as a folder.
+  # The listing route has rewritten it since it was written, with replaceEmailsWithPlaceholder
+  # then reduceContiguousNodes; /upload never called them, so upload and listing disagreed
+  # about where a path points and the file went where the browser does not look. This also
+  # adds the containment check that route never had: path.join normalizes, so a path of
+  # ../../.. resolved out of the drive entirely. A patch rather than a copy, because
+  # /opt/baja-server has no src/; it refuses any build it does not recognise.
+  step "An upload to the drive root lands in the root"
+  if curl -fsSL "$RAW/$REF/tools/hotfix/install-upload-root-path.py" -o "$TMP/uprp.py" 2>/dev/null; then
+    python3 "$TMP/uprp.py" "$SERVER_DIR" || say "  Not applied (see above). Everything else carries on."
+  else
+    say "  install-upload-root-path.py is not at ${REF:0:12}; skipped."
+  fi
+
   step "Administering subscriptions, and a subscription for a whole domain"
   if curl -fsSL "$RAW/$REF/tools/hotfix/install-subscription-admin.py" -o "$TMP/subadm.py" 2>/dev/null; then
     python3 "$TMP/subadm.py" "$SERVER_DIR" || say "  Not applied (see above). Everything else carries on."
@@ -3732,6 +3748,16 @@ if [[ $DO_API -eq 1 ]]; then
   # All-or-none, and each half fails differently alone. The module alone changes a default
   # to itself and nothing calls it with a ref. The page alone passes a 4th argument to a
   # module that still ignores it, which is the broken behavior exactly.
+  # A VCF whose columns are separated by spaces loaded nothing, and said nothing. The parser
+  # split every data line on a tab and dropped anything under 8 columns, so a space-separated
+  # file produced one field per line and every line went; the caller got an empty list, the
+  # track got no layer, and nothing was printed or raised. That is indistinguishable from a
+  # file with no variants in range, which is why it read as the loader being broken. Such a
+  # file is read now, and reported as malformed rather than quietly accepted, and an empty
+  # answer always carries the counts that say why it is empty.
+  install_group "a VCF that is not tab separated loads, and says it is malformed" \
+    "py/bio/lj-phased-vcf.py:WHAT SEPARATED THE COLUMNS, AND SAYING SO WHEN IT WAS NOT A TAB"
+
   install_group "Files and Folder Upload opens where the page actually is" \
     "baja/ml/upload-large-file.js:NOT EVERY CALLER DRAWS A mainPanel, and this file used to name it outright" \
     "manchester/fb.js:MOUNTED INTO bottomPanel, NAMED HERE RATHER THAN ASSUMED THERE"
