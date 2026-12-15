@@ -3758,6 +3758,22 @@ if [[ $DO_API -eq 1 ]]; then
   install_group "a VCF that is not tab separated loads, and says it is malformed" \
     "py/bio/lj-phased-vcf.py:WHAT SEPARATED THE COLUMNS, AND SAYING SO WHEN IT WAS NOT A TAB"
 
+  # And Loaded 0 says why it is 0. A VCF of chr16, chr3 and chrX loaded onto a chr11 track
+  # reported Loaded 0 and nothing else, which sent somebody to a browser console log to find
+  # out that the file simply did not cover that chromosome. Zero has several causes that look
+  # identical from that message. The parser already counts them; this reads those counts into
+  # one sentence, in one module, used by the track-first flow and the file-first flow, so the
+  # two cannot end up wording it differently.
+  #
+  # All-or-none. The note module alone is a file nothing calls. Either flow alone leaves the
+  # other still reporting a bare number, and leaves the sentence being written in two places,
+  # which is the fault rather than the fix.
+  install_group "a VCF load says why it loaded what it did" \
+    "baja/data/vcf-load-note.js:WHY A VCF LOAD CAME BACK WITH THE NUMBER IT DID, IN ONE SENTENCE, IN ONE PLACE" \
+    "baja/data/my-data.js:on its own is the report that sent somebody to a console log" \
+    "baja/data/apply-vcf-to-track.js:onNote, if given, is called once with a sentence saying why the number is what it is" \
+    "manchester/fb.js:Why the total is what it is, collected across tracks and said once"
+
   install_group "Files and Folder Upload opens where the page actually is" \
     "baja/ml/upload-large-file.js:NOT EVERY CALLER DRAWS A mainPanel, and this file used to name it outright" \
     "manchester/fb.js:MOUNTED INTO bottomPanel, NAMED HERE RATHER THAN ASSUMED THERE"

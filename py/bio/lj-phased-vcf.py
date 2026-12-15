@@ -563,6 +563,9 @@ def stream_parse_vcf(vcf_path: str, chrom_filter: Optional[str], start: Optional
     by_how = {"tab": 0, "whitespace": 0, "short": 0}
     off_chrom = 0
     out_of_range = 0
+    # WHICH CHROMOSOMES THE FILE ACTUALLY HAS. "none of these records is on chr11" is only
+    # half an answer; the half a reader acts on is what the file does hold.
+    seen_chroms: List[str] = []
     with open_maybe_gzip(vcf_path) as fh:
         for line in fh:
             if not line or line.startswith("#"):
@@ -581,6 +584,8 @@ def stream_parse_vcf(vcf_path: str, chrom_filter: Optional[str], start: Optional
             qual_col = parts[5] if len(parts) > 5 else "."
             info = parts[7] if len(parts) > 7 else "."
 
+            if rchrom not in seen_chroms and len(seen_chroms) < 24:
+                seen_chroms.append(rchrom)
             if not normalize_chrom_match(rchrom, chrom_filter):
                 off_chrom += 1
                 continue
@@ -614,6 +619,7 @@ def stream_parse_vcf(vcf_path: str, chrom_filter: Optional[str], start: Optional
         "separatedBy": ("tab" if by_how["tab"] else ("whitespace" if by_how["whitespace"] else "none")),
         "whitespaceSeparatedLines": by_how["whitespace"],
         "unparseableLines": by_how["short"],
+        "chromosomes": seen_chroms,
         "skippedWrongChromosome": off_chrom,
         "skippedOutOfRange": out_of_range,
         "kept": len(results),

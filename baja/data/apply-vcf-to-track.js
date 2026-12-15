@@ -1,4 +1,4 @@
-function (track, vcfPath, chr, start, end, strand) {
+function (track, vcfPath, chr, start, end, strand, onNote) {
 
     // Apply a (phased) VCF's variant calls, within [start, end) on `chr`, onto `track` as
     // SnpIndel annotations. The SnpIndel-building logic here is lifted verbatim from
@@ -9,11 +9,17 @@ function (track, vcfPath, chr, start, end, strand) {
     //   const count = await exec('baja/data/apply-vcf-to-track.js', track, path, chr, start, end, strand);
     // Resolves the number of variants added (0 on any failure -- logged, not thrown, so a
     // caller looping over several tracks/files isn't stopped by one bad one).
+    //
+    // onNote, if given, is called once with a sentence saying why the number is what it is,
+    // or with '' when there is nothing worth saying. It is a callback rather than part of
+    // the result because the result is a number a caller adds up across tracks and files,
+    // and changing that to an object would quietly break every one of those sums.
 
     return new Promise(async (resolve) => {
         try {
             const em = new EngineMonitor((msg) => { log(msg); });
             const r = await exec('py/bio/lj-phased-vcf.py', em, vcfPath, chr, start, end, strand);
+            const notes = (r && r.notes) || null;
             const SnpIndel = await exec('flexigraph/snpindel.js');
 
             const safeString = (v, fallback = "") => {
@@ -147,6 +153,11 @@ function (track, vcfPath, chr, start, end, strand) {
                 }
             }
 
+            if (typeof onNote === 'function') {
+                let why = '';
+                try { why = await exec('baja/data/vcf-load-note.js', notes, chr, count); } catch (e) { why = ''; }
+                try { onNote(why); } catch (e) { }
+            }
             resolve(count);
         } catch (e) {
             console.error('apply-vcf-to-track failed:', e);

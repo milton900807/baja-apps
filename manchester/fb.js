@@ -479,6 +479,9 @@ function (__path, __header) {
                 };
 
                 let totalCount = 0;
+                // Why the total is what it is, collected across tracks and said once. The
+                // same sentence the track-first flow shows, from the same module.
+                const whys = [];
                 for (const t of tracks) {
                     let chr = '' + t.chr;
                     if (!chr.startsWith('chr')) chr = 'chr' + chr;
@@ -488,7 +491,8 @@ function (__path, __header) {
                     const end = sel ? sel.end : t.xf;
                     try {
                         if (kind === 'vcf') {
-                            totalCount += await exec('baja/data/apply-vcf-to-track.js', t, element.path, chr, start, end, t.strand);
+                            totalCount += await exec('baja/data/apply-vcf-to-track.js', t, element.path, chr, start, end, t.strand,
+                                (why) => { if (why && whys.indexOf(why) < 0) whys.push(why); });
                         } else {
                             totalCount += await exec('baja/data/apply-bed-to-track.js', t, element.path, chr, start, end, t.strand);
                         }
@@ -501,7 +505,8 @@ function (__path, __header) {
                     graph.setResultMessage && graph.setResultMessage(
                         ' Applied ' + (element.name || element.path) + ': ' + totalCount
                         + ' item' + (totalCount === 1 ? '' : 's') + ' across ' + tracks.length
-                        + ' track' + (tracks.length === 1 ? '' : 's') + '. ');
+                        + ' track' + (tracks.length === 1 ? '' : 's') + '. '
+                        + (whys.length ? (whys.join('. ') + '. ') : ''));
                 } catch (e) { }
             };
 

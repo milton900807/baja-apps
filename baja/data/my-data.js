@@ -418,7 +418,13 @@ function (graph, genegraph_panel_layout, preAction, presetTrack) {
                   selectedTrack.strand,
                 );
 
-                graph.setMessage(" Loaded " + (r?.results?.length ?? 0));
+                // "Loaded 0" on its own is the report that sent somebody to a console log to
+                // find out that the file was chr16/chr3/chrX and the track was chr11. The
+                // parser counts why as it goes; this says it.
+                const __n = (r?.results?.length ?? 0);
+                let __why = "";
+                try { __why = await exec("baja/data/vcf-load-note.js", r && r.notes, fix(chr), __n); } catch (e) { __why = ""; }
+                graph.setMessage(" Loaded " + __n + (__why ? ". " + __why + ". " : ""));
 
                 let SnpIndel = await exec("flexigraph/snpindel.js");
                 let count = 0;

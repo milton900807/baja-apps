@@ -113,6 +113,21 @@ ok(len(rows) == 0 and notes['skippedOutOfRange'] == 2,
 ok(notes['dataLines'] == 2,
    'with the number of data lines the file actually had: %r' % notes['dataLines'])
 
+print('the chromosomes the file holds are reported, not just the ones that matched')
+# The half a reader acts on: "nothing is on chr11" is not actionable, "the file has chr16,
+# chr3, chrX" is. Asserted here because this is the only place that collects them.
+fd, p2 = tempfile.mkstemp(suffix='.vcf')
+os.close(p2 and fd or fd)
+with open(p2, 'w', newline='', encoding='utf-8') as fh:
+    fh.write(HEADER[0] + '\n' + HEADER[1].replace(' ', '\t') + '\n')
+    for c in ('chr16', 'chr3', 'chrX', 'chr16'):
+        fh.write('\t'.join([c, '100', '.', 'C', 'T', '.', 'PASS', 'DP=10', 'GT:DP', '0|1:10']) + '\n')
+rows, notes = parse(p2, chrom='chr11')
+ok(notes['chromosomes'] == ['chr16', 'chr3', 'chrX'],
+   'every chromosome in the file, once each, in the order seen: %r' % (notes['chromosomes'],))
+ok(len(rows) == 0 and notes['skippedWrongChromosome'] == 4,
+   'while none of them matched the track asked for: %r' % notes['skippedWrongChromosome'])
+
 print('a line too short to be a record is counted, not ignored')
 fd, p = tempfile.mkstemp(suffix='.vcf')
 os.close(fd)
