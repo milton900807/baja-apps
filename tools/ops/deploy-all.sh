@@ -3711,6 +3711,30 @@ if [[ $DO_API -eq 1 ]]; then
   else
     say "  install-karyotype-vcf-tracks.py is not at ${REF:0:12}; skipped."
   fi
+
+  # ---- Files & Folder -> Upload opens the upload panel ------------------------------
+  #
+  # Upload did nothing at all. baja/ml/upload-large-file.js ended with a hardcoded
+  # clearComponent/setComponent on mainPanel, and five of its six callers draw a mainPanel,
+  # so the name looked universal. The sixth is manchester/fb.js, the Files & Folder page,
+  # which draws mainFilePanel, mainFilePanel1 and bottomPanel and no mainPanel. Mounting
+  # into a ref the page never declared puts the panel nowhere and raises nothing, so the
+  # caller had nothing to catch and the console stayed clean: the one failure that looks
+  # exactly like a dead menu item. The mount ref is now a parameter, defaulting to
+  # mainPanel so the other five are untouched, and fb.js names bottomPanel, its own content
+  # slot, so the header and the menu bar stay up while the panel is open.
+  #
+  # NEITHER FILE HAS EVER BEEN IN AN install_group. Both were edited in git before today
+  # and neither is listed anywhere above, so nothing written to either has reached the
+  # server by this script. That is why they are listed together here rather than only the
+  # one line that changed.
+  #
+  # All-or-none, and each half fails differently alone. The module alone changes a default
+  # to itself and nothing calls it with a ref. The page alone passes a 4th argument to a
+  # module that still ignores it, which is the broken behavior exactly.
+  install_group "Files and Folder Upload opens where the page actually is" \
+    "baja/ml/upload-large-file.js:NOT EVERY CALLER DRAWS A mainPanel, and this file used to name it outright" \
+    "manchester/fb.js:MOUNTED INTO bottomPanel, NAMED HERE RATHER THAN ASSUMED THERE"
 fi
 
 # ---- 3: the Angular app ------------------------------------------------------

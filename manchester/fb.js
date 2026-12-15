@@ -658,14 +658,23 @@ function (__path, __header) {
                 wid: 'html',
                 data: '<div id="baja-home-fb" style="width:100%;height:calc(100vh - 150px);min-height:420px;"></div>'
             };
+            // THE BROWSER IS NOT IN THE LAYOUT, so replacing a panel does not remove it. It
+            // lives on the body, pinned over the placeholder's box, and its own tick keeps it
+            // there for five more passes after the placeholder goes. Anything that mounts
+            // another panel where the browser is drawn has to take it down first or it floats
+            // over whatever was mounted. Written once, because the remount needs the same
+            // three lines and two copies of this would drift.
+            const takeDownHomeBrowser = () => {
+                try { clearInterval(window.__bajaHomeFbTimer); } catch (e) { }
+                try { if (window.__bajaHomeFb && window.__bajaHomeFb.destroy) window.__bajaHomeFb.destroy(); } catch (e) { }
+                window.__bajaHomeFb = null;
+            };
             const mountHomeBrowser = () => {
                 // The placeholder div is inside an html widget that Angular re-renders; the
                 // browser itself lives on the body, pinned over the placeholder's box, so a
                 // re-render only moves the anchor. Mounted once; afterwards the tick just
                 // re-pins it, and takes it down when the home page is gone.
-                try { clearInterval(window.__bajaHomeFbTimer); } catch (e) { }
-                try { if (window.__bajaHomeFb && window.__bajaHomeFb.destroy) window.__bajaHomeFb.destroy(); } catch (e) { }
-                window.__bajaHomeFb = null;
+                takeDownHomeBrowser();
                 let mounting = false, gone = 0;
                 const go = async () => {
                     const el = document.getElementById('baja-home-fb');
@@ -851,22 +860,37 @@ function (__path, __header) {
                                             if (!currentPath.endsWith('/'))
                                                 currentPath += '/'
 
+                                            // The floating browser first: it is drawn over this page rather than
+                                            // in it, so the upload panel would otherwise appear underneath it.
+                                            takeDownHomeBrowser();
+
+                                            // MOUNTED INTO bottomPanel, NAMED HERE RATHER THAN ASSUMED THERE. This
+                                            // page has no mainPanel, which is what upload-large-file.js used to
+                                            // mount into unconditionally, so Upload put its panel in a slot that
+                                            // does not exist on this page and the menu item did nothing at all: no
+                                            // throw, so the catch below never fired, and nothing in the console.
+                                            // bottomPanel is this page's content slot, the one the file click and
+                                            // the sequence export already mount into, so the header and the menu
+                                            // bar stay up while the upload panel is open.
+                                            //
                                             // Put the SAME menu (already built, sitting in main_layout) straight
                                             // back into mainFilePanel when done, instead of re-running this whole
                                             // script (which redoes the MSGraph login check and could silently
                                             // land somewhere else) or jumping to baja/yak, an unrelated browser.
                                             let menu = await exec('baja/ml/upload-large-file.js', currentPath, () => {
-                                                // WHY THE WHOLE PAGE, NOT ONE SLOT.
-                                                // upload-large-file.js mounts itself with
-                                                // clearComponent('mainPanel'), which empties the
-                                                // container this page was drawn into and takes the
-                                                // browser's own component ref down with it. Refilling
-                                                // 'mainFilePanel' after that writes into a view
-                                                // container that no longer exists, so Close appeared
-                                                // to do nothing at all -- the upload panel just sat
-                                                // there. Redrawing the page is the same pair of calls
-                                                // this file uses to draw itself in the first place,
-                                                // and it cannot land half-mounted.
+                                                // WHY THE WHOLE PAGE, NOT ONE SLOT. This used
+                                                // to say the upload panel emptied the container
+                                                // this page was drawn into. It did not: it was
+                                                // mounting into mainPanel, which this page does
+                                                // not have, which is the bug above. What Close
+                                                // actually has to put back is the embedded
+                                                // browser, and that is not a component at all --
+                                                // it lives on the body, pinned over a placeholder
+                                                // div, so no amount of refilling a panel brings
+                                                // it back and Close looked dead. Redrawing is the
+                                                // same three calls this file uses to draw itself
+                                                // in the first place, mountHomeBrowser among
+                                                // them, and it cannot land half-mounted.
                                                 try { clear(); } catch (e) { }
                                                 try { showWidget(usermain_layout); } catch (e) { }
                                                 mountHomeBrowser();
@@ -877,7 +901,7 @@ function (__path, __header) {
                                                 setTimeout(() => {
                                                     try { if (userFiles_panel) userFiles_panel.refresh(); } catch (e) { }
                                                 }, 0);
-                                            });
+                                            }, undefined, 'bottomPanel');
                                         } catch (e) {
                                             console.error('Upload menu failed:', e);
                                             infoPrompt(' Could not open Upload: ' + (e && e.message ? e.message : e) + ' ');

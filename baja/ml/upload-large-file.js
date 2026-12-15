@@ -1,4 +1,4 @@
-function (path, returnTo, returnArg) {
+function (path, returnTo, returnArg, mountIn) {
     // `returnTo`: what Close and a completed upload send the user back to. Three shapes,
     // tried in this order:
     //   - a FUNCTION: called directly, no exec() round-trip or CurrentLayout involved at
@@ -14,6 +14,16 @@ function (path, returnTo, returnArg) {
     //     destination this file ever had, so a caller that predates returnTo entirely
     //     (baja/files.js, baja/yak.js, baja/bookshelf.js, baja/table/yakgen.js) keeps
     //     working exactly as before, unchanged.
+    // `mountIn`: the componentRef this panel is mounted into, defaulting to 'mainPanel'.
+    // NOT EVERY CALLER DRAWS A mainPanel, and this file used to name it outright. Five of
+    // the six callers do draw one (baja/files.js, baja/yak.js, baja/bookshelf.js,
+    // cpd/yak.js, baja/table/yakgen.js), so the hardcoded name looked universal and was
+    // not: manchester/fb.js, the Files & Folder page, draws mainFilePanel, mainFilePanel1
+    // and bottomPanel and no mainPanel at all. Mounting into a ref the page never declared
+    // puts the panel nowhere and raises nothing, so Upload there did exactly nothing, with
+    // no error for the caller's try/catch to report and nothing in the console. A slot the
+    // page does not have is the one failure that looks identical to a dead menu item.
+    //
     // Getting this wrong is what "the menu disappeared and never came back" turned out to
     // be: Close/success used to always jump to baja/yak, an unrelated file browser, no
     // matter where Upload was opened from -- and, more recently, a hardcoded
@@ -206,8 +216,9 @@ function (path, returnTo, returnArg) {
                 ]
             }
         }
-        CurrentLayout.clearComponent('mainPanel')
-        CurrentLayout.setComponent('mainPanel', design_params_panel_layout);
+        const mountRef = mountIn || 'mainPanel';
+        CurrentLayout.clearComponent(mountRef)
+        CurrentLayout.setComponent(mountRef, design_params_panel_layout);
         resolve({})
 
     })
