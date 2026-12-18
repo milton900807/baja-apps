@@ -3791,6 +3791,10 @@ if [[ $DO_API -eq 1 ]]; then
   # files and refuses to start without them, but does not fetch them, so there is no second
   # list to fall behind this one.
   #
+  # make_disc.py is the other direction, a video in and a printable disc out. The service
+  # does not call it; it is here so the directory on the server is the whole kit, and
+  # because it imports pdr.py and build.py and has to be the version that matches them.
+  #
   # All-or-none because they import each other: server.py without pdr_frames.py is a service
   # that fails on its first line, and pdr_frames.py against an older pdr.py reads a disc
   # format the encoder no longer writes.
@@ -3800,7 +3804,7 @@ if [[ $DO_API -eq 1 ]]; then
   # process that imported its modules when it started: without a restart the new file sits
   # on disk, the old code keeps answering, and the deploy says installed. The same fault the
   # served-check further down exists for, in a process that check does not look at.
-  PDR_FILES=(py/pdr/pdr.py py/pdr/pdr_frames.py py/pdr/server.py py/pdr/build.py py/pdr/web/index.html py/pdr/requirements.txt)
+  PDR_FILES=(py/pdr/pdr.py py/pdr/pdr_frames.py py/pdr/server.py py/pdr/build.py py/pdr/make_disc.py py/pdr/web/index.html py/pdr/requirements.txt)
   pdr_sum() { local f; for f in "${PDR_FILES[@]}"; do cat "$APPS_DIR/$f" 2>/dev/null || true; done | sha256sum; }
   PDR_WAS="$(pdr_sum)"
   PDR_REQ_WAS="$(sha256sum "$APPS_DIR/py/pdr/requirements.txt" 2>/dev/null || true)"
@@ -3809,6 +3813,7 @@ if [[ $DO_API -eq 1 ]]; then
     "py/pdr/pdr_frames.py:THE DISC TURNS WHILE THE SENSOR READS, SO EVERY IMAGE ROW SEES IT AT ITS OWN ANGLE" \
     "py/pdr/server.py:A READ IS A SLOT, AND WHEN THE SLOTS ARE TAKEN THE CALLER IS TOLD SO" \
     "py/pdr/build.py:Build PDR-1 printable single-body meshes" \
+    "py/pdr/make_disc.py:THE BITRATE IS FOUND BY ENCODING, NOT BY DIVIDING" \
     "py/pdr/web/index.html:Playing it inside the tap lets iOS allow playback after the upload finishes" \
     "py/pdr/requirements.txt:the PDR player service, installed into its own venv by tools/ops/setup-pdr.sh"
   if [[ -f "$APPS_DIR/py/pdr/server.py" ]]; then

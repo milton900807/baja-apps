@@ -17,8 +17,29 @@ This is a service of its own, not part of baja-server. Nothing in the editor cal
 | `pdr_frames.py` | The reader the service uses: video, frame combining, uneven light, turning discs |
 | `server.py` | The HTTP API (FastAPI) and the phone page |
 | `web/index.html` | The phone page: take a photo or record a clip, upload, play |
-| `build.py` | Makes a printable mesh (3MF or STL) from a payload. Not used by the service |
+| `make_disc.py` | A video or audio file in, a printable disc out. Not used by the service |
+| `build.py` | The mesh builder `make_disc.py` uses: a payload in, 3MF or STL out |
 | `requirements.txt` | What the service's venv is built from |
+
+## Making a disc
+
+```bash
+python3 make_disc.py IMG_3124.MOV --start 29 --length 2.25 -o my_record.3mf
+```
+
+Cuts the clip, encodes it to Opus at the highest bitrate that still fits (found by encoding
+and measuring, since the Ogg container costs more than capacity divided by duration
+allows for), and builds the mesh. It writes three files: the model, `my_record.opus` (the
+exact clip on the disc, to listen to before printing) and `my_record.png` (the dot pattern,
+which the player can read). Needs ffmpeg with libopus.
+
+The source file's tags are stripped and the result is checked for any that survived. A
+phone video carries where it was shot, ffmpeg copies that into the Opus file by default,
+and the Opus file is what gets printed.
+
+On the 12-inch disc: about 2.5 s at 72 kb/s stereo, 10 s at 17 kb/s mono, and at most
+about 28 s at 6 kb/s, which is the lowest Opus goes and sounds rough. `--profile test`
+makes the 90 mm calibration size, which holds 1,291 bytes.
 
 ## On the server
 

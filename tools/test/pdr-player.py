@@ -11,13 +11,17 @@ that each one FAILS when the part that copes with it is taken out. A reader that
 all of these with its spin correction switched off would be telling us the pictures were
 too easy, not that the correction works.
 
-Four parts:
+Five parts:
   1. the reader     still disc, turning disc, frames that only decode together, uneven light
   2. the service    the access code, the read slots, the upload limit
   3. the route      set-pdr-route.py against nginx files in a temp directory, with a
                     stand-in nginx that can be told to refuse the result
   4. the deploy     the player's install_group markers, including the two files
                     check-deploy-markers.sh does not look at (.html and .txt)
+
+  5. making a disc  make_disc.py from a video with a phone's tags on it: the clip fits,
+                    the tags are gone, and the result reads back. Needs ffmpeg; without
+                    it this part is skipped and says so.
 
 Needs numpy, scipy, pillow and fastapi, which are what the player itself needs.
 """
@@ -409,6 +413,87 @@ for f in ('server.py', 'pdr_frames.py', 'build.py'):
 ok(local and all(p in listed for p in local), "every local module the player imports is in the group  (%s)" % ' '.join(sorted(local)))
 unit = re.search(r'ExecStart=\S+ -m uvicorn (\w+):app', setup)
 ok(bool(unit) and ('py/pdr/%s.py' % unit.group(1)) in listed, "the unit starts a module the group installs")
+
+# ---- 5: making a disc -------------------------------------------------------------------
+print("-- making a disc")
+if not (shutil.which('ffmpeg') and shutil.which('ffprobe')):
+    print("SKIPPED: ffmpeg is not installed here, so NOTHING about make_disc.py was checked")
+else:
+    import make_disc as md       # noqa: E402
+    quiet = lambda *a, **k: None
+    work = tempfile.mkdtemp()
+    mov = os.path.join(work, 'IMG_0001.MOV')
+    # A phone video in miniature: a picture track, a stereo sound track, and the tags an
+    # iPhone writes, including where it was shot. The position and time are made up.
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=12:sample_rate=48000',
+                    '-f', 'lavfi', '-i', 'testsrc=size=160x120:rate=5:duration=12', '-ac', '2', '-c:a', 'aac', '-c:v', 'mpeg4',
+                    '-movflags', 'use_metadata_tags',
+                    '-metadata', 'com.apple.quicktime.location.ISO6709=+00.0000+000.0000+000.000/',
+                    '-metadata', 'creation_time=2001-02-03T04:05:06Z', mov], check=True)
+
+    # The premise first: left to itself, ffmpeg DOES carry the location across. If it did
+    # not, every check below that the tags are gone would pass without proving anything.
+    raw, _ = md.make_clip(mov, start=1, length=1.0, profile='record', keep_metadata=True, log=quiet)
+    ok(b'ISO6709' in raw and any('location' in k for k in md.opus_tags(raw)),
+       "premise: an unstripped clip does carry the phone's location tag")
+
+    data, info = md.make_clip(mov, start=1, length=1.0, profile='record', log=quiet)
+    ok(md.opus_tags(data) in ([], ['encoder']) and b'ISO6709' not in data and b'2001-02-03' not in data,
+       "the clip that goes on the disc has no tags from the source  (%s)" % md.opus_tags(data))
+    ok(info['channels'] == 2 and info['bitrate'] == 128000,
+       "a short clip gets the ceiling bitrate in stereo, not more  (%s b/s, %s ch)" % (info['bitrate'], info['channels']))
+
+    # Capacity over duration says 18.0 kb/s for ten seconds on the 12-inch disc. The container
+    # costs more than that leaves, so the first attempt has to come out too big and a later
+    # one has to fit, close under the limit.
+    data20, info20 = md.make_clip(mov, start=0, length=10.0, profile='record', log=quiet)
+    ok(len(data20) <= pdr.capacity('record'), "ten seconds is fitted onto the 12-inch disc  (%d of %d bytes)" % (len(data20), pdr.capacity('record')))
+    ok(len(info20['tries']) >= 2 and info20['tries'][0][1] > pdr.capacity('record'),
+       "by encoding and measuring: the first, arithmetic bitrate came out too big  (%s)" % info20['tries'])
+    ok(len(data20) > .93 * pdr.capacity('record'), "and what it settled on uses the disc, within 7%%  (%.0f%%)" % (100.0 * len(data20) / pdr.capacity('record')))
+    ok(info20['channels'] == 1, "at that bitrate it goes mono  (%s ch)" % info20['channels'])
+
+    try:
+        md.make_clip(mov, start=0, length=12.0, profile='test', log=quiet)
+        refused = ''
+    except md.MakeError as e:
+        refused = str(e)
+    ok('does not fit' in refused and 'longest clip that can fit' in refused,
+       "a clip that cannot fit is refused, with the longest length that could  (%s)" % refused[:48])
+    try:
+        md.make_clip(mov, start=0, length=10.0, profile='record', bitrate=64000, log=quiet)
+        forced = ''
+    except md.MakeError as e:
+        forced = str(e)
+    ok('64 kb/s' in forced, "a forced bitrate that does not fit is refused rather than quietly lowered")
+
+    # The whole thing, on the small disc so the mesh is quick.
+    out = os.path.join(work, 'disc.stl')
+    made = md.make_disc(mov, out, start=2, length=1.0, profile='test', log=quiet)
+    clip = open(os.path.join(work, 'disc.opus'), 'rb').read()
+    ok(os.path.getsize(out) == 84 + 50 * made['triangles'] and made['triangles'] > 100000,
+       "the model is written, and is the size its triangle count says  (%d triangles)" % made['triangles'])
+    try:
+        seen, _, _, _ = pf.read_bytes(open(os.path.join(work, 'disc.png'), 'rb').read(), 'test')
+    except pf.ReadError as e:
+        seen = str(e)
+    ok(seen == clip, "the player reads the disc's picture back to exactly the clip written beside it")
+    dur = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0',
+                          os.path.join(work, 'disc.opus')], capture_output=True, text=True).stdout.strip()
+    ok(dur and abs(float(dur) - 1.0) < .1, "and that clip is one second of playable Opus  (%s s)" % dur)
+
+    # The tag check itself, on a file with tags in it: it must refuse, and name them.
+    real = md.encode_once
+    md.encode_once = lambda src, dst, start, length, bitrate, channels, keep: real(src, dst, start, length, bitrate, channels, True)
+    try:
+        md.make_clip(mov, start=1, length=1.0, profile='record', log=quiet)
+        caught = ''
+    except md.MakeError as e:
+        caught = str(e)
+    md.encode_once = real
+    ok('still carries tags' in caught and 'location' in caught,
+       "if the stripping ever stops working, the clip is refused and the tags are named  (%s)" % caught[:40])
+    shutil.rmtree(work, ignore_errors=True)
 
 shutil.rmtree(_tmp, ignore_errors=True)
 print()
