@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""PDR-1 photo decode API.
+
+POST a photo or a short video of a PDR-1 disc, get back the verified payload
+(audio or text). Serves a small phone web page at / that takes the photo or
+video, uploads it and plays the recovered audio. Videos are read frame by frame
+and combined; a disc turning on a record player is handled (see pdr_frames.py).
+
+This is its own service, not part of baja-server: tools/ops/setup-pdr.sh puts it behind
+nginx at /pdr/ once, and deploy-all.sh keeps these files current and bounces it after.
+
+Run:   python3 -m uvicorn server:app --host 127.0.0.1 --port 8765
+Env:   PDR_TOKEN          optional shared access code (header X-PDR-Token)
+       PDR_MAX_UPLOAD_MB  upload size limit, default 100
+       PDR_MAX_READS      how many discs are read at once, default 2
+
+Endpoints (all relative, so the app can sit behind a path prefix such as /pdr/):
+  GET  /                 phone web page
+  GET  /api/health       status
+  POST /api/decode       body = raw bytes of a photo (JPEG, PNG; HEIC if pillow-heif is installed)
+                         or of a short video (MOV, MP4; needs ffmpeg)
+        ?profile=auto|record|test    default auto (tries record, then test)
+        ?format=json|file            default json; file returns the audio/text itself
+        ?spin=auto|off               default auto: also try rolling-shutter correction for a turning disc
+        ?corners=x1,y1,...,x4,y4     optional fiducial centers, clockwise from NW (single photo only)
+"""
+import base64, hashlib, hmac, os, shutil, subprocess, tempfile, time
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse, Response
+from starlette.concurrency import run_in_threadpool
+import pdr_frames
+
+try:  # optional: lets the server accept iPhone HEIC files directly
+    import pillow_heif
+    pillow_heif.register_heif_opener()
+    HEIC = True
+except Exception:
+    HEIC = False
+
+HERE = Path(__file__).resolve().parent
+TOKEN = os.environ.get("PDR_TOKEN", "")
+MAX_BYTES = int(os.environ.get("PDR_MAX_UPLOAD_MB", "100")) * 1024 * 1024
+FFMPEG = shutil.which("ffmpeg")
+KINDS = {1: "audio", 2: "text"}
+
+# A READ IS A SLOT, AND WHEN THE SLOTS ARE TAKEN THE CALLER IS TOLD SO.
+#
+# Reading a 4K clip holds a few hundred megabytes and a core for several seconds, on the
+# machine that also serves the editor. Left to the thread pool, forty uploads would be forty
+# reads at once. So there are PDR_MAX_READS slots and an upload that finds none free gets a
+# 503 it can show, rather than a place in a queue that nobody can see the length of.
+SLOTS = max(1, int(os.environ.get("PDR_MAX_READS", "2")))
+_reading = 0
+
+app = FastAPI(title="PDR-1 decode API", docs_url=None, redoc_url=None, openapi_url=None)
+
+
+def check_token(request: Request):
+    if not TOKEN:
+        return
+    given = request.headers.get("x-pdr-token", "")
+    auth = request.headers.get("authorization", "")
+    if auth.lower().startswith("bearer "):
+        given = auth[7:].strip()
+    if not hmac.compare_digest(given.encode(), TOKEN.encode()):
+        raise HTTPException(401, "access code required")
+
+
+async def read_body(request: Request) -> bytes:
+    declared = request.headers.get("content-length")
+    if declared and declared.isdigit() and int(declared) > MAX_BYTES:
+        raise HTTPException(413, f"upload larger than {MAX_BYTES // 2**20} MB")
+    chunks, total = [], 0
+    async for chunk in request.stream():
+        total += len(chunk)
+        if total > MAX_BYTES:
+            raise HTTPException(413, f"upload larger than {MAX_BYTES // 2**20} MB")
+        chunks.append(chunk)
+    if not total:
+        raise HTTPException(400, "empty body; send the photo or video bytes as the request body")
+    return b"".join(chunks)
+
+
+def to_wav(opus: bytes):
+    """Ogg Opus -> WAV so every phone browser can play it. None if ffmpeg is missing or fails."""
+    if not FFMPEG:
+        return None
+    with tempfile.TemporaryDirectory() as d:
+        src, dst = Path(d, "in.opus"), Path(d, "out.wav")
+        src.write_bytes(opus)
+        r = subprocess.run([FFMPEG, "-v", "error", "-y", "-i", str(src), "-c:a", "pcm_s16le", str(dst)],
+                           capture_output=True, timeout=60)
+        return dst.read_bytes() if r.returncode == 0 and dst.exists() else None
+
+
+def decode_upload(data: bytes, profile: str, spin: str, corners):
+    return pdr_frames.read_bytes(data, profile, spin, corners)
+
+
+@app.get("/")
+def page():
+    return FileResponse(HERE / "web" / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/api/health")
+def health():
+    return {"ok": True, "format": "PDR1", "ffmpeg": bool(FFMPEG), "heic": HEIC,
+            "token_required": bool(TOKEN), "max_upload_mb": MAX_BYTES // 2**20, "max_reads": SLOTS}
+
+
+@app.post("/api/decode")
+async def decode(request: Request, profile: str = "auto", format: str = "json", spin: str = "auto", corners: str = ""):
+    check_token(request)
+    if profile not in ("auto", "record", "test"):
+        raise HTTPException(400, "profile must be auto, record or test")
+    if format not in ("json", "file"):
+        raise HTTPException(400, "format must be json or file")
+    if spin not in ("auto", "off"):
+        raise HTTPException(400, "spin must be auto or off")
+    xy = None
+    if corners:
+        try:
+            import numpy as np
+            vals = [float(v) for v in corners.split(",")]
+            assert len(vals) == 8
+            xy = np.array(vals).reshape(4, 2)
+        except Exception:
+            raise HTTPException(400, "corners must be eight numbers: x,y for NW, NE, SE, SW")
+    data = await read_body(request)
+    global _reading
+    if _reading >= SLOTS:
+        return JSONResponse({"detail": "the player is busy reading other discs; try again in a few seconds"},
+                            status_code=503, headers={"Retry-After": "5"})
+    t0 = time.time()
+    _reading += 1
+    try:
+        payload, kind, fixed, read = await run_in_threadpool(decode_upload, data, profile, spin, xy)
+    except pdr_frames.ReadError as e:
+        return JSONResponse({"detail": f"could not read the disc: {e}", "diagnostics": e.diagnostics}, status_code=422)
+    except Exception as e:
+        raise HTTPException(422, f"could not read the disc: {e}")
+    finally:
+        _reading -= 1
+    info = {"ok": True, "profile": read["profile"], "kind": KINDS.get(kind, str(kind)), "bytes": len(payload),
+            "sha256": hashlib.sha256(payload).hexdigest(), "corrected_symbols": int(fixed),
+            "seconds": round(time.time() - t0, 2), "read": read}
+    if kind == 1:
+        wav = await run_in_threadpool(to_wav, payload)
+        body, mime, ext = (wav, "audio/wav", "wav") if wav else (payload, "audio/ogg", "opus")
+        if format == "file":
+            return Response(body, media_type=mime, headers={
+                "Content-Disposition": f'inline; filename="pdr1.{ext}"',
+                "X-PDR-SHA256": info["sha256"], "X-PDR-Corrected": str(fixed)})
+        info["audio"] = {"mime": mime, "b64": base64.b64encode(body).decode()}
+    else:
+        text = payload.decode("utf-8", "replace")
+        if format == "file":
+            return Response(text, media_type="text/plain; charset=utf-8")
+        info["text"] = text
+    return JSONResponse(info)

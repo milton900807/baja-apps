@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111111">
+<title>PDR-1 Player</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: #111; color: #f2f2f2;
+         font: 17px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+         display: flex; flex-direction: column; align-items: center;
+         padding: 28px 20px calc(28px + env(safe-area-inset-bottom)); }
+  h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: .04em; }
+  p.sub { margin: 0 0 22px; color: #9a9a9a; font-size: 15px; text-align: center; }
+  .disc { width: 170px; height: 170px; border-radius: 50%; margin: 6px 0 24px;
+          background: radial-gradient(circle, #111 0 4%, #f2f2f2 4.5% 11%, #1b1b1b 11.5% 100%);
+          border: 1px solid #333; }
+  .disc.busy { animation: spin 1.6s linear infinite; background:
+          conic-gradient(from 0deg, #2a2a2a, #1b1b1b 40%, #3a3a3a 50%, #1b1b1b 60%, #2a2a2a); }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .btn { display: block; width: 100%; max-width: 360px; padding: 16px; margin: 8px 0;
+         border-radius: 14px; border: 0; font: inherit; font-weight: 600; text-align: center;
+         background: #f2f2f2; color: #111; cursor: pointer; }
+  .btn.alt { background: #242424; color: #f2f2f2; border: 1px solid #3a3a3a; font-weight: 500; }
+  input[type=file] { display: none; }
+  select { background: #242424; color: #f2f2f2; border: 1px solid #3a3a3a; border-radius: 10px;
+           padding: 8px 10px; font: inherit; font-size: 15px; }
+  .row { margin: 10px 0 2px; color: #9a9a9a; font-size: 15px; }
+  #status { margin: 18px 0 6px; min-height: 1.5em; text-align: center; max-width: 360px; }
+  #status.err { color: #ff8a7a; }
+  #status.ok { color: #8fe0a0; }
+  audio { width: 100%; max-width: 360px; margin-top: 10px; }
+  pre { white-space: pre-wrap; background: #1b1b1b; border: 1px solid #333; border-radius: 12px;
+        padding: 14px; max-width: 360px; width: 100%; font-size: 15px; }
+  small { color: #777; text-align: center; max-width: 360px; margin-top: 14px; word-break: break-all; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+  <h1>PDR-1 PLAYER</h1>
+  <p class="sub">Photograph or film the disc. The audio is read from the plastic.</p>
+  <div class="disc" id="disc"></div>
+
+  <label class="btn" for="cam" id="camBtn">Take photo of disc</label>
+  <input id="cam" type="file" accept="image/*" capture="environment">
+  <label class="btn alt" for="vid" id="vidBtn">Record short video (2 to 3 s)</label>
+  <input id="vid" type="file" accept="video/*" capture="environment">
+  <label class="btn alt" for="lib" id="libBtn">Choose existing photo or video</label>
+  <input id="lib" type="file" accept="image/*,video/*">
+
+  <div class="row">Disc type
+    <select id="profile">
+      <option value="auto">Auto</option>
+      <option value="record">12-inch record</option>
+      <option value="test">90 mm calibration</option>
+    </select>
+  </div>
+
+  <div id="status" role="status"></div>
+  <button class="btn" id="play" hidden>Play</button>
+  <audio id="audio" controls playsinline hidden></audio>
+  <pre id="text" hidden></pre>
+  <small id="meta"></small>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var audio = $('audio'), statusEl = $('status'), disc = $('disc');
+  // A tiny silent WAV. Playing it inside the tap lets iOS allow playback after the upload finishes.
+  var SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
+  var lastUrl = null;
+
+  function say(msg, cls) { statusEl.textContent = msg; statusEl.className = cls || ''; }
+  function token() { try { return localStorage.getItem('pdrToken') || ''; } catch (e) { return ''; } }
+  function saveToken(t) { try { localStorage.setItem('pdrToken', t); } catch (e) {} }
+
+  function unlock() {
+    try { audio.src = SILENT; var p = audio.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {}
+  }
+  $('camBtn').addEventListener('click', unlock);
+  $('vidBtn').addEventListener('click', unlock);
+  $('libBtn').addEventListener('click', unlock);
+
+  function send(file, tok) {
+    var headers = { 'Content-Type': file.type || 'application/octet-stream' };
+    if (tok) headers['X-PDR-Token'] = tok;
+    return fetch('api/decode?profile=' + encodeURIComponent($('profile').value),
+                 { method: 'POST', headers: headers, body: file });
+  }
+
+  function b64ToBlob(b64, mime) {
+    var bin = atob(b64), n = bin.length, bytes = new Uint8Array(n);
+    for (var i = 0; i < n; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type: mime });
+  }
+
+  function startPlayback() {
+    var p = audio.play();
+    if (p && p.then) {
+      p.then(function () { $('play').hidden = true; })
+       .catch(function () { $('play').hidden = false; say('Disc read. Tap Play.', 'ok'); });
+    }
+  }
+  $('play').addEventListener('click', startPlayback);
+
+  async function handle(input) {
+    var file = input.files && input.files[0];
+    input.value = '';
+    if (!file) return;
+    $('play').hidden = true; audio.hidden = true; $('text').hidden = true; $('meta').textContent = '';
+    say('Uploading and reading the disc (' + (file.size / 1048576).toFixed(1) + ' MB)...');
+    disc.classList.add('busy');
+    try {
+      var r = await send(file, token());
+      if (r.status === 401) {
+        var t = window.prompt('Access code');
+        if (!t) throw new Error('Access code required.');
+        saveToken(t.trim());
+        r = await send(file, t.trim());
+        if (r.status === 401) { saveToken(''); throw new Error('That access code was not accepted.'); }
+      }
+      var j = null;
+      try { j = await r.json(); } catch (e) {}
+      if (!r.ok) {
+        var d = j && j.diagnostics;
+        if (d && d.frame_size) $('meta').textContent = 'Received ' + d.frame_size[0] + ' x ' + d.frame_size[1] +
+          (d.frames > 1 ? ', ' + d.frames + ' frames' : '') +
+          (d.px_per_cell && d.px_per_cell.record ? ', ' + d.px_per_cell.record + ' pixels per dot' : '');
+        throw new Error((j && j.detail) || ('Server error ' + r.status));
+      }
+      var rd = j.read || {};
+      $('meta').textContent = j.bytes + ' bytes verified, ' + j.corrected_symbols + ' symbols corrected' +
+        (rd.method ? ', ' + rd.method : '') +
+        (rd.twist_deg ? ', spin twist ' + rd.twist_deg + ' deg' : '') +
+        (rd.frame_size ? ', ' + rd.frame_size[0] + ' x ' + rd.frame_size[1] : '') +
+        ', SHA-256 ' + j.sha256.slice(0, 16) + '...';
+      if (j.audio) {
+        if (lastUrl) URL.revokeObjectURL(lastUrl);
+        lastUrl = URL.createObjectURL(b64ToBlob(j.audio.b64, j.audio.mime));
+        audio.src = lastUrl; audio.hidden = false;
+        say('Disc read. Playing.', 'ok');
+        startPlayback();
+      } else {
+        $('text').textContent = j.text; $('text').hidden = false;
+        say('Disc read.', 'ok');
+      }
+    } catch (e) {
+      say(e.message || String(e), 'err');
+    } finally {
+      disc.classList.remove('busy');
+    }
+  }
+  $('cam').addEventListener('change', function () { handle(this); });
+  $('vid').addEventListener('change', function () { handle(this); });
+  $('lib').addEventListener('change', function () { handle(this); });
+})();
+</script>
+</body>
+</html>

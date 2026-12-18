@@ -1,0 +1,7 @@
+# the PDR player service, installed into its own venv by tools/ops/setup-pdr.sh
+numpy
+scipy
+pillow
+fastapi
+uvicorn
+pillow-heif

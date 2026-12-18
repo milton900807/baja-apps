@@ -3777,6 +3777,61 @@ if [[ $DO_API -eq 1 ]]; then
   install_group "Files and Folder Upload opens where the page actually is" \
     "baja/ml/upload-large-file.js:NOT EVERY CALLER DRAWS A mainPanel, and this file used to name it outright" \
     "manchester/fb.js:MOUNTED INTO bottomPanel, NAMED HERE RATHER THAN ASSUMED THERE"
+
+  # ---- the PDR player -------------------------------------------------------------------
+  #
+  # A PDR-1 disc is a 3D-printed record whose audio is stored as raised white dots. The
+  # player reads one from a phone photo or a short video and plays it: py/pdr/server.py,
+  # served at /pdr/. It is a service of its own with its own venv and unit, NOT part of
+  # baja-server, so installing these files is only half of it. The other half happens once,
+  # by hand: tools/ops/setup-pdr.sh builds the venv, writes the pdr-api unit, proves it reads
+  # a disc and gives it the /pdr/ route.
+  #
+  # THIS GROUP IS THE ONLY LIST OF WHAT THE PLAYER IS MADE OF. setup-pdr.sh checks for these
+  # files and refuses to start without them, but does not fetch them, so there is no second
+  # list to fall behind this one.
+  #
+  # All-or-none because they import each other: server.py without pdr_frames.py is a service
+  # that fails on its first line, and pdr_frames.py against an older pdr.py reads a disc
+  # format the encoder no longer writes.
+  #
+  # AND THE SERVICE IS BOUNCED WHEN ONE OF THEM CHANGES. baja-server reads its python from
+  # disk on every call, so a new file is live the moment it lands. This is a long-running
+  # process that imported its modules when it started: without a restart the new file sits
+  # on disk, the old code keeps answering, and the deploy says installed. The same fault the
+  # served-check further down exists for, in a process that check does not look at.
+  PDR_FILES=(py/pdr/pdr.py py/pdr/pdr_frames.py py/pdr/server.py py/pdr/build.py py/pdr/web/index.html py/pdr/requirements.txt)
+  pdr_sum() { local f; for f in "${PDR_FILES[@]}"; do cat "$APPS_DIR/$f" 2>/dev/null || true; done | sha256sum; }
+  PDR_WAS="$(pdr_sum)"
+  PDR_REQ_WAS="$(sha256sum "$APPS_DIR/py/pdr/requirements.txt" 2>/dev/null || true)"
+  install_group "the PDR player reads a printed disc from a phone photo or video" \
+    "py/pdr/pdr.py:experimental physically printed optical read-only digital disc" \
+    "py/pdr/pdr_frames.py:THE DISC TURNS WHILE THE SENSOR READS, SO EVERY IMAGE ROW SEES IT AT ITS OWN ANGLE" \
+    "py/pdr/server.py:A READ IS A SLOT, AND WHEN THE SLOTS ARE TAKEN THE CALLER IS TOLD SO" \
+    "py/pdr/build.py:Build PDR-1 printable single-body meshes" \
+    "py/pdr/web/index.html:Playing it inside the tap lets iOS allow playback after the upload finishes" \
+    "py/pdr/requirements.txt:the PDR player service, installed into its own venv by tools/ops/setup-pdr.sh"
+  if [[ -f "$APPS_DIR/py/pdr/server.py" ]]; then
+    if ! systemctl cat pdr-api >/dev/null 2>&1; then
+      say "  The player's files are in place but it has never been set up as a service. Once:"
+      say "      curl -fsSL $RAW/$REF/tools/ops/setup-pdr.sh -o ~/setup-pdr.sh && sudo env REF=$REF bash ~/setup-pdr.sh"
+    elif [[ "$(pdr_sum)" != "$PDR_WAS" ]]; then
+      if [[ "$(sha256sum "$APPS_DIR/py/pdr/requirements.txt" 2>/dev/null || true)" != "$PDR_REQ_WAS" ]]; then
+        say "  py/pdr/requirements.txt changed: run setup-pdr.sh --keep-code again so the venv has what it now asks for."
+      fi
+      if [[ $DO_RESTART -eq 1 ]]; then
+        systemctl restart pdr-api
+        sleep 2
+        if systemctl is-active --quiet pdr-api; then
+          say "  pdr-api restarted on the new files"
+        else
+          say "  pdr-api DID NOT COME BACK on the new files:  journalctl -u pdr-api -n 30"
+        fi
+      else
+        say "  pdr-api is still running the OLD files (--no-restart): sudo systemctl restart pdr-api"
+      fi
+    fi
+  fi
 fi
 
 # ---- 3: the Angular app ------------------------------------------------------
