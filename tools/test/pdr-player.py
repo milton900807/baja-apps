@@ -11,7 +11,7 @@ that each one FAILS when the part that copes with it is taken out. A reader that
 all of these with its spin correction switched off would be telling us the pictures were
 too easy, not that the correction works.
 
-Five parts:
+Six parts:
   1. the reader     still disc, turning disc, frames that only decode together, uneven light
   2. the service    the access code, the read slots, the upload limit
   3. the route      set-pdr-route.py against nginx files in a temp directory, with a
@@ -22,6 +22,10 @@ Five parts:
   5. making a disc  make_disc.py from a video with a phone's tags on it: the clip fits,
                     the tags are gone, and the result reads back. Needs ffmpeg; without
                     it this part is skipped and says so.
+  6. neural audio   the codes-on-a-disc payload: packing, what fits, refusing a damaged
+                    payload, and the service's handling of it with a stand-in decoder.
+                    The real model (torch and 300 MB of weights) is only exercised when
+                    it is installed, and this part says which of the two it did.
 
 Needs numpy, scipy, pillow and fastapi, which are what the player itself needs.
 """
@@ -493,7 +497,140 @@ else:
     md.encode_once = real
     ok('still carries tags' in caught and 'location' in caught,
        "if the stripping ever stops working, the clip is refused and the tags are named  (%s)" % caught[:40])
+
+    # A neural disc from the same video, with a stand-in for the model: what is checked is
+    # the choice of detail level and that the result is a kind-3 disc the reader returns.
+    import neural as nn_         # noqa: E402
+    real_enc, real_dec = nn_.encode, nn_.decode
+    asked = []
+    def fake_encode(wav, codebooks=9, progress=None):
+        asked.append(codebooks)
+        fr = int(np.ceil(len(wav) / nn_.HOP))
+        return nn_.pack(np.random.default_rng(5).integers(0, 1024, (codebooks, fr)), len(wav))
+    nn_.encode = fake_encode
+    nn_.decode = lambda payload, progress=None: (np.zeros(nn_.unpack(payload)[1], np.float32), nn_.SAMPLE_RATE)
+    try:
+        nout = os.path.join(work, 'ndisc.stl')
+        nmade = md.make_disc(mov, nout, start=1, length=4.0, profile='test', codec='neural', log=quiet)
+        cap_t = pdr.capacity('test')
+        ok(asked[-1] == nmade['codebooks'] == nn_.codebooks_that_fit(4.0, cap_t) and 1 <= asked[-1] < 9,
+           "a neural clip uses as many codebooks as fit and no more  (%d for 4 s on the small disc)" % asked[-1])
+        ok(nn_.payload_bytes(nn_.frames_for(4.0), asked[-1] + 1) > cap_t >= nmade['bytes'],
+           "one more codebook would not have fitted  (%d of %d bytes used)" % (nmade['bytes'], cap_t))
+        seen_n, kind_n, _, _ = pf.read_bytes(open(os.path.join(work, 'ndisc.png'), 'rb').read(), 'test')
+        ok(kind_n == 3 and seen_n == open(os.path.join(work, 'ndisc.pdrn'), 'rb').read(),
+           "the disc reads back as a neural payload, identical to the codes written beside it")
+        ok(os.path.getsize(os.path.join(work, 'ndisc.wav')) > 44 + 2 * 3.9 * 44100,
+           "and a WAV of what it will sound like is written to listen to first")
+        for bad, why in ((dict(length=11.9), 'does not fit'), (dict(length=4.0, codebooks=9), 'At most')):
+            try:
+                md.make_disc(mov, nout, start=0, profile='test', codec='neural', log=quiet, **bad)
+                said = ''
+            except md.MakeError as e:
+                said = str(e)
+            ok(why in said, "neural: %s is refused with a reason  (%s)" % (bad, said[:44]))
+    finally:
+        nn_.encode, nn_.decode = real_enc, real_dec
     shutil.rmtree(work, ignore_errors=True)
+
+# ---- 6: neural audio --------------------------------------------------------------------
+print("-- neural audio")
+import neural                    # noqa: E402
+rng6 = np.random.default_rng(6)
+for ncb, fr in ((1, 1), (2, 87), (9, 300), (3, 1001)):
+    codes = rng6.integers(0, 1024, (ncb, fr))
+    codes[0, 0], codes[-1, -1] = 1023, 0                 # the extremes, at the two ends
+    smp = fr * neural.HOP - 37 if fr > 1 else 400
+    blob = neural.pack(codes, smp)
+    back, bsmp = neural.unpack(blob)
+    ok(np.array_equal(back, codes) and bsmp == smp and len(blob) == neural.payload_bytes(fr, ncb),
+       "codes survive packing: %d codebook(s) x %d frames in %d bytes" % (ncb, fr, len(blob)))
+good = neural.pack(rng6.integers(0, 1024, (3, 50)), 50 * neural.HOP)
+def refuses(blob):
+    try:
+        neural.unpack(blob)
+        return ''
+    except neural.NeuralError as e:
+        return str(e)
+ok('header describes' in refuses(good[:-1]), "a payload one byte short is refused, not padded out with silence")
+ok('header describes' in refuses(good + b'\0'), "and so is one a byte too long")
+ok(refuses(b'OggS' + good[4:]) != '', "a payload that is not neural audio is refused")
+ok(refuses(good[:4] + bytes([9]) + good[5:]) != '', "a version this player does not know is refused")
+# Built so the LENGTH agrees with the header, or the length check would refuse them first
+# and the codebook check would never be reached.
+ten = neural.HEADER.pack(neural.MAGIC, 1, neural.CODEC_DAC44, 10, 10, 4, 4 * neural.HOP) + bytes(50)
+none = neural.HEADER.pack(neural.MAGIC, 1, neural.CODEC_DAC44, 0, 10, 4, 4 * neural.HOP)
+ok('not sane' in refuses(ten) and 'not sane' in refuses(none), "ten codebooks, or none, is refused even when the length adds up")
+hdr = neural.HEADER.unpack_from(good)
+ok(refuses(neural.HEADER.pack(*hdr[:6], 51 * neural.HOP) + good[neural.HEADER.size:]) != '',
+   "a sample count that does not go with the frame count is refused")
+cap = pdr.capacity('record')
+ok([neural.codebooks_that_fit(sec, cap) for sec in (10, 23, 30, 60, 100, 200, 209)] == [9, 9, 6, 3, 2, 1, 0],
+   "what fits on the 12-inch disc: 9 codebooks to 23 s, 3 at a minute, 1 at 200 s, nothing at 209 s  (%s)"
+   % [neural.codebooks_that_fit(sec, cap) for sec in (10, 23, 30, 60, 100, 200, 209)])
+ok(all(neural.payload_bytes(neural.frames_for(sec), neural.codebooks_that_fit(sec, cap)) <= cap for sec in (1, 23.2, 59.9, 104, 208)),
+   "and whatever it says fits, does")
+ok(205 < neural.longest_seconds(cap) < 209, "the longest neural clip the disc holds is about 208 s  (%.1f)" % neural.longest_seconds(cap))
+
+# The service, with a stand-in for the model.
+ndisc_codes = rng6.integers(0, 1024, (2, 60))
+npayload = neural.pack(ndisc_codes, 60 * neural.HOP)
+npx, nmk = pdr.encode(npayload, 3, 'test')
+NDISC = png(np.asarray(pdr.render(npx, nmk, 'test', os.path.join(tempfile.mkdtemp(), 'n.png'), scale=6).convert('L')))
+srv = load_server()
+calls = []
+def stand_in(payload, progress=None):
+    calls.append(len(payload))
+    c, smp = neural.unpack(payload)
+    return (0.2 * np.sin(np.arange(smp) * 0.06)).astype(np.float32), neural.SAMPLE_RATE
+real_decode, srv.neural.decode, srv.FFMPEG = neural.decode, stand_in, None
+st, body, hd = call(srv, 'POST', '/api/decode', NDISC, query='profile=test&format=file')
+ok(st == 200 and hd.get('content-type') == 'audio/wav' and body[:4] == b'RIFF' and len(body) == 44 + 2 * 60 * neural.HOP,
+   "a neural disc posted to the service comes back as audio of the right length  (HTTP %s, %d bytes)" % (st, len(body)))
+ok(calls == [len(npayload)], "the decoder was handed exactly the payload that was on the disc")
+st, body2, _ = call(srv, 'POST', '/api/decode', NDISC, query='profile=test&format=file')
+ok(st == 200 and body2 == body and len(calls) == 1, "the same disc again is answered from memory, not decoded twice  (%d decodes)" % len(calls))
+st, jbody, _ = call(srv, 'POST', '/api/decode', NDISC, query='profile=test')
+ok(st == 200 and b'"kind":"neural audio"' in jbody and b'"codebooks":2' in jbody, "and the JSON answer says it was neural audio and at what detail")
+ok(srv._reading == 0, "the read slot is given back after a neural disc  (%d held)" % srv._reading)
+
+def no_model(payload, progress=None):
+    raise neural.ModelMissing("torch is not installed")
+srv = load_server()
+srv.neural.decode = no_model
+st, body, _ = call(srv, 'POST', '/api/decode', NDISC, query='profile=test')
+ok(st == 503 and b'the disc was read' in body and b'setup-pdr.sh --neural' in body,
+   "a server without the model says the disc was read and what to install  (HTTP %s)" % st)
+ok(srv._reading == 0, "and gives its slot back  (%d held)" % srv._reading)
+other_px, other_mk = pdr.encode(b'something else', 7, 'test')
+ODISC = png(np.asarray(pdr.render(other_px, other_mk, 'test', os.path.join(tempfile.mkdtemp(), 'o.png'), scale=6).convert('L')))
+st, body, _ = call(srv, 'POST', '/api/decode', ODISC, query='profile=test')
+ok(st == 422 and b'payload type (7)' in body, "a payload type the player does not know is said to be that, not shown as text  (HTTP %s)" % st)
+srv.neural.decode = real_decode
+
+ready, why = neural.available()
+if not ready:
+    print("SKIPPED: the real model was NOT run (%s). The codec itself is unchecked by this run." % why)
+else:
+    tt = np.arange(2 * neural.SAMPLE_RATE) / neural.SAMPLE_RATE
+    tone = sum(a * np.sin(2 * np.pi * f * tt) for a, f in ((.3, 220), (.2, 277.2), (.2, 329.6), (.1, 880))).astype(np.float32)
+    tone *= (0.6 + 0.4 * np.sign(np.sin(2 * np.pi * 2 * tt))).astype(np.float32)
+    full = neural.encode(tone, 9)
+    def spectrum(a):
+        f = np.abs(np.fft.rfft(np.lib.stride_tricks.sliding_window_view(a, 2048)[::512] * np.hanning(2048), axis=1))
+        return np.log10(f[:, 5:400] + 1e-3)
+    ref = spectrum(neural.normalize_level(tone))
+    dist = {}
+    for ncb in (9, 3, 1):
+        cc, smp = neural.unpack(full)
+        y, rate = neural.decode(neural.pack(cc[:ncb], smp))
+        dist[ncb] = float(np.sqrt(((spectrum(y) - ref) ** 2).mean()))
+        ok(len(y) == len(tone) and rate == 44100 and np.isfinite(y).all() and 0.02 < float(np.sqrt((y ** 2).mean())) < 0.5,
+           "real model, %d codebook(s): decodes to audio of the right length and a sane level" % ncb)
+    ok(dist[9] < dist[3] < dist[1], "real model: more codebooks is closer to the input  (%s)" % {k: round(v, 3) for k, v in dist.items()})
+    c9, _ = neural.unpack(full)
+    ok(np.array_equal(neural.unpack(neural.encode(tone, 2))[0], c9[:2]),
+       "real model: the first codebooks of a 9-codebook encode ARE the 2-codebook encode")
 
 shutil.rmtree(_tmp, ignore_errors=True)
 print()

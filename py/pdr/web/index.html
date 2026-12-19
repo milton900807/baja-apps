@@ -110,7 +110,7 @@
     input.value = '';
     if (!file) return;
     $('play').hidden = true; audio.hidden = true; $('text').hidden = true; $('meta').textContent = '';
-    say('Uploading and reading the disc (' + (file.size / 1048576).toFixed(1) + ' MB)...');
+    say('Uploading and reading the disc (' + (file.size / 1048576).toFixed(1) + ' MB)... A neural disc can take as long to decode as it plays.');
     disc.classList.add('busy');
     try {
       var r = await send(file, token());
@@ -132,6 +132,7 @@
       }
       var rd = j.read || {};
       $('meta').textContent = j.bytes + ' bytes verified, ' + j.corrected_symbols + ' symbols corrected' +
+        (j.neural ? ', neural audio at ' + j.neural.kbps + ' kb/s (' + j.neural.codebooks + ' of 9 codebooks, ' + j.neural.seconds + ' s)' : '') +
         (rd.method ? ', ' + rd.method : '') +
         (rd.twist_deg ? ', spin twist ' + rd.twist_deg + ' deg' : '') +
         (rd.frame_size ? ', ' + rd.frame_size[0] + ' x ' + rd.frame_size[1] : '') +

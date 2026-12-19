@@ -18,6 +18,11 @@ before anything is printed) and a picture of the dot pattern (my_record.png).
                      under that there are not enough bits for two channels to sound better
                      than one
     --keep-metadata  leave the source file's tags in the clip (see below)
+    --codec          opus (default) or neural. neural stores the clip as codes for a learned
+                     model of sound (neural.py): far longer clips, rougher sound, and a disc
+                     that only the player with that model can read. With neural, --codebooks
+                     N (1..9) forces the detail level instead of using as many as fit, and
+                     the sidecar files are .pdrn (the codes) and .wav (what it will sound like)
 
 THE CLIP'S TAGS ARE STRIPPED, AND THE RESULT IS CHECKED FOR THEM. A phone video carries
 where and when it was shot, and ffmpeg copies those tags into the Opus file unless told not
@@ -173,24 +178,70 @@ def make_clip(src, start=0.0, length=None, profile='record', bitrate=None, max_b
     return data, info
 
 
-def make_disc(src, out, preview=None, clip_out=None, log=print, **kw):
+def make_neural_clip(src, start=0.0, length=None, profile='record', codebooks=None, log=print, **_):
+    """Cut and encode with the neural codec. Returns (payload bytes, info, preview WAV bytes)."""
+    import neural
+    cap = pdr.capacity(profile)
+    total = audio_seconds(src)
+    if start < 0 or start >= total:
+        raise MakeError(f"--start {start:g} is outside the file, which is {total:.2f} s long")
+    length = min(length if length else total - start, total - start)
+    if length <= 0:
+        raise MakeError("--length has to be more than zero")
+    fit = neural.codebooks_that_fit(length, cap)
+    if fit < 1:
+        raise MakeError(f"{length:.1f} s does not fit on the {profile} disc ({cap:,} bytes) even at one codebook. "
+                        f"The longest neural clip it holds is {neural.longest_seconds(cap):.0f} s.")
+    if codebooks is not None:
+        # A forced detail level that does not fit is refused, the same as a forced bitrate.
+        if not 1 <= codebooks <= neural.MAX_CODEBOOKS:
+            raise MakeError("--codebooks has to be 1 to 9")
+        if codebooks > fit:
+            raise MakeError(f"{codebooks} codebooks for {length:.1f} s is {neural.payload_bytes(neural.frames_for(length), codebooks):,} "
+                            f"bytes and the {profile} disc holds {cap:,}. At most {fit} fit; leave --codebooks off to use that.")
+    n = codebooks or fit
+    try:
+        wav = neural.read_audio(src, start, length)
+        data = neural.encode(wav, n)
+        heard, rate = neural.decode(data)
+    except neural.NeuralError as e:
+        raise MakeError(str(e))
+    if len(data) > cap:
+        raise MakeError(f"the encoded clip is {len(data):,} bytes and the disc holds {cap:,}")
+    d = neural.describe(data)
+    info = {'codec': 'neural', 'seconds': d['seconds'], 'start': start, 'codebooks': d['codebooks'], 'bitrate': int(d['kbps'] * 1000),
+            'bytes': len(data), 'capacity': cap, 'sha256': hashlib.sha256(data).hexdigest()}
+    return data, info, neural.wav_bytes(heard, rate)
+
+
+def make_disc(src, out, preview=None, clip_out=None, log=print, codec='opus', **kw):
     """The whole thing. Returns info. Writes the model, the clip and the preview picture."""
     out = Path(out)
     if out.suffix.lower() not in ('.3mf', '.stl'):
         raise MakeError("the output has to end in .3mf or .stl")
     profile = kw.get('profile', 'record')
-    data, info = make_clip(src, log=log, **kw)
-    log(f"clip: {info['seconds']:g} s from {info['start']:g} s, {info['bitrate'] / 1000:.1f} kb/s, "
-        f"{'mono' if info['channels'] == 1 else 'stereo' if info['channels'] == 2 else str(info['channels']) + ' channels'}, "
-        f"{info['bytes']:,} of {info['capacity']:,} bytes ({100 * info['bytes'] / info['capacity']:.0f}% of the disc)")
+    heard = None
+    if codec == 'neural':
+        data, info, heard = make_neural_clip(src, log=log, **kw)
+        kind, ext = 3, '.pdrn'
+        log(f"clip: {info['seconds']:g} s from {info['start']:g} s, neural codec, {info['codebooks']} of 9 codebooks "
+            f"({info['bitrate'] / 1000:.2f} kb/s), mono, {info['bytes']:,} of {info['capacity']:,} bytes "
+            f"({100 * info['bytes'] / info['capacity']:.0f}% of the disc)")
+    else:
+        kw.pop('codebooks', None)
+        data, info = make_clip(src, log=log, **kw)
+        kind, ext = 1, '.opus'
+        log(f"clip: {info['seconds']:g} s from {info['start']:g} s, {info['bitrate'] / 1000:.1f} kb/s, "
+            f"{'mono' if info['channels'] == 1 else 'stereo' if info['channels'] == 2 else str(info['channels']) + ' channels'}, "
+            f"{info['bytes']:,} of {info['capacity']:,} bytes ({100 * info['bytes'] / info['capacity']:.0f}% of the disc)")
 
-    pixels, mark = pdr.encode(data, 1, profile)
-    back, kind, fixed = pdr.decode_grid(pixels, profile)
-    if back != data or kind != 1 or fixed != 0:
+    pixels, mark = pdr.encode(data, kind, profile)
+    back, got_kind, fixed = pdr.decode_grid(pixels, profile)
+    if back != data or got_kind != kind or fixed != 0:
         raise MakeError("the dot pattern did not decode back to the clip; nothing was written")
 
     preview = Path(preview) if preview else out.with_suffix('.png')
-    clip_out = Path(clip_out) if clip_out else out.with_suffix('.opus')
+    clip_out = Path(clip_out) if clip_out else out.with_suffix(ext)
     pdr.render(pixels, mark, profile, str(preview), scale=10)
     # THE PICTURE IS READ BACK THE WAY A PHONE'S WOULD BE. decode_grid above proves the bits;
     # this proves the geometry, through the fiducials and the perspective fit, which is the
@@ -199,6 +250,13 @@ def make_disc(src, out, preview=None, clip_out=None, log=print, **kw):
     if seen != data:
         raise MakeError("the rendered disc did not read back as the clip; nothing else was written")
     clip_out.write_bytes(data)
+    if heard is not None:
+        # WHAT THE DISC WILL SOUND LIKE, decoded from the very codes that were just packed.
+        # With Opus the clip file is itself playable. Codes are not, and at one or two
+        # codebooks the result is far enough from the source that it has to be heard
+        # before forty minutes of printing, not after.
+        out.with_suffix('.wav').write_bytes(heard)
+        info['heard'] = str(out.with_suffix('.wav'))
 
     import build                      # the kit's mesh builder, used as it is
     v, f, vol = build.mesh(pixels, mark, profile)
@@ -207,6 +265,8 @@ def make_disc(src, out, preview=None, clip_out=None, log=print, **kw):
                 grams=round(1.24 * vol / 1000, 1), model_bytes=out.stat().st_size)
     log(f"model:   {out}  ({info['model_bytes'] / 1e6:.1f} MB, {info['triangles']:,} triangles, about {info['grams']} g of PLA)")
     log(f"clip:    {clip_out}  (exactly what is on the disc; SHA-256 {info['sha256'][:16]}...)")
+    if heard is not None:
+        log(f"listen:  {info['heard']}  (what the player will make of it; listen before printing)")
     log(f"picture: {preview}  (the dot pattern; decodes with pdr.py or the player)")
     return info
 
@@ -223,6 +283,8 @@ def main():
     ap.add_argument('--channels', choices=['auto', '1', '2'], default='auto')
     ap.add_argument('--keep-metadata', action='store_true')
     ap.add_argument('--preview')
+    ap.add_argument('--codec', choices=['opus', 'neural'], default='opus')
+    ap.add_argument('--codebooks', type=int, help='neural only: 1..9')
     a = ap.parse_args()
     if not os.path.isfile(a.input):
         sys.exit(f"Not found: {a.input}")
@@ -230,7 +292,7 @@ def main():
     try:
         make_disc(a.input, out, preview=a.preview, start=a.start, length=a.length, profile=a.profile,
                   bitrate=a.bitrate * 1000 if a.bitrate else None, max_bitrate=a.max_bitrate * 1000,
-                  channels=a.channels, keep_metadata=a.keep_metadata)
+                  channels=a.channels, keep_metadata=a.keep_metadata, codec=a.codec, codebooks=a.codebooks)
     except MakeError as e:
         sys.exit(f"Not built: {e}")
 

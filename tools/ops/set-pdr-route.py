@@ -21,6 +21,10 @@ something like ~* \\.(js|css|png)$, and nginx prefers a matching regex over a pl
 Without ^~ a request for /pdr/ that happened to end in one of those extensions would be
 answered from the site's own root, as a 404, by a block that has never heard of the player.
 
+THE READ TIMEOUT IS LONG ON PURPOSE. A neural disc decodes at roughly the speed it plays,
+so a three-minute disc holds the request open for minutes, and nginx's default of 60 s
+would cut it off with a 504 while the service was still working.
+
 THE UPLOAD LIMIT IS SET HERE AS WELL AS IN THE SERVICE. nginx refuses a body over 1 MB by
 default, with a 413 of its own that never reaches the service, and a single phone photo is
 several times that. The service's limit is the one that means something; this one only has
@@ -69,7 +73,7 @@ def route():
             '        proxy_set_header X-Forwarded-Proto $scheme;\n'
             '        client_max_body_size 100m;\n'
             '        proxy_request_buffering off;\n'
-            '        proxy_read_timeout 180s;\n'
+            '        proxy_read_timeout 900s;\n'
             '    }\n'
             '    ' + END + '\n')
 

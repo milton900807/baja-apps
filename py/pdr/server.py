@@ -30,6 +30,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
+import neural
 import pdr_frames
 
 try:  # optional: lets the server accept iPhone HEIC files directly
@@ -43,7 +44,7 @@ HERE = Path(__file__).resolve().parent
 TOKEN = os.environ.get("PDR_TOKEN", "")
 MAX_BYTES = int(os.environ.get("PDR_MAX_UPLOAD_MB", "100")) * 1024 * 1024
 FFMPEG = shutil.which("ffmpeg")
-KINDS = {1: "audio", 2: "text"}
+KINDS = {1: "audio", 2: "text", 3: "neural audio"}
 
 # A READ IS A SLOT, AND WHEN THE SLOTS ARE TAKEN THE CALLER IS TOLD SO.
 #
@@ -95,6 +96,38 @@ def to_wav(opus: bytes):
         return dst.read_bytes() if r.returncode == 0 and dst.exists() else None
 
 
+# A NEURAL DISC IS DECODED ONCE. Opus decodes in milliseconds. The neural decoder runs at
+# about the speed of the audio itself on a couple of cores, so a three-minute disc is three
+# minutes of a pinned CPU, and somebody showing the same disc to a second person would pay
+# that again. The last few results are kept, keyed by the payload's own hash.
+_HEARD = {}
+HEARD_MAX = 4
+
+
+def neural_audio(payload: bytes, sha: str):
+    """Codes -> something a phone can play: (bytes, mime, extension)."""
+    if sha in _HEARD:
+        _HEARD[sha] = _HEARD.pop(sha)              # most recently used last
+        return _HEARD[sha]
+    samples, rate = neural.decode(payload)
+    wav = neural.wav_bytes(samples, rate)
+    out = (wav, "audio/wav", "wav")
+    if FFMPEG:
+        # AAC for the trip to the phone: three minutes of WAV is 16 MB, and it travels as
+        # base64 inside JSON. The disc's own audio is far rougher than 96 kb/s AAC can hurt.
+        with tempfile.TemporaryDirectory() as d:
+            src, dst = Path(d, "in.wav"), Path(d, "out.m4a")
+            src.write_bytes(wav)
+            r = subprocess.run([FFMPEG, "-v", "error", "-y", "-i", str(src), "-c:a", "aac", "-b:a", "96k",
+                                "-movflags", "+faststart", str(dst)], capture_output=True, timeout=300)
+            if r.returncode == 0 and dst.exists() and dst.stat().st_size > 0:
+                out = (dst.read_bytes(), "audio/mp4", "m4a")
+    _HEARD[sha] = out
+    while len(_HEARD) > HEARD_MAX:
+        _HEARD.pop(next(iter(_HEARD)))
+    return out
+
+
 def decode_upload(data: bytes, profile: str, spin: str, corners):
     return pdr_frames.read_bytes(data, profile, spin, corners)
 
@@ -107,7 +140,8 @@ def page():
 @app.get("/api/health")
 def health():
     return {"ok": True, "format": "PDR1", "ffmpeg": bool(FFMPEG), "heic": HEIC,
-            "token_required": bool(TOKEN), "max_upload_mb": MAX_BYTES // 2**20, "max_reads": SLOTS}
+            "token_required": bool(TOKEN), "max_upload_mb": MAX_BYTES // 2**20, "max_reads": SLOTS,
+            "neural": neural.available()[0]}
 
 
 @app.post("/api/decode")
@@ -136,27 +170,46 @@ async def decode(request: Request, profile: str = "auto", format: str = "json", 
     t0 = time.time()
     _reading += 1
     try:
-        payload, kind, fixed, read = await run_in_threadpool(decode_upload, data, profile, spin, xy)
-    except pdr_frames.ReadError as e:
-        return JSONResponse({"detail": f"could not read the disc: {e}", "diagnostics": e.diagnostics}, status_code=422)
-    except Exception as e:
-        raise HTTPException(422, f"could not read the disc: {e}")
-    finally:
-        _reading -= 1
-    info = {"ok": True, "profile": read["profile"], "kind": KINDS.get(kind, str(kind)), "bytes": len(payload),
-            "sha256": hashlib.sha256(payload).hexdigest(), "corrected_symbols": int(fixed),
-            "seconds": round(time.time() - t0, 2), "read": read}
-    if kind == 1:
-        wav = await run_in_threadpool(to_wav, payload)
-        body, mime, ext = (wav, "audio/wav", "wav") if wav else (payload, "audio/ogg", "opus")
+        try:
+            payload, kind, fixed, read = await run_in_threadpool(decode_upload, data, profile, spin, xy)
+        except pdr_frames.ReadError as e:
+            return JSONResponse({"detail": f"could not read the disc: {e}", "diagnostics": e.diagnostics}, status_code=422)
+        except Exception as e:
+            raise HTTPException(422, f"could not read the disc: {e}")
+        sha = hashlib.sha256(payload).hexdigest()
+        info = {"ok": True, "profile": read["profile"], "kind": KINDS.get(kind, str(kind)), "bytes": len(payload),
+                "sha256": sha, "corrected_symbols": int(fixed), "read": read}
+        if kind == 1:
+            wav = await run_in_threadpool(to_wav, payload)
+            body, mime, ext = (wav, "audio/wav", "wav") if wav else (payload, "audio/ogg", "opus")
+        elif kind == 3:
+            # The slot is still held: this is the expensive half of a neural disc, not the cheap one.
+            try:
+                info["neural"] = neural.describe(payload)
+                body, mime, ext = await run_in_threadpool(neural_audio, payload, sha)
+            except neural.ModelMissing as e:
+                # THE DISC WAS READ. What is missing is on this side, and the answer says which side.
+                return JSONResponse({"detail": "the disc was read, and it holds neural audio, but this server cannot decode it: "
+                                               f"{e}. On the server: sudo bash setup-pdr.sh --neural --keep-code",
+                                     "neural": info.get("neural")}, status_code=503)
+            except neural.NeuralError as e:
+                return JSONResponse({"detail": f"the disc was read but its neural audio payload is not valid: {e}"}, status_code=422)
+        elif kind == 2:
+            text = payload.decode("utf-8", "replace")
+            if format == "file":
+                return Response(text, media_type="text/plain; charset=utf-8")
+            info["text"] = text
+            info["seconds"] = round(time.time() - t0, 2)
+            return JSONResponse(info)
+        else:
+            return JSONResponse({"detail": f"the disc was read, but its payload type ({kind}) is not one this player knows"},
+                                status_code=422)
+        info["seconds"] = round(time.time() - t0, 2)
         if format == "file":
             return Response(body, media_type=mime, headers={
                 "Content-Disposition": f'inline; filename="pdr1.{ext}"',
-                "X-PDR-SHA256": info["sha256"], "X-PDR-Corrected": str(fixed)})
+                "X-PDR-SHA256": sha, "X-PDR-Corrected": str(fixed)})
         info["audio"] = {"mime": mime, "b64": base64.b64encode(body).decode()}
-    else:
-        text = payload.decode("utf-8", "replace")
-        if format == "file":
-            return Response(text, media_type="text/plain; charset=utf-8")
-        info["text"] = text
-    return JSONResponse(info)
+        return JSONResponse(info)
+    finally:
+        _reading -= 1

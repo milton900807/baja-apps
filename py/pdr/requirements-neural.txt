@@ -1,0 +1,2 @@
+# optional: what the PDR player needs to decode neural audio discs (setup-pdr.sh --neural)
+torch

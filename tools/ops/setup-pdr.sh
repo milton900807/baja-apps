@@ -37,7 +37,17 @@
 #  A phone is asked for it once and remembers it. An empty answer means open, and
 #  the script says so in as many words.
 #
+#  NEURAL DISCS (--neural). A disc can hold its clip as codes for a learned model of
+#  sound instead of as Opus: several times longer, rougher, and unreadable without the
+#  model (py/pdr/neural.py). Decoding those needs torch (about 200 MB, CPU build) and
+#  the model's weights (300 MB, from the codec's GitHub release, checked against a
+#  pinned hash). That is a lot to put on a server for a record player, so it is asked
+#  for, not assumed. Without it the player still reads such a disc and says plainly
+#  that it cannot decode it. Once installed it stays installed: later runs of this
+#  script notice the weights and keep neural on without the flag.
+#
 #  Options:
+#      --neural           also install torch and the neural codec's weights
 #      --code-file PATH   read the access code from a file instead of asking
 #      --keep-code        leave an existing pdr.env exactly as it is (the default
 #                         when one exists and there is no terminal to ask on)
@@ -46,6 +56,7 @@
 #      --no-nginx         do not touch nginx; the service is left on localhost
 #      --remove           stop and remove the service and its route (files stay)
 #      APPS_DIR=/opt/baja-apps  PDR_HOME=/opt/pdr  PDR_PORT=8765  HOST=gene.clinic
+#      TORCH_INDEX=<pip index for torch, default the CPU-only builds>
 #      REF=<git sha of baja-apps>
 # =============================================================================
 set -euo pipefail
@@ -59,16 +70,18 @@ RAW="${RAW:-https://raw.githubusercontent.com/milton900807/baja-apps}"
 # pass REF=<the commit you deployed>. It is only used to fetch set-pdr-route.py.
 REF="${REF:-main}"
 UNIT="${UNIT_DIR:-/etc/systemd/system}/pdr-api.service"
-CODE_FILE=""; KEEP_CODE=0; OPEN=0; DO_APT=1; DO_NGINX=1; DO_REMOVE=0
+TORCH_INDEX="${TORCH_INDEX:-https://download.pytorch.org/whl/cpu}"
+CODE_FILE=""; KEEP_CODE=0; OPEN=0; DO_APT=1; DO_NGINX=1; DO_REMOVE=0; NEURAL=0
 
 while [[ $# -gt 0 ]]; do case "$1" in
   --code-file) CODE_FILE="${2:-}"; shift 2 ;;
   --keep-code) KEEP_CODE=1; shift ;;
   --open)      OPEN=1; shift ;;
+  --neural)    NEURAL=1; shift ;;
   --no-apt)    DO_APT=0; shift ;;
   --no-nginx)  DO_NGINX=0; shift ;;
   --remove)    DO_REMOVE=1; shift ;;
-  -h|--help)   sed -n '2,50p' "$0"; exit 0 ;;
+  -h|--help)   sed -n '2,/^# ====/p' "$0"; exit 0 ;;
   *) echo "Unknown option: $1" >&2; exit 2 ;;
 esac; done
 
@@ -147,6 +160,34 @@ mkdir -p "$PDR_HOME"
 "$PDR_HOME/venv/bin/python" -c 'import numpy, scipy, PIL, fastapi, uvicorn' \
   || die "The venv is missing a package it was just asked to install. See above."
 say "  $PDR_HOME/venv"
+
+# ---- 3b: the neural codec, if asked for or already here --------------------------------
+#
+# ONCE ON, IT STAYS ON. The weights being present is what says neural was chosen, so a
+# later run without --neural (a new access code, a new port) does not quietly write a unit
+# that has forgotten where the model is. That would turn every neural disc into "cannot
+# decode" on a server that decoded it yesterday.
+MODEL_DIR="$PDR_HOME/models"
+[[ ! -f "$MODEL_DIR/dac_44khz_8kbps.pth" ]] || NEURAL=1
+if [[ $NEURAL -eq 1 ]]; then
+  step "The neural codec"
+  [[ -f "$PDR_DIR/neural.py" && -f "$PDR_DIR/requirements-neural.txt" ]] \
+    || die "Not found: $PDR_DIR/neural.py. Run deploy-all.sh at this commit first."
+  if "$PDR_HOME/venv/bin/python" -c 'import torch' 2>/dev/null; then
+    say "  torch is already in the venv"
+  else
+    say "  installing torch (CPU build) into the venv; this is a large download"
+    # The CPU-only builds, from PyTorch's own index. The default wheel carries a GPU
+    # runtime several gigabytes in size that this server would never use.
+    "$PDR_HOME/venv/bin/python" -m pip install -q --index-url "$TORCH_INDEX" -r "$PDR_DIR/requirements-neural.txt" >>"$TMP/pip.log" 2>&1 \
+      || { tail -20 "$TMP/pip.log"; die "pip could not install torch from $TORCH_INDEX."; }
+  fi
+  mkdir -p "$MODEL_DIR"
+  ( cd "$PDR_DIR" && PYTHONDONTWRITEBYTECODE=1 PDR_MODEL_DIR="$MODEL_DIR" "$PDR_HOME/venv/bin/python" neural.py fetch >"$TMP/fetch.log" 2>&1 ) \
+    || { tail -5 "$TMP/fetch.log"; die "The model weights could not be fetched or did not match their pinned hash."; }
+  chmod -R o+rX "$MODEL_DIR"
+  say "  weights in $MODEL_DIR, hash checked"
+fi
 
 # ---- 4: the access code ----------------------------------------------------------------
 step "The access code"
@@ -238,6 +279,15 @@ Make it readable:  sudo chmod -R o+rX $PDR_DIR $PDR_HOME/venv   (and o+x on the 
   RUN_LINES="User=$OWNER"
   say "  $PDR_DIR is closed to other accounts, so the player runs as its owner, $OWNER"
 fi
+# The neural model is about 800 MB resident once loaded, on top of a 4K read.
+if [[ $NEURAL -eq 1 ]]; then
+  NEURAL_ENV="Environment=PDR_MODEL_DIR=$MODEL_DIR"; MEM_MAX=2500M
+  if command -v runuser >/dev/null && ! runuser -u nobody -- test -r "$MODEL_DIR/dac_44khz_8kbps.pth" 2>/dev/null; then
+    [[ "$RUN_LINES" != "DynamicUser=yes" ]] || die "$MODEL_DIR is not readable by an unprivileged account. sudo chmod -R o+rX $PDR_HOME"
+  fi
+else
+  NEURAL_ENV="# neural audio not installed (setup-pdr.sh --neural)"; MEM_MAX=1500M
+fi
 cat > "$TMP/unit" <<UNIT_EOF
 [Unit]
 Description=PDR-1 player (reads a printed disc from a photo or video)
@@ -248,12 +298,13 @@ $RUN_LINES
 WorkingDirectory=$PDR_DIR
 EnvironmentFile=-$ENV_FILE
 Environment=PYTHONDONTWRITEBYTECODE=1
+$NEURAL_ENV
 ExecStart=$PDR_HOME/venv/bin/python -m uvicorn server:app --host 127.0.0.1 --port $PDR_PORT
 Restart=on-failure
 RestartSec=3
 # It shares the machine with the editor, and the editor comes first.
 Nice=10
-MemoryMax=1500M
+MemoryMax=$MEM_MAX
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full
@@ -326,6 +377,37 @@ if [[ -s "$ENV_FILE" ]]; then
   [[ "$CODE_HTTP" == "401" ]] \
     || die "An access code is set but a request without it got HTTP $CODE_HTTP, not 401. nginx was not touched."
   say "  and a request without the access code is refused"
+fi
+
+# ---- 6b: and a neural disc, end to end ------------------------------------------------
+#
+# The same proof for the other payload: a second of a tone is ENCODED here with the model,
+# drawn as a disc, posted through the front door and has to come back as audio. It is the
+# service's own process that decodes it, with its own account and its own environment, so
+# this is the step that catches weights the unit cannot read or a path it was not given.
+if [[ $NEURAL -eq 1 ]]; then
+  step "Reading a neural test disc through the running service"
+  ( cd "$PDR_DIR" && PYTHONDONTWRITEBYTECODE=1 PDR_MODEL_DIR="$MODEL_DIR" "$PDR_HOME/venv/bin/python" - "$TMP/ndisc.png" <<'PY'
+import sys
+import numpy as np
+import pdr, neural
+t = np.arange(neural.SAMPLE_RATE) / neural.SAMPLE_RATE
+data = neural.encode((0.3 * np.sin(2 * np.pi * 440 * t)).astype(np.float32), 2)
+pixels, mark = pdr.encode(data, 3, 'test')
+pdr.render(pixels, mark, 'test', sys.argv[1], scale=10)
+PY
+  ) >"$TMP/nenc.log" 2>&1 || { tail -5 "$TMP/nenc.log"; die "Could not encode the neural test disc."; }
+  chmod 600 "$TMP/ndisc.png"
+  NHEAD="$(curl -sS -K "$TMP/curl.cfg" -X POST -H 'Content-Type: image/png' --data-binary "@$TMP/ndisc.png" \
+           -o "$TMP/ndisc.out" -D - --max-time 300 "http://127.0.0.1:$PDR_PORT/api/decode?profile=test&format=file" 2>&1 || true)"
+  if printf '%s' "$NHEAD" | grep -qi '^content-type: audio/' && [[ "$(stat -c %s "$TMP/ndisc.out" 2>/dev/null || echo 0)" -gt 2000 ]]; then
+    say "  encoded here, decoded by the service, came back as audio"
+  else
+    say "  the service answered:"
+    printf '%s\n' "$NHEAD" | head -3
+    head -c 400 "$TMP/ndisc.out" 2>/dev/null || true; echo
+    die "The service did not decode the neural test disc. Opus discs still work; nginx was not touched."
+  fi
 fi
 
 # ---- 7: a path on the site -------------------------------------------------------------

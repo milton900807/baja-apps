@@ -16,10 +16,12 @@ This is a service of its own, not part of baja-server. Nothing in the editor cal
 | `pdr.py` | The format: layout, whitening, Reed-Solomon, the reference single-photo reader |
 | `pdr_frames.py` | The reader the service uses: video, frame combining, uneven light, turning discs |
 | `server.py` | The HTTP API (FastAPI) and the phone page |
+| `neural.py` | Neural audio: a clip as codes for a learned model of sound, and the model itself |
 | `web/index.html` | The phone page: take a photo or record a clip, upload, play |
 | `make_disc.py` | A video or audio file in, a printable disc out. Not used by the service |
 | `build.py` | The mesh builder `make_disc.py` uses: a payload in, 3MF or STL out |
 | `requirements.txt` | What the service's venv is built from |
+| `requirements-neural.txt` | The extra the venv needs to decode neural discs (torch) |
 
 ## Making a disc
 
@@ -41,6 +43,46 @@ On the 12-inch disc: about 2.5 s at 72 kb/s stereo, 10 s at 17 kb/s mono, and at
 about 28 s at 6 kb/s, which is the lowest Opus goes and sounds rough. `--profile test`
 makes the 90 mm calibration size, which holds 1,291 bytes.
 
+## Neural audio
+
+```bash
+python3 neural.py fetch                 # once: the model weights, 300 MB, hash checked
+python3 make_disc.py song.wav --length 60 --codec neural -o my_record.3mf
+```
+
+An Opus disc holds the sound. A neural disc holds codes for a model that has learned what
+sound is like in general (the Descript Audio Codec, 44.1 kHz), so the disc only carries
+what is particular to the clip. The codes are layered: one codebook is a rough sketch at
+0.86 kb/s, and each of the other eight adds detail and another 0.86 kb/s. `make_disc.py`
+uses as many as fit:
+
+| Clip length | Codebooks | Bitrate |
+|---|---|---|
+| up to 23 s | 9 | 7.75 kb/s |
+| 30 s | 6 | 5.17 kb/s |
+| 60 s | 3 | 2.58 kb/s |
+| 100 s | 2 | 1.72 kb/s |
+| up to 208 s | 1 | 0.86 kb/s |
+
+Besides the model and the codes (`.pdrn`) it writes a `.wav` of what the player will make
+of them. Listen to that before printing: at one or two codebooks the decoder is rebuilding
+plausible sound from a sketch, and nobody has yet listened to what this codec does to
+music at those settings.
+
+What it costs:
+
+- The disc is not self-contained. Codes mean nothing without these exact weights, which
+  live on the server. An Opus disc needs no model.
+- Mono, with the level normalized.
+- Slow to decode: about the speed of the audio itself on two cores. The service keeps the
+  last few decoded discs, so the second play is immediate.
+- The server needs torch and the weights: `sudo bash setup-pdr.sh --neural --keep-code`.
+  Without them the player still reads the disc and says it cannot decode it.
+
+`neural.py` re-states the codec's inference path in plain torch so the server needs torch
+and nothing else. It was checked against Descript's published classes: identical codes,
+and decoded audio equal to within 2e-7. Architecture and weights are (c) Descript, MIT.
+
 ## On the server
 
 Two steps, the second only once:
@@ -51,6 +93,7 @@ Two steps, the second only once:
    starts the `pdr-api` unit on `127.0.0.1:8765`, reads a test disc through it, and gives it
    the path `/pdr/` on the site (`tools/ops/set-pdr-route.py`).
 
+`sudo bash setup-pdr.sh --neural --keep-code` adds the neural codec to an existing setup.
 `sudo bash setup-pdr.sh --remove` takes the service and the route out again.
 `sudo python3 set-pdr-route.py --show` says where `/pdr/` currently goes.
 
@@ -74,8 +117,9 @@ Query parameters for `/api/decode`:
 - `corners=x1,y1,...,x4,y4`: the four corner squares by hand, NW NE SE SW, single photo only.
 
 Answers: 401 without the access code (header `X-PDR-Token`, or `Authorization: Bearer`),
-413 over the upload limit (100 MB), 503 when both read slots are taken, 422 when the disc
-could not be read. A 422 says why in `detail` and carries `diagnostics`: frame size, how
+413 over the upload limit (100 MB), 503 when both read slots are taken or when the disc
+holds neural audio and this server has no model for it, 422 when the disc could not be
+read. A 422 says why in `detail` and carries `diagnostics`: frame size, how
 many frames had corner squares in them, pixels per dot cell.
 
 ```bash
