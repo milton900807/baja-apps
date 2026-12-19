@@ -3796,6 +3796,11 @@ if [[ $DO_API -eq 1 ]]; then
   # or not this server has the model installed; the model itself (torch and 300 MB of
   # weights) is NOT installed by a deploy, only by setup-pdr.sh --neural.
   #
+  # mucodec_tool.py is the adapter to a second codec, MuCodec, which is what puts five songs
+  # on an HD disc. It is only ever started on a machine with a graphics card and MuCodec set
+  # up (tools/ops/setup-mucodec.sh), which this server is not; here it is one unused file,
+  # in the group because neural.py names it and the directory is kept whole.
+  #
   # make_disc.py is the other direction, a video in and a printable disc out. The service
   # does not call it; it is here so the directory on the server is the whole kit, and
   # because it imports pdr.py and build.py and has to be the version that matches them.
@@ -3809,19 +3814,20 @@ if [[ $DO_API -eq 1 ]]; then
   # process that imported its modules when it started: without a restart the new file sits
   # on disk, the old code keeps answering, and the deploy says installed. The same fault the
   # served-check further down exists for, in a process that check does not look at.
-  PDR_FILES=(py/pdr/pdr.py py/pdr/pdr_frames.py py/pdr/server.py py/pdr/neural.py py/pdr/build.py py/pdr/make_disc.py py/pdr/web/index.html py/pdr/requirements.txt py/pdr/requirements-neural.txt)
+  PDR_FILES=(py/pdr/pdr.py py/pdr/pdr_frames.py py/pdr/server.py py/pdr/neural.py py/pdr/mucodec_tool.py py/pdr/build.py py/pdr/make_disc.py py/pdr/web/index.html py/pdr/requirements.txt py/pdr/requirements-neural.txt)
   pdr_sum() { local f; for f in "${PDR_FILES[@]}"; do cat "$APPS_DIR/$f" 2>/dev/null || true; done | sha256sum; }
   PDR_WAS="$(pdr_sum)"
   PDR_REQ_WAS="$(sha256sum "$APPS_DIR/py/pdr/requirements.txt" 2>/dev/null || true)"
   install_group "the PDR player reads a printed disc from a phone photo or video" \
-    "py/pdr/pdr.py:experimental physically printed optical read-only digital disc" \
-    "py/pdr/pdr_frames.py:THE DISC TURNS WHILE THE SENSOR READS, SO EVERY IMAGE ROW SEES IT AT ITS OWN ANGLE" \
-    "py/pdr/server.py:Which processor decodes neural discs" \
-    "py/pdr/neural.py:ASKING FOR A CARD THAT IS NOT THERE IS AN ERROR, NOT A QUIET FALL BACK TO THE CPU" \
+    "py/pdr/pdr.py:HD: the same disc and the same fiducials, with more on it" \
+    "py/pdr/pdr_frames.py:so a picture cannot say which of a pair it is: both are tried" \
+    "py/pdr/server.py:A disc can hold several songs" \
+    "py/pdr/neural.py:SEVERAL SONGS, AND A SECOND CODEC (payload version 2)" \
+    "py/pdr/mucodec_tool.py:The one place this kit touches MuCodec" \
     "py/pdr/requirements-neural.txt:what the PDR player needs to decode neural audio discs" \
-    "py/pdr/build.py:Build PDR-1 printable single-body meshes" \
-    "py/pdr/make_disc.py:WHAT THE DISC WILL SOUND LIKE, decoded from the very codes that were just packed" \
-    "py/pdr/web/index.html:A neural disc can take as long to decode as it plays" \
+    "py/pdr/build.py:the HD profiles have a finer grid and a smaller dot" \
+    "py/pdr/make_disc.py:WHAT FITS IS WORKED OUT BEFORE ANYTHING IS ENCODED" \
+    "py/pdr/web/index.html:A disc with several songs: a row per track" \
     "py/pdr/requirements.txt:the PDR player service, installed into its own venv by tools/ops/setup-pdr.sh"
   if [[ -f "$APPS_DIR/py/pdr/server.py" ]]; then
     if ! systemctl cat pdr-api >/dev/null 2>&1; then

@@ -16,7 +16,8 @@ This is a service of its own, not part of baja-server. Nothing in the editor cal
 | `pdr.py` | The format: layout, whitening, Reed-Solomon, the reference single-photo reader |
 | `pdr_frames.py` | The reader the service uses: video, frame combining, uneven light, turning discs |
 | `server.py` | The HTTP API (FastAPI) and the phone page |
-| `neural.py` | Neural audio: a clip as codes for a learned model of sound, and the model itself |
+| `neural.py` | Neural audio: clips as codes for a learned model of sound, one track or several |
+| `mucodec_tool.py` | The adapter to MuCodec, run in MuCodec's own python; never imported |
 | `web/index.html` | The phone page: take a photo or record a clip, upload, play |
 | `make_disc.py` | A video or audio file in, a printable disc out. Not used by the service |
 | `build.py` | The mesh builder `make_disc.py` uses: a payload in, 3MF or STL out |
@@ -85,6 +86,54 @@ What it costs:
 and nothing else. It was checked against Descript's published classes: identical codes,
 and decoded audio equal to within 2e-7. Architecture and weights are (c) Descript, MIT.
 
+## Five songs on a side
+
+```bash
+bash tools/ops/setup-mucodec.sh          # once, on the machine with the graphics card
+source ~/.pdr/mucodec.env
+python3 make_disc.py 1.wav 2.wav 3.wav 4.wav 5.wav --codec mucodec --profile record-hd -o side_a.3mf
+```
+
+Two changes multiply together to get there:
+
+| | Original | For five songs | Gain |
+|---|---|---|---|
+| Codec | DAC, 0.86 kb/s at its lowest | MuCodec, 0.35 kb/s | 2.5x |
+| Disc | `record`, 22,492 bytes | `record-hd`, 47,771 bytes | 2.1x |
+
+`record-hd` holds 18.2 minutes of MuCodec audio: five songs averaging 3.6 minutes.
+
+**The HD disc** is the same 12-inch disc with the same corner squares. The grid is 0.38 mm
+(was 0.50) with a 0.26 mm dot (was 0.34), data runs from 12 to 148 mm radius (was 18 to
+140), and each block carries 48 parity bytes (was 64), so it corrects 24 damaged bytes in
+255 where the original corrects 32. The model is about 4.8 million triangles, twice the
+original. `test-hd` is the 90 mm calibration size in the same format: print that first. A
+0.26 mm dot with a 0.12 mm gap is at or past what a 0.2 mm nozzle does cleanly, and
+whether it prints is not something the software can tell you.
+
+**MuCodec** (https://github.com/xuyaoxun/MuCodec) is a generative codec: it rebuilds a
+song from one 14-bit code every 1/25 of a second. Know before using it:
+
+- Its weights are CC-BY-NC 4.0, non-commercial. Its code is MIT.
+- It needs a CUDA graphics card and about ten gigabytes of weights. gene.clinic cannot
+  decode these discs; the player started by `run-pdr-gpu.sh` can.
+- The published checkpoint was trained on one dataset and its authors say it is weaker
+  than their demo.
+- It runs as a separate program in its own python 3.10 environment, set by
+  `PDR_MUCODEC_DIR` and `PDR_MUCODEC_PYTHON`, because its dependencies cannot share an
+  environment with the player.
+- Decoding starts from random noise. It is seeded, so the per-track `.wav` files
+  `make_disc.py` writes are what the player will produce on the same machine.
+
+**Nothing on the MuCodec side has been run.** `mucodec_tool.py` and `setup-mucodec.sh`
+were written from MuCodec's code on a machine without a graphics card or the weights. The
+tests drive everything on this side of the boundary against a stand-in program with
+MuCodec's interface. `python3 neural.py mucodec-check song.wav out.wav` is the first real
+run, and `setup-mucodec.sh` ends with it.
+
+Several songs also work with `--codec neural` (DAC), with no extra setup: the HD disc holds
+about 7.4 minutes at one codebook.
+
 ## On the server
 
 Two steps, the second only once:
@@ -127,10 +176,11 @@ All paths are relative, so the same service works at `/` and behind `/pdr/`.
 
 Query parameters for `/api/decode`:
 
-- `profile=auto|record|test`: which disc. `auto` tries the 12-inch record, then the 90 mm
-  calibration disc.
-- `format=json|file`: `json` returns what was read and how, with the audio as base64 WAV.
-  `file` returns the WAV (or the text) itself, for a caller that just wants to play it.
+- `profile=auto|record|record-hd|test|test-hd`: which disc. `auto` tries each.
+- `format=json|file`: `json` returns what was read and how, with the audio as base64. A
+  disc with several songs also has `tracks`, one entry per song. `file` returns the audio
+  (or the text) itself, for a caller that just wants to play it; several songs come back
+  joined into one file.
 - `spin=auto|off`: `auto` also tries the correction for a turning disc.
 - `corners=x1,y1,...,x4,y4`: the four corner squares by hand, NW NE SE SW, single photo only.
 

@@ -29,23 +29,33 @@ def poly_mul(a,b):
     for i,x in enumerate(a):
         for j,y in enumerate(b):c[i+j]^=mul(x,y)
     return c
-GEN=[1]
-for i in range(NSYM):GEN=poly_mul(GEN,[1,EXP[i]])
-def enc(block):
-    assert len(block)==K
-    v=list(block)+[0]*NSYM
-    for i in range(K):
+# One generator per parity count. The original profiles use 64 parity bytes (RS(255,191));
+# the HD profiles trade some of that for capacity and say so in their PROFILES entry.
+_GENS={}
+def gen(nsym):
+    if nsym not in _GENS:
+        g=[1]
+        for i in range(nsym):g=poly_mul(g,[1,EXP[i]])
+        _GENS[nsym]=g
+    return _GENS[nsym]
+GEN=gen(NSYM)
+def enc(block,nsym=NSYM):
+    k=N-nsym;g=gen(nsym)
+    assert len(block)==k
+    v=list(block)+[0]*nsym
+    for i in range(k):
         x=v[i]
         if x:
-            for j in range(1,len(GEN)):v[i+j]^=mul(GEN[j],x)
-    return bytes(block)+bytes(v[K:])
+            for j in range(1,len(g)):v[i+j]^=mul(g[j],x)
+    return bytes(block)+bytes(v[k:])
 def peval(p,x):
     y=0
     for c in p:y=mul(y,x)^c
     return y
-def synd(v):return [peval(v,EXP[i]) for i in range(NSYM)]
-def dec(block):
-    v=list(block); s=synd(v)
+def synd(v,nsym=NSYM):return [peval(v,EXP[i]) for i in range(nsym)]
+def dec(block,nsym=NSYM):
+    NSYM=nsym;K=N-nsym          # shadow the module defaults for the rest of this function
+    v=list(block); s=synd(v,nsym)
     if not any(s):return bytes(v[:K]),0
     # Berlekamp-Massey: ascending coefficients, root at inverse error locator.
     C=[1]+[0]*NSYM; B=C.copy(); L=0; m=1; b=1
@@ -77,7 +87,7 @@ def dec(block):
             q=A[i][j]
             if q:A[i]=[x^mul(q,y) for x,y in zip(A[i],A[j])]
     for j,e in zip(pos,A):v[j]^=e[-1]
-    if any(synd(v)):raise ValueError("RS correction failed")
+    if any(synd(v,nsym)):raise ValueError("RS correction failed")
     return bytes(v[:K]),L
 
 # Encoding grid, in mm; x right, y down viewed from top.
@@ -89,10 +99,23 @@ HEADER=struct.Struct(">4sBBII32s") # magic, ver, type, bytes, CRC32, SHA256
 PROFILES={
     'record':{'radius':152.4,'grid':608,'inner':18.,'outer':140.,'marker':102.,'edge':149.5},
     'test':{'radius':45.,'grid':180,'inner':7.,'outer':35.,'marker':27.,'edge':43.},
+    # HD: the same disc and the same fiducials, with more on it. Three changes, each of which
+    # can be set back to the original value independently:
+    #   pitch 0.38 mm (was 0.50) with a 0.26 mm dot (was 0.34): 1.73x the cells. A dot is now
+    #       barely wider than a 0.2 mm nozzle's bead and the gap between dots is 0.12 mm, so
+    #       this is the change a printer may refuse; print test-hd before record-hd.
+    #   data from 12 to 148 mm radius (was 18 to 140): 1.13x the area.
+    #   48 parity bytes per block (was 64), RS(255,207): corrects 24 bad bytes in 255 (was 32).
+    'record-hd':{'radius':152.4,'grid':800,'inner':12.,'outer':148.,'marker':102.,'edge':149.5,'pitch':.38,'pip':.26,'nsym':48,'marks':[7,5,5,5]},
+    'test-hd':{'radius':45.,'grid':236,'inner':7.,'outer':35.,'marker':27.,'edge':43.,'pitch':.38,'pip':.26,'nsym':48,'marks':[5,3,3,3]},
 }
+def geom(profile):
+    """(pitch mm, dot mm, parity bytes per block, data bytes per block) for a profile."""
+    p=PROFILES[profile];nsym=p.get('nsym',NSYM)
+    return p.get('pitch',PITCH),p.get('pip',PIP),nsym,N-nsym
 def layout(profile):
     p=PROFILES[profile]
-    dim=p['grid']; q=(np.arange(dim)+.5-dim/2)*PITCH
+    dim=p['grid']; q=(np.arange(dim)+.5-dim/2)*geom(profile)[0]
     X,Y=np.meshgrid(q,q)
     R=X*X+Y*Y
     data=(R>=p['inner']**2)&(R<=p['outer']**2)
@@ -100,7 +123,7 @@ def layout(profile):
     mark=np.zeros_like(data)
     m=p['marker']; factor=1 if profile=='record' else .72
     coords=[(-m,-m),(m,-m),(m,m),(-m,m)]
-    sizes=[7,5,5,5] if profile=='record' else [5,3,3,3]
+    sizes=p.get('marks',[7,5,5,5] if profile=='record' else [5,3,3,3])
     for (x,y),w in zip(coords,sizes):
         mark |= (abs(X-x)<w/2)&(abs(Y-y)<w/2)
         data &= ~((abs(X-x)<w/2+1)&(abs(Y-y)<w/2+1))
@@ -115,13 +138,14 @@ def layout(profile):
 def white(z):return z
 def capacity(profile):
     *_,blocks=layout(profile)
-    return blocks*K-HEADER.size
+    return blocks*geom(profile)[3]-HEADER.size
 def encode(payload,kind,profile):
     spots,whiten,mark,data,blocks=layout(profile)
+    _,_,nsym,K=geom(profile)
     if len(payload)>capacity(profile):raise ValueError(f"payload {len(payload)} > {capacity(profile)}")
     h=HEADER.pack(b'PDR1',1,kind,len(payload),binascii.crc32(payload)&0xffffffff,hashlib.sha256(payload).digest())
     raw=(h+payload).ljust(blocks*K,b'\x00')
-    code=np.array([np.frombuffer(enc(raw[i:i+K]),dtype=np.uint8) for i in range(0,len(raw),K)])
+    code=np.array([np.frombuffer(enc(raw[i:i+K],nsym),dtype=np.uint8) for i in range(0,len(raw),K)])
     # column-major byte interleaving plus random cell mapping.
     bits=np.unpackbits(code.T.ravel()) ^ whiten
     dim=PROFILES[profile]['grid']
@@ -131,9 +155,10 @@ def decode_grid(pixels,profile):
     spots,whiten,mark,data,blocks=layout(profile)
     b=(np.asarray(pixels,dtype=np.uint8).ravel()[spots] ^ whiten)
     code=np.packbits(b).reshape(N,blocks).T
+    nsym=geom(profile)[2]
     result=[]; fixed=0
     for block in code:
-        msg,n=dec(block);result.append(msg);fixed+=n
+        msg,n=dec(block,nsym);result.append(msg);fixed+=n
     raw=b''.join(result)
     magic,ver,kind,size,crc,digest=HEADER.unpack_from(raw)
     if magic!=b'PDR1' or ver!=1 or size>capacity(profile):raise ValueError("bad PDR header; verify orientation, exposure and profile")
@@ -145,6 +170,7 @@ def render(pixels,mark,profile,path,scale=10):
     p=PROFILES[profile];dim=p['grid']; imdim=dim*scale
     im=Image.new("L",(imdim,imdim),64)
     draw=ImageDraw.Draw(im)
+    PITCH,PIP,_,_=geom(profile)
     s=scale/PITCH; half=imdim/2;r=p['radius']*s
     draw.ellipse((half-r,half-r,half+r,half+r),fill=14)
     r=3.75*s;draw.ellipse((half-r,half-r,half+r,half+r),fill=64)
@@ -182,11 +208,12 @@ def read_photo(path,profile,corners=None):
     if corners is None:corners=locate_markers(img)
     p=PROFILES[profile]; m=p['marker']
     H=homography(np.array([[-m,-m],[m,-m],[m,m],[-m,m]]),np.array(corners))
+    PITCH,PIP,_,_=geom(profile);o=.055*PIP/.34     # the offsets shrink with the dot
     d=p['grid'];q=(np.arange(d)+.5-d/2)*PITCH
     X,Y=np.meshgrid(q,q)
     # Sample each raised pixel's center and four points slightly offset.
     samples=[]
-    for dx,dy in [(0,0),(-.055,0),(.055,0),(0,-.055),(0,.055)]:
+    for dx,dy in [(0,0),(-o,0),(o,0),(0,-o),(0,o)]:
         a=X+dx;b=Y+dy
         w=H[2,0]*a+H[2,1]*b+H[2,2]
         u=(H[0,0]*a+H[0,1]*b+H[0,2])/w

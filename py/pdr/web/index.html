@@ -35,6 +35,10 @@
   pre { white-space: pre-wrap; background: #1b1b1b; border: 1px solid #333; border-radius: 12px;
         padding: 14px; max-width: 360px; width: 100%; font-size: 15px; }
   small { color: #777; text-align: center; max-width: 360px; margin-top: 14px; word-break: break-all; }
+  #tracks { width: 100%; max-width: 360px; margin-top: 10px; }
+  #tracks button { display: flex; justify-content: space-between; width: 100%; padding: 12px 14px; margin: 4px 0;
+                   border-radius: 10px; border: 1px solid #3a3a3a; background: #1b1b1b; color: #f2f2f2; font: inherit; }
+  #tracks button.on { background: #f2f2f2; color: #111; border-color: #f2f2f2; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -54,12 +58,15 @@
     <select id="profile">
       <option value="auto">Auto</option>
       <option value="record">12-inch record</option>
+      <option value="record-hd">12-inch record, HD</option>
       <option value="test">90 mm calibration</option>
+      <option value="test-hd">90 mm calibration, HD</option>
     </select>
   </div>
 
   <div id="status" role="status"></div>
   <button class="btn" id="play" hidden>Play</button>
+  <div id="tracks" hidden></div>
   <audio id="audio" controls playsinline hidden></audio>
   <pre id="text" hidden></pre>
   <small id="meta"></small>
@@ -105,11 +112,23 @@
   }
   $('play').addEventListener('click', startPlayback);
 
+  var urls = [], current = -1;
+  function playTrack(i) {
+    if (i < 0 || i >= urls.length) return;
+    current = i;
+    var rows = $('tracks').children;
+    for (var k = 0; k < rows.length; k++) rows[k].className = (k === i) ? 'on' : '';
+    audio.src = urls[i];
+    startPlayback();
+  }
+  audio.addEventListener('ended', function () { if (urls.length && current + 1 < urls.length) playTrack(current + 1); });
+
   async function handle(input) {
     var file = input.files && input.files[0];
     input.value = '';
     if (!file) return;
     $('play').hidden = true; audio.hidden = true; $('text').hidden = true; $('meta').textContent = '';
+    $('tracks').hidden = true; $('tracks').innerHTML = ''; current = -1;
     say('Uploading and reading the disc (' + (file.size / 1048576).toFixed(1) + ' MB)... A neural disc can take as long to decode as it plays.');
     disc.classList.add('busy');
     try {
@@ -132,12 +151,27 @@
       }
       var rd = j.read || {};
       $('meta').textContent = j.bytes + ' bytes verified, ' + j.corrected_symbols + ' symbols corrected' +
-        (j.neural ? ', neural audio at ' + j.neural.kbps + ' kb/s (' + j.neural.codebooks + ' of 9 codebooks, ' + j.neural.seconds + ' s)' : '') +
+        (j.neural ? ', ' + j.neural.codec + ' at ' + j.neural.kbps + ' kb/s, ' + Math.round(j.neural.seconds) + ' s in ' + j.neural.tracks + ' track(s)' : '') +
         (rd.method ? ', ' + rd.method : '') +
         (rd.twist_deg ? ', spin twist ' + rd.twist_deg + ' deg' : '') +
         (rd.frame_size ? ', ' + rd.frame_size[0] + ' x ' + rd.frame_size[1] : '') +
         ', SHA-256 ' + j.sha256.slice(0, 16) + '...';
-      if (j.audio) {
+      if (j.tracks && j.tracks.length > 1) {
+        // A disc with several songs: a row per track, and each one starts the next when it ends.
+        urls.forEach(function (u) { URL.revokeObjectURL(u); });
+        urls = j.tracks.map(function (t) { return URL.createObjectURL(b64ToBlob(t.b64, t.mime)); });
+        var box = $('tracks'); box.innerHTML = '';
+        j.tracks.forEach(function (t, i) {
+          var b = document.createElement('button');
+          var m = Math.floor(t.seconds / 60), sec = ('0' + Math.round(t.seconds % 60)).slice(-2);
+          b.innerHTML = '<span>Track ' + (i + 1) + '</span><span>' + m + ':' + sec + '</span>';
+          b.addEventListener('click', function () { playTrack(i); });
+          box.appendChild(b);
+        });
+        box.hidden = false; audio.hidden = false;
+        say('Disc read: ' + j.tracks.length + ' tracks.', 'ok');
+        playTrack(0);
+      } else if (j.audio) {
         if (lastUrl) URL.revokeObjectURL(lastUrl);
         lastUrl = URL.createObjectURL(b64ToBlob(j.audio.b64, j.audio.mime));
         audio.src = lastUrl; audio.hidden = false;

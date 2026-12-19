@@ -11,18 +11,24 @@ before anything is printed) and a picture of the dot pattern (my_record.png).
     --start S        seconds into the file to begin (default 0)
     --length S       seconds of audio to put on the disc (default: to the end of the file)
     -o OUT           the model, .3mf or .stl (default: the input's name with .3mf)
-    --profile        record (12-inch, 22,492 bytes) or test (90 mm, 1,291 bytes)
     --bitrate K      force a bitrate in kb/s instead of choosing one
     --max-bitrate K  ceiling for the chosen bitrate (default 128)
     --channels       auto, 1 or 2. auto is stereo from 32 kb/s up and mono below, because
                      under that there are not enough bits for two channels to sound better
                      than one
     --keep-metadata  leave the source file's tags in the clip (see below)
-    --codec          opus (default) or neural. neural stores the clip as codes for a learned
-                     model of sound (neural.py): far longer clips, rougher sound, and a disc
-                     that only the player with that model can read. With neural, --codebooks
-                     N (1..9) forces the detail level instead of using as many as fit, and
-                     the sidecar files are .pdrn (the codes) and .wav (what it will sound like)
+    --codec          opus (default), neural or mucodec. The last two store codes for a learned
+                     model of sound (neural.py): far longer, rougher, and a disc that only a
+                     player with that model can read. They also take SEVERAL input files and
+                     make a disc with that many tracks. neural is DAC, 0.86 to 7.75 kb/s, and
+                     --codebooks N (1..9) forces its detail level. mucodec is 0.35 kb/s, needs
+                     a graphics card and MuCodec set up (PDR_MUCODEC_DIR, PDR_MUCODEC_PYTHON).
+                     The sidecar files are .pdrn (the codes) and one .wav per track of what
+                     the player will make of it.
+    --profile        record, test, or record-hd and test-hd: the same discs with a finer grid
+                     and 2.1 times the room. Five 3.5-minute songs with mucodec need record-hd.
+
+    python3 make_disc.py 1.wav 2.wav 3.wav 4.wav 5.wav --codec mucodec --profile record-hd -o side_a.3mf
 
 THE CLIP'S TAGS ARE STRIPPED, AND THE RESULT IS CHECKED FOR THEM. A phone video carries
 where and when it was shot, and ffmpeg copies those tags into the Opus file unless told not
@@ -178,40 +184,71 @@ def make_clip(src, start=0.0, length=None, profile='record', bitrate=None, max_b
     return data, info
 
 
-def make_neural_clip(src, start=0.0, length=None, profile='record', codebooks=None, log=print, **_):
-    """Cut and encode with the neural codec. Returns (payload bytes, info, preview WAV bytes)."""
+def make_neural_clip(srcs, start=0.0, length=None, profile='record', codebooks=None, codec='neural', log=print, **_):
+    """Cut and encode one or more files with a neural codec.
+    Returns (payload bytes, info, [preview WAV bytes per track])."""
     import neural
+    cid = neural.CODEC_MUCODEC if codec == 'mucodec' else neural.CODEC_DAC44
+    c = neural.CODECS[cid]
     cap = pdr.capacity(profile)
-    total = audio_seconds(src)
-    if start < 0 or start >= total:
-        raise MakeError(f"--start {start:g} is outside the file, which is {total:.2f} s long")
-    length = min(length if length else total - start, total - start)
-    if length <= 0:
-        raise MakeError("--length has to be more than zero")
-    fit = neural.codebooks_that_fit(length, cap)
+    srcs = [srcs] if isinstance(srcs, (str, Path)) else list(srcs)
+    if len(srcs) > 1 and (start or length):
+        raise MakeError("--start and --length cut one file; with several songs each is used whole")
+    if len(srcs) > neural.MAX_TRACKS:
+        raise MakeError(f"a disc holds at most {neural.MAX_TRACKS} tracks")
+    spans = []
+    for src in srcs:
+        total = audio_seconds(src)
+        if start < 0 or start >= total:
+            raise MakeError(f"--start {start:g} is outside {src}, which is {total:.2f} s long")
+        ln = min(length if length else total - start, total - start)
+        if ln <= 0:
+            raise MakeError("--length has to be more than zero")
+        spans.append(ln)
+    frames = [neural.track_frames(ln, cid) for ln in spans]
+    whole = sum(spans)
+
+    # WHAT FITS IS WORKED OUT BEFORE ANYTHING IS ENCODED, from the lengths alone. Encoding five
+    # songs takes minutes, and the answer to "do they fit" does not depend on what is in them.
+    fit = 0
+    for n in range(c['max_codebooks'], 0, -1):
+        if neural.tracks_bytes(cid, frames, n) <= cap:
+            fit = n
+            break
     if fit < 1:
-        raise MakeError(f"{length:.1f} s does not fit on the {profile} disc ({cap:,} bytes) even at one codebook. "
-                        f"The longest neural clip it holds is {neural.longest_seconds(cap):.0f} s.")
+        need = neural.tracks_bytes(cid, frames, 1)
+        holds = (cap - neural.HEADER2.size - neural.TRACK.size * len(srcs)) * 8 / c['bits'] * c['hop'] / c['rate']
+        hint = ''
+        if profile in ('record', 'test') and need <= pdr.capacity(profile + '-hd'):
+            hint = f" It does fit on --profile {profile}-hd ({pdr.capacity(profile + '-hd'):,} bytes)."
+        elif cid == neural.CODEC_DAC44:
+            hint = " --codec mucodec stores about two and a half times as long in the same space."
+        raise MakeError(f"{len(srcs)} track(s), {whole / 60:.1f} minutes, need {need:,} bytes with {c['name']} and the {profile} disc "
+                        f"holds {cap:,}: about {holds / 60:.1f} minutes.{hint}")
     if codebooks is not None:
         # A forced detail level that does not fit is refused, the same as a forced bitrate.
-        if not 1 <= codebooks <= neural.MAX_CODEBOOKS:
-            raise MakeError("--codebooks has to be 1 to 9")
+        if not 1 <= codebooks <= c['max_codebooks']:
+            raise MakeError(f"--codebooks has to be 1 to {c['max_codebooks']} for {c['name']}")
         if codebooks > fit:
-            raise MakeError(f"{codebooks} codebooks for {length:.1f} s is {neural.payload_bytes(neural.frames_for(length), codebooks):,} "
+            raise MakeError(f"{codebooks} codebooks for {whole:.1f} s is {neural.tracks_bytes(cid, frames, codebooks):,} "
                             f"bytes and the {profile} disc holds {cap:,}. At most {fit} fit; leave --codebooks off to use that.")
     n = codebooks or fit
     try:
-        wav = neural.read_audio(src, start, length)
-        data = neural.encode(wav, n)
-        heard, rate = neural.decode(data)
+        wavs = [neural.read_audio(src, start, ln, cid) for src, ln in zip(srcs, spans)]
+        if len(srcs) == 1 and cid == neural.CODEC_DAC44:
+            data = neural.encode(wavs[0], n)                 # one DAC track keeps the version-1 payload
+        else:
+            data = neural.encode_tracks(cid, wavs, n)
+        heard = [neural.wav_bytes(w, rate) for w, rate in neural.decode_tracks(data)]
     except neural.NeuralError as e:
         raise MakeError(str(e))
     if len(data) > cap:
-        raise MakeError(f"the encoded clip is {len(data):,} bytes and the disc holds {cap:,}")
+        raise MakeError(f"the encoded disc is {len(data):,} bytes and the disc holds {cap:,}")
     d = neural.describe(data)
-    info = {'codec': 'neural', 'seconds': d['seconds'], 'start': start, 'codebooks': d['codebooks'], 'bitrate': int(d['kbps'] * 1000),
+    info = {'codec': c['name'], 'seconds': d['seconds'], 'start': start, 'codebooks': d['codebooks'], 'of': c['max_codebooks'],
+            'tracks': d['tracks'], 'track_seconds': d['track_seconds'], 'bitrate': int(d['kbps'] * 1000),
             'bytes': len(data), 'capacity': cap, 'sha256': hashlib.sha256(data).hexdigest()}
-    return data, info, neural.wav_bytes(heard, rate)
+    return data, info, heard
 
 
 def make_disc(src, out, preview=None, clip_out=None, log=print, codec='opus', **kw):
@@ -221,13 +258,17 @@ def make_disc(src, out, preview=None, clip_out=None, log=print, codec='opus', **
         raise MakeError("the output has to end in .3mf or .stl")
     profile = kw.get('profile', 'record')
     heard = None
-    if codec == 'neural':
-        data, info, heard = make_neural_clip(src, log=log, **kw)
+    if codec in ('neural', 'mucodec'):
+        data, info, heard = make_neural_clip(src, codec=codec, log=log, **kw)
         kind, ext = 3, '.pdrn'
-        log(f"clip: {info['seconds']:g} s from {info['start']:g} s, neural codec, {info['codebooks']} of 9 codebooks "
-            f"({info['bitrate'] / 1000:.2f} kb/s), mono, {info['bytes']:,} of {info['capacity']:,} bytes "
-            f"({100 * info['bytes'] / info['capacity']:.0f}% of the disc)")
+        log(f"disc: {info['tracks']} track(s), {info['seconds'] / 60:.1f} minutes, {info['codec']}, "
+            f"{info['codebooks']} of {info['of']} codebook(s) ({info['bitrate'] / 1000:.2f} kb/s), "
+            f"{info['bytes']:,} of {info['capacity']:,} bytes ({100 * info['bytes'] / info['capacity']:.0f}% of the disc)")
     else:
+        if not isinstance(src, (str, Path)):
+            if len(src) != 1:
+                raise MakeError("an Opus disc holds one clip. Several songs need --codec neural or --codec mucodec.")
+            src = src[0]
         kw.pop('codebooks', None)
         data, info = make_clip(src, log=log, **kw)
         kind, ext = 1, '.opus'
@@ -255,8 +296,10 @@ def make_disc(src, out, preview=None, clip_out=None, log=print, codec='opus', **
         # With Opus the clip file is itself playable. Codes are not, and at one or two
         # codebooks the result is far enough from the source that it has to be heard
         # before forty minutes of printing, not after.
-        out.with_suffix('.wav').write_bytes(heard)
-        info['heard'] = str(out.with_suffix('.wav'))
+        names = [out.with_suffix('.wav')] if len(heard) == 1 else [out.with_suffix(f'.track{i + 1}.wav') for i in range(len(heard))]
+        for nm, wav in zip(names, heard):
+            nm.write_bytes(wav)
+        info['heard'] = [str(nm) for nm in names]
 
     import build                      # the kit's mesh builder, used as it is
     v, f, vol = build.mesh(pixels, mark, profile)
@@ -266,14 +309,14 @@ def make_disc(src, out, preview=None, clip_out=None, log=print, codec='opus', **
     log(f"model:   {out}  ({info['model_bytes'] / 1e6:.1f} MB, {info['triangles']:,} triangles, about {info['grams']} g of PLA)")
     log(f"clip:    {clip_out}  (exactly what is on the disc; SHA-256 {info['sha256'][:16]}...)")
     if heard is not None:
-        log(f"listen:  {info['heard']}  (what the player will make of it; listen before printing)")
+        log(f"listen:  {', '.join(info['heard'])}  (what the player will make of it; listen before printing)")
     log(f"picture: {preview}  (the dot pattern; decodes with pdr.py or the player)")
     return info
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('input')
+    ap.add_argument('input', nargs='+', help='one file; or several songs with --codec neural or mucodec')
     ap.add_argument('-o', '--output')
     ap.add_argument('--start', type=float, default=0.0)
     ap.add_argument('--length', type=float)
@@ -283,14 +326,15 @@ def main():
     ap.add_argument('--channels', choices=['auto', '1', '2'], default='auto')
     ap.add_argument('--keep-metadata', action='store_true')
     ap.add_argument('--preview')
-    ap.add_argument('--codec', choices=['opus', 'neural'], default='opus')
+    ap.add_argument('--codec', choices=['opus', 'neural', 'mucodec'], default='opus')
     ap.add_argument('--codebooks', type=int, help='neural only: 1..9')
     a = ap.parse_args()
-    if not os.path.isfile(a.input):
-        sys.exit(f"Not found: {a.input}")
-    out = a.output or str(Path(a.input).with_suffix('.3mf'))
+    for f in a.input:
+        if not os.path.isfile(f):
+            sys.exit(f"Not found: {f}")
+    out = a.output or str(Path(a.input[0]).with_suffix('.3mf'))
     try:
-        make_disc(a.input, out, preview=a.preview, start=a.start, length=a.length, profile=a.profile,
+        make_disc(a.input if len(a.input) > 1 or a.codec != 'opus' else a.input[0], out, preview=a.preview, start=a.start, length=a.length, profile=a.profile,
                   bitrate=a.bitrate * 1000 if a.bitrate else None, max_bitrate=a.max_bitrate * 1000,
                   channels=a.channels, keep_metadata=a.keep_metadata, codec=a.codec, codebooks=a.codebooks)
     except MakeError as e:

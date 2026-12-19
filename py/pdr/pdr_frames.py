@@ -24,7 +24,11 @@ from PIL import Image
 from scipy import ndimage
 import pdr
 
-OFFSETS = [(0, 0), (-.055, 0), (.055, 0), (0, -.055), (0, .055)]
+OFFSETS = [(0, 0), (-.055, 0), (.055, 0), (0, -.055), (0, .055)]   # mm, for the 0.34 mm dot; scaled for others
+# Tried in this order when the profile is not given. The 12-inch pair share their fiducials,
+# as do the 90 mm pair, so a picture cannot say which of a pair it is: both are tried, and
+# only one of them can pass the checksums.
+ALL_PROFILES = ('record', 'record-hd', 'test', 'test-hd')
 MAX_TWIST = 0.20          # rad over the frame height; 45 rpm with a 1/30 s readout is 0.16
 MIN_PX_PER_CELL = 1.7     # below this a cell is not resolvable even with many frames
 _LAYOUT = {}
@@ -41,14 +45,16 @@ def grid(profile):
     if profile not in _LAYOUT:
         p = pdr.PROFILES[profile]
         d = p['grid']
-        q = (np.arange(d) + .5 - d / 2) * pdr.PITCH
+        pitch, pip, _, _ = pdr.geom(profile)
+        q = (np.arange(d) + .5 - d / 2) * pitch
         X, Y = np.meshgrid(q, q)
         spots, _, _, _, _ = pdr.layout(profile)
         mask = np.zeros(d * d, bool)
         mask[spots] = True
         rng = np.random.default_rng(7)
         sub = rng.choice(spots, min(len(spots), 20000), replace=False)
-        _LAYOUT[profile] = dict(X=X, Y=Y, spots=spots, mask=mask.reshape(d, d), sub=sub, dim=d, marker=p['marker'])
+        _LAYOUT[profile] = dict(X=X, Y=Y, spots=spots, mask=mask.reshape(d, d), sub=sub, dim=d, marker=p['marker'],
+                                pitch=pitch, offsets=[(dx * pip / .34, dy * pip / .34) for dx, dy in OFFSETS])
     return _LAYOUT[profile]
 
 
@@ -91,7 +97,7 @@ def sample(img, corners, profile, twist=0.0, subset=False):
         u, v = project(H, g['X'].ravel()[g['sub']], g['Y'].ravel()[g['sub']], twist, img.shape[0])
         return ndimage.map_coordinates(img, [v, u], order=1, mode='constant', cval=0)
     out = []
-    for dx, dy in OFFSETS:
+    for dx, dy in g['offsets']:
         u, v = project(H, g['X'] + dx, g['Y'] + dy, twist, img.shape[0])
         out.append(ndimage.map_coordinates(img, [v, u], order=1, mode='constant', cval=0))
     return np.median(out, axis=0)
@@ -218,7 +224,7 @@ def find_fiducials(img):
 def px_per_cell(corners, profile):
     m = grid(profile)['marker']
     side = np.mean([np.linalg.norm(corners[i] - corners[(i + 1) % 4]) for i in range(4)])
-    return float(side / (2 * m) * pdr.PITCH)
+    return float(side / (2 * m) * grid(profile)['pitch'])
 
 
 def sharpness(img):
@@ -226,7 +232,7 @@ def sharpness(img):
     return float(ndimage.laplace(small).var())
 
 
-def read_frames(frames, profiles=('record', 'test'), spin='auto', corners=None, budget=90.0):
+def read_frames(frames, profiles=ALL_PROFILES, spin='auto', corners=None, budget=90.0):
     """frames: list of 2-D grayscale arrays. Returns (payload, kind, fixed, info). Raises ReadError."""
     t0 = time.time()
     frames = [np.asarray(f, np.float32) for f in frames]
@@ -365,7 +371,7 @@ def load_frames(data: bytes):
 
 def read_bytes(data, profile='auto', spin='auto', corners=None):
     frames, source, vinfo = load_frames(data)
-    profiles = ('record', 'test') if profile == 'auto' else (profile,)
+    profiles = ALL_PROFILES if profile == 'auto' else (profile,)
     payload, kind, fixed, info = read_frames(frames, profiles, spin, corners)
     info['source'] = source
     if vinfo:
@@ -378,7 +384,7 @@ def main():
     sp = ap.add_subparsers(dest='cmd', required=True)
     d = sp.add_parser('decode')
     d.add_argument('input'); d.add_argument('output')
-    d.add_argument('--profile', choices=['auto', 'record', 'test'], default='auto')
+    d.add_argument('--profile', choices=['auto'] + list(ALL_PROFILES), default='auto')
     d.add_argument('--spin', choices=['auto', 'off'], default='auto')
     a = ap.parse_args()
     try:

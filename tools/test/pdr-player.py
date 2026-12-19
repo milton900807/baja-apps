@@ -11,7 +11,7 @@ that each one FAILS when the part that copes with it is taken out. A reader that
 all of these with its spin correction switched off would be telling us the pictures were
 too easy, not that the correction works.
 
-Six parts:
+Seven parts:
   1. the reader     still disc, turning disc, frames that only decode together, uneven light
   2. the service    the access code, the read slots, the upload limit
   3. the route      set-pdr-route.py against nginx files in a temp directory, with a
@@ -26,6 +26,10 @@ Six parts:
                     payload, and the service's handling of it with a stand-in decoder.
                     The real model (torch and 300 MB of weights) is only exercised when
                     it is installed, and this part says which of the two it did.
+  7. five songs     the HD disc profiles (finer grid, more area, lighter error correction),
+                    several tracks in one payload, and the boundary with MuCodec, which
+                    is driven here against a stand-in program with MuCodec's interface.
+                    The real MuCodec is never run by this file.
 
 Needs numpy, scipy, pillow and fastapi, which are what the player itself needs.
 """
@@ -64,10 +68,11 @@ REF = np.asarray(pdr.render(PIXELS, MARK, 'test', os.path.join(_tmp, 'ref.png'),
 
 
 def shot(w=1400, h=1050, px=960, angle=0.0, twist=0.0, tilt=(0, 0), blur=0.6, noise=3.0,
-         gain=1.0, gradient=0.0, haze=0.0, seed=0):
+         gain=1.0, gradient=0.0, haze=0.0, seed=0, ref=None):
     """One frame from a rolling-shutter camera. twist is how far (rad) the disc turns
     between the first sensor row and the last; tilt skews the view like an off-axis phone."""
-    n = REF.shape[0]
+    REF_ = REF if ref is None else ref
+    n = REF_.shape[0]
     v, u = np.mgrid[0:h, 0:w].astype(np.float32)
     src = np.array([[0, 0], [w, 0], [w, h], [0, h]], float)
     dst = src + np.array([[tilt[0], tilt[1]], [-tilt[1], 0], [0, 0], [0, -tilt[0]]], float)
@@ -78,7 +83,7 @@ def shot(w=1400, h=1050, px=960, angle=0.0, twist=0.0, tilt=(0, 0), blur=0.6, no
     th = angle + twist * (v / h - .5)
     x, y = iu - w / 2, iv - h / 2
     c, s = np.cos(-th), np.sin(-th)
-    out = ndimage.map_coordinates(REF, [(s * x + c * y) * n / px + n / 2, (c * x - s * y) * n / px + n / 2],
+    out = ndimage.map_coordinates(REF_, [(s * x + c * y) * n / px + n / 2, (c * x - s * y) * n / px + n / 2],
                                   order=1, mode='constant', cval=64)
     if blur:
         out = ndimage.gaussian_filter(out, blur)
@@ -531,7 +536,7 @@ else:
            "the disc reads back as a neural payload, identical to the codes written beside it")
         ok(os.path.getsize(os.path.join(work, 'ndisc.wav')) > 44 + 2 * 3.9 * 44100,
            "and a WAV of what it will sound like is written to listen to first")
-        for bad, why in ((dict(length=11.9), 'does not fit'), (dict(length=4.0, codebooks=9), 'At most')):
+        for bad, why in ((dict(length=11.9), 'disc holds'), (dict(length=4.0, codebooks=9), 'At most')):
             try:
                 md.make_disc(mov, nout, start=0, profile='test', codec='neural', log=quiet, **bad)
                 said = ''
@@ -662,6 +667,233 @@ else:
     c9, _ = neural.unpack(full)
     ok(np.array_equal(neural.unpack(neural.encode(tone, 2))[0], c9[:2]),
        "real model: the first codebooks of a 9-codebook encode ARE the 2-codebook encode")
+
+# ---- 7: five songs ----------------------------------------------------------------------
+print("-- five songs")
+import hashlib                   # noqa: E402
+
+# The original profiles are a published format with a disc already made in it. Making room
+# for HD touched the Reed-Solomon code, the layout and the renderer, so what the original
+# profiles produce is pinned here, bit for bit, to values taken BEFORE that change.
+PINNED = {'record': (22492, '47b2442d88e03490883aca44b1d0510ea2cad21dff6b5676bb4389a231eaeb3d'),
+          'test': (1291, 'd7ccc63399f6f63af624eaf66f84c1f6f62ad4007687839e20eccb5e0cbee68a')}
+for prof, kind, pl in (('record', 1, bytes(range(256)) * 80), ('test', 2, b'regression payload for the format, before any change')):
+    gpx, _ = pdr.encode(pl, kind, prof)
+    ok((pdr.capacity(prof), hashlib.sha256(np.packbits(gpx).tobytes()).hexdigest()) == PINNED[prof],
+       "the original %s profile still writes exactly the dots it always did  (%d bytes)" % (prof, pdr.capacity(prof)))
+
+five = neural.tracks_bytes(neural.CODEC_MUCODEC, [neural.track_frames(210, neural.CODEC_MUCODEC)] * 5, 1)
+ok(pdr.capacity('record') < five <= pdr.capacity('record-hd'),
+   "five 3.5-minute songs at 0.35 kb/s (%d bytes) fit the HD disc (%d) and not the original (%d)"
+   % (five, pdr.capacity('record-hd'), pdr.capacity('record')))
+ok(neural.tracks_bytes(neural.CODEC_MUCODEC, [neural.track_frames(210, neural.CODEC_MUCODEC)] * 6, 1) > pdr.capacity('record-hd'),
+   "and six do not, so nobody is promised more than it holds")
+
+# The lighter error correction is still error correction: 24 bad bytes in a block come back,
+# and 25 are refused rather than returned wrong.
+blk = bytes(range(207))
+cw = bytearray(pdr.enc(blk, 48))
+for i in range(24):
+    cw[i * 10] ^= 0x5a
+msg, fixed = pdr.dec(bytes(cw), 48)
+ok(msg == blk and fixed == 24, "RS(255,207): 24 damaged bytes in a block are corrected")
+cw[250] ^= 0x33
+try:
+    worse, _ = pdr.dec(bytes(cw), 48)
+    ok(worse != blk and False, "RS(255,207): 25 damaged bytes are refused")
+except ValueError:
+    ok(True, "RS(255,207): 25 damaged bytes are refused, not returned as something else")
+
+# An HD disc through the camera. Same fiducials as the original, a 0.38 mm grid.
+HDTEXT = os.urandom(pdr.capacity('test-hd'))
+hpx, hmk = pdr.encode(HDTEXT, 1, 'test-hd')
+HDREF = np.asarray(pdr.render(hpx, hmk, 'test-hd', os.path.join(_tmp, 'hd.png'), scale=6).convert('L'), np.float32)
+def reads_hd(frames, profiles=('test-hd',), **kw):
+    try:
+        payload, kind, fixed, info = pf.read_frames(frames, profiles=profiles, **kw)
+        return payload, info, ''
+    except pf.ReadError as e:
+        return None, e.diagnostics, str(e)
+got, info, err = reads_hd([shot(angle=.5, tilt=(20, 12), ref=HDREF)])
+ok(got == HDTEXT, "a full HD calibration disc reads back from a simulated photo  " + err)
+got, info, err = reads_hd([shot(angle=1.2, twist=.09, tilt=(15, 8), ref=HDREF)])
+ok(got == HDTEXT and 'spin corrected' in str(info.get('method')), "and from one of a turning disc  " + err)
+got, info, err = reads_hd([shot(angle=.5, tilt=(20, 12), ref=HDREF)], profiles=pf.ALL_PROFILES)
+ok(got == HDTEXT and info.get('profile') == 'test-hd',
+   "left to work out which disc it is, the reader says test-hd  (%s)" % info.get('profile'))
+got, info, err = reads_hd([shot(angle=.4, tilt=(25, 12))], profiles=pf.ALL_PROFILES)
+ok(got == TEXT and info.get('profile') == 'test', "and an original disc is still read as the original  (%s)" % info.get('profile'))
+got, _, _ = reads_hd([shot(angle=.5, tilt=(20, 12), ref=HDREF)], profiles=('test',))
+ok(got is None, "an HD disc read as the original profile fails its checks; it is never half-read")
+
+# Several tracks in one payload, either codec.
+for cid, bits, ncb in ((neural.CODEC_MUCODEC, 14, 1), (neural.CODEC_DAC44, 10, 3)):
+    hop = neural.CODECS[cid]['hop']
+    trk = [(rng6.integers(0, 1 << bits, (ncb, fr)), fr * hop - 11) for fr in (5, 801, 64)]
+    trk[0][0][0, 0], trk[-1][0][-1, -1] = (1 << bits) - 1, 0
+    blob = neural.pack_tracks(cid, trk)
+    c2, back = neural.unpack_tracks(blob)
+    ok(c2 == cid and len(back) == 3 and all(np.array_equal(a[0], b[0]) and a[1] == b[1] for a, b in zip(trk, back))
+       and len(blob) == neural.tracks_bytes(cid, [5, 801, 64], ncb),
+       "three tracks of %s codes survive packing, in %d bytes" % (neural.CODECS[cid]['name'], len(blob)))
+def refuses_t(blob):
+    try:
+        neural.unpack_tracks(blob)
+        return ''
+    except neural.NeuralError as e:
+        return str(e)
+ok('header describes' in refuses_t(blob[:-1]) and 'header describes' in refuses_t(blob + b'\0'),
+   "a multi-track payload a byte short or a byte long is refused")
+tbl = neural.HEADER2.size
+ok('sample count' in refuses_t(blob[:tbl + 4] + (99999999).to_bytes(4, 'big') + blob[tbl + 8:]),
+   "a track whose length does not go with its frame count is refused")
+ok(refuses_t(blob[:8] + bytes([0]) + blob[9:]) != '' and refuses_t(blob[:8] + bytes([33]) + blob[9:]) != '',
+   "no tracks, or more than a disc may hold, is refused")
+ok(neural.describe(neural.pack(rng6.integers(0, 1024, (2, 30)), 30 * neural.HOP))['tracks'] == 1,
+   "a version-1 payload is still understood, as one track")
+
+# The boundary with MuCodec. MuCodec is a separate program in its own python; what is tested
+# here is everything on OUR side of that line, against a stand-in program that has MuCodec's
+# published interface (generate.MuCodec.sound2code / code2sound) and none of its insides.
+fake = tempfile.mkdtemp()
+os.makedirs(os.path.join(fake, 'torch'))
+open(os.path.join(fake, 'torch', '__init__.py'), 'w').write('''
+import numpy as np
+__version__ = "stand-in"
+class _T:
+    def __init__(s, a): s.a = np.asarray(a)
+    def long(s): return _T(s.a.astype(np.int64))
+    def float(s): return _T(s.a.astype(np.float32))
+    def detach(s): return s
+    def cpu(s): return s
+    def numpy(s): return s.a
+    shape = property(lambda s: s.a.shape)
+def from_numpy(a): return _T(a)
+def manual_seed(n): pass
+class cuda:
+    is_available = staticmethod(lambda: True)
+    manual_seed_all = staticmethod(lambda n: None)
+''')
+repo = os.path.join(fake, 'repo')
+for f in neural.MUCODEC_FILES[1:]:
+    os.makedirs(os.path.dirname(os.path.join(repo, f)), exist_ok=True)
+    open(os.path.join(repo, f), 'w').close()
+open(os.path.join(repo, 'generate.py'), 'w').write('''
+import os, numpy as np, torch
+class MuCodec:
+    def __init__(self, model_path, layer_num, load_main_model=True, device="cuda:0"):
+        assert layer_num == 7 and os.path.isfile(model_path) and device == "cuda:0"
+    def sound2code(self, wav):
+        a = wav.numpy(); assert a.ndim == 2 and a.shape[0] == 2
+        if os.environ.get("FAKE_MUCODEC_FAIL"): raise RuntimeError("CUDA out of memory (stand-in)")
+        n = int(a.shape[1] / 48000.0 * 25) + 1
+        return torch.from_numpy(((np.arange(n) * 7919 + int(abs(a).sum() * 100)) % 16384).reshape(1, 1, n))
+    def code2sound(self, codes, prompt=None, duration=40.96, guidance_scale=1.5, num_steps=20, disable_progress=False):
+        c = codes.numpy(); assert c.shape[:2] == (1, 1) and num_steps == 50 and prompt is None
+        t = np.arange(c.shape[2] * 1920) / 48000.0
+        w = 0.2 * np.sin(2 * np.pi * (200 + int(c[0, 0, 0]) % 300) * t)
+        return torch.from_numpy(np.stack([w, w * 0.5]).astype(np.float32))
+''')
+wrapper = os.path.join(fake, 'python')
+open(wrapper, 'w').write('#!/bin/sh\nPYTHONPATH="%s" exec "%s" "$@"\n' % (fake, sys.executable))
+os.chmod(wrapper, 0o755)
+saved_env = {k: os.environ.get(k) for k in ('PDR_MUCODEC_DIR', 'PDR_MUCODEC_PYTHON')}
+for k in saved_env:
+    os.environ.pop(k, None)
+ok(neural.mucodec_available()[0] is False, "with nothing set, MuCodec is reported as not set up")
+try:
+    neural.decode_tracks(neural.pack_tracks(neural.CODEC_MUCODEC, [(np.zeros((1, 26), int), 48000)]))
+    said = ''
+except neural.ModelMissing as e:
+    said = str(e)
+ok('PDR_MUCODEC_DIR' in said, "and a MuCodec disc is then 'model missing', naming the two settings, not a crash")
+os.environ.update(PDR_MUCODEC_DIR=repo, PDR_MUCODEC_PYTHON=wrapper)
+os.remove(os.path.join(repo, 'muq_dev', 'muq.pt'))
+ok('muq_dev/muq.pt' in neural.mucodec_available()[1], "a missing weight file is named, before ten gigabytes are loaded to find out")
+open(os.path.join(repo, 'muq_dev', 'muq.pt'), 'w').close()
+ok(neural.mucodec_available()[0], "with the settings and the files in place it is reported as ready")
+tt = np.arange(int(3.3 * 48000)) / 48000.0
+songs = [np.stack([0.3 * np.sin(2 * np.pi * f * tt[:n]), 0.3 * np.sin(2 * np.pi * f * 1.5 * tt[:n])]).astype(np.float32)
+         for f, n in ((220, 158400), (330, 100001))]
+mblob = neural.encode_tracks(neural.CODEC_MUCODEC, songs)
+mc, mtr = neural.unpack_tracks(mblob)
+ok(mc == neural.CODEC_MUCODEC and [t[0].shape for t in mtr] == [(1, 83), (1, 53)] and [t[1] for t in mtr] == [158400, 100001],
+   "two songs go through the separate program and come back as codes: 25 a second, plus one  (%s)" % [t[0].shape[1] for t in mtr])
+ok(neural.describe(mblob)['kbps'] == 0.35 and len(mblob) == neural.tracks_bytes(2, [83, 53], 1), "at 0.35 kb/s")
+dec = neural.decode_tracks(mblob)
+ok([d[0].shape for d in dec] == [(2, 158400), (2, 100001)] and all(d[1] == 48000 for d in dec),
+   "and decode to stereo at 48 kHz, each cut to its own exact length")
+ok(abs(float(np.abs(dec[0][0][0]).max()) - 0.2) < 0.01 and abs(float(np.abs(dec[0][0][1]).max()) - 0.1) < 0.01,
+   "with left and right the right way round")
+os.environ['FAKE_MUCODEC_FAIL'] = '1'
+try:
+    neural.encode_tracks(neural.CODEC_MUCODEC, songs)
+    said = ''
+except neural.NeuralError as e:
+    said = str(e)
+os.environ.pop('FAKE_MUCODEC_FAIL')
+ok('MuCodec failed' in said and 'out of memory' in said, "when the separate program fails, its own last words are passed on  (%s)" % said[:50])
+
+# Five songs onto a disc, and off it, with that stand-in. The small HD disc holds about 55 s
+# at this rate, so the songs are eight seconds each.
+if shutil.which('ffmpeg') and shutil.which('ffprobe'):
+    import make_disc as md       # noqa: E402
+    quiet = lambda *a, **k: None
+    work = tempfile.mkdtemp()
+    tunes = []
+    for i in range(5):
+        fn = os.path.join(work, 'song%d.wav' % (i + 1))
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=%d:duration=8:sample_rate=48000' % (220 + 55 * i),
+                        '-ac', '2', fn], check=True)
+        tunes.append(fn)
+    try:
+        md.make_disc(tunes, os.path.join(work, 'five.stl'), profile='test', codec='mucodec', log=quiet)
+        said = ''
+    except md.MakeError as e:
+        said = str(e)
+    ok('disc holds' in said and '--profile test-hd' in said, "five songs on the original disc: refused, and told the HD disc would hold them")
+    made = md.make_disc(tunes, os.path.join(work, 'five.stl'), profile='test-hd', codec='mucodec', log=quiet)
+    ok(made['tracks'] == 5 and made['bytes'] <= pdr.capacity('test-hd') and all(abs(x - 8.0) < .05 for x in made['track_seconds']),
+       "five songs on the HD disc: five tracks of eight seconds in %d of %d bytes" % (made['bytes'], pdr.capacity('test-hd')))
+    ok(all(os.path.getsize(os.path.join(work, 'five.track%d.wav' % (i + 1))) > 44 + 4 * 7.9 * 48000 for i in range(5)),
+       "with a stereo WAV per track to listen to before printing")
+    seen5, kind5, _, info5 = pf.read_bytes(open(os.path.join(work, 'five.png'), 'rb').read())
+    ok(kind5 == 3 and info5['profile'] == 'test-hd' and seen5 == open(os.path.join(work, 'five.pdrn'), 'rb').read(),
+       "the disc's picture reads back, as an HD disc, to exactly those codes")
+    try:
+        md.make_disc(tunes, os.path.join(work, 'x.stl'), profile='test-hd', codec='opus', log=quiet)
+        said = ''
+    except md.MakeError as e:
+        said = str(e)
+    ok('one clip' in said, "five files as an Opus disc is refused: Opus holds one clip")
+
+    # And the service: five tracks back, each on its own and joined.
+    srv = load_server()
+    srv.FFMPEG = None
+    st, jb, _ = call(srv, 'POST', '/api/decode', open(os.path.join(work, 'five.png'), 'rb').read())
+    import json                  # noqa: E402
+    jj = json.loads(jb) if st == 200 else {}
+    ok(st == 200 and len(jj.get('tracks', [])) == 5 and jj['neural']['tracks'] == 5 and jj['neural']['codec'].startswith('MuCodec'),
+       "the service returns five tracks for the five-song disc  (HTTP %s)" % st)
+    ok(st == 200 and all(abs(t['seconds'] - 8.0) < .05 for t in jj['tracks']) and jj['audio']['b64'] == jj['tracks'][0]['b64'],
+       "each eight seconds long, and 'audio' is the first of them for a client that knows only one clip")
+    st, whole, hd5 = call(srv, 'POST', '/api/decode', open(os.path.join(work, 'five.png'), 'rb').read(), query='format=file')
+    ok(st == 200 and whole[:4] == b'RIFF' and abs((len(whole) - 44) / (48000 * 4) - 40.0) < .3,
+       "asked for one file, it gets the five joined end to end: forty seconds  (%.1f s)" % ((len(whole) - 44) / (48000 * 4)))
+    for k in ('PDR_MUCODEC_DIR', 'PDR_MUCODEC_PYTHON'):
+        os.environ.pop(k, None)
+    srv = load_server()
+    st, body, _ = call(srv, 'POST', '/api/decode', open(os.path.join(work, 'five.png'), 'rb').read())
+    ok(st == 503 and b'the disc was read' in body and b'run-pdr-gpu.sh' in body and b'setup-pdr.sh --neural' not in body,
+       "a server without MuCodec says the disc was read and that it needs the machine with the card  (HTTP %s)" % st)
+    shutil.rmtree(work, ignore_errors=True)
+else:
+    print("SKIPPED: ffmpeg is not installed here, so the five-song disc was NOT made or read")
+for k, v in saved_env.items():
+    os.environ.pop(k, None)
+    if v is not None:
+        os.environ[k] = v
+shutil.rmtree(fake, ignore_errors=True)
 
 shutil.rmtree(_tmp, ignore_errors=True)
 print()

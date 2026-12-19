@@ -7,6 +7,7 @@ from pdr import *
 
 def mesh(pixels,mark,profile):
     p=PROFILES[profile]; n=p['grid']
+    PITCH,PIP,_,_=geom(profile)      # the HD profiles have a finer grid and a smaller dot
     coord=(np.arange(n+1)-n/2)*PITCH
     x,y=np.meshgrid(coord,coord)
     base=np.c_[x.ravel(),-y.ravel(),np.full(x.size,BASE)]
@@ -141,7 +142,7 @@ def write_stl(path,v,f):
     assert Path(path).stat().st_size==84+50*len(f)
 def main():
     a=argparse.ArgumentParser(description=__doc__)
-    a.add_argument('payload');a.add_argument('output');a.add_argument('--profile',default='record',choices=PROFILES);a.add_argument('--kind',default=1,type=int);a.add_argument('--preview')
+    a.add_argument('payload');a.add_argument('output');a.add_argument('--profile',default='record',choices=list(PROFILES));a.add_argument('--kind',default=1,type=int);a.add_argument('--preview')
     args=a.parse_args()
     payload=Path(args.payload).read_bytes()
     pixels,mark=encode(payload,args.kind,args.profile)

@@ -71,7 +71,7 @@ die()  { printf '%s\n' "$*" >&2; exit 1; }
 
 [[ $EUID -ne 0 ]] || die "Run this as yourself, not with sudo: it only writes under $PDR_HOME."
 [[ "$PDR_PORT" =~ ^[0-9]{2,5}$ ]] || die "PDR_PORT has to be a port number."
-for f in server.py pdr.py pdr_frames.py neural.py web/index.html requirements.txt; do
+for f in server.py pdr.py pdr_frames.py neural.py mucodec_tool.py web/index.html requirements.txt; do
   [[ -f "$PDR_DIR/$f" ]] || die "Not found: $PDR_DIR/$f  (set PDR_DIR= to the folder that holds server.py)"
 done
 command -v python3 >/dev/null || die "python3 is not installed."
@@ -127,6 +127,15 @@ else
   ( cd "$PDR_DIR" && PDR_DEVICE=cpu "$PY" neural.py speed ) | sed 's/^/  /' || die "The model did not run."
   export PDR_DEVICE=cpu
 fi
+
+# ---- 3b: MuCodec, if it has been set up -------------------------------------------------
+#
+# The five-song discs use a second codec that lives in its own environment
+# (setup-mucodec.sh). If it is there the player is told where; if not, it plays every other
+# kind of disc and says plainly that it cannot decode that one.
+if [[ -f "$PDR_HOME/mucodec.env" ]]; then . "$PDR_HOME/mucodec.env"; fi
+MU_STATE="$( cd "$PDR_DIR" && "$PY" -c 'import neural; ok, why = neural.mucodec_available(); print("ready" if ok else why)' 2>/dev/null || echo "could not be checked" )"
+say "  MuCodec (five-song discs): $MU_STATE"
 
 # ---- 4: the access code ----------------------------------------------------------------
 step "The access code"

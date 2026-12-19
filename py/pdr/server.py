@@ -19,7 +19,7 @@ Endpoints (all relative, so the app can sit behind a path prefix such as /pdr/):
   GET  /api/health       status
   POST /api/decode       body = raw bytes of a photo (JPEG, PNG; HEIC if pillow-heif is installed)
                          or of a short video (MOV, MP4; needs ffmpeg)
-        ?profile=auto|record|test    default auto (tries record, then test)
+        ?profile=auto|record|record-hd|test|test-hd    default auto (tries each)
         ?format=json|file            default json; file returns the audio/text itself
         ?spin=auto|off               default auto: also try rolling-shutter correction for a turning disc
         ?corners=x1,y1,...,x4,y4     optional fiducial centers, clockwise from NW (single photo only)
@@ -104,14 +104,8 @@ _HEARD = {}
 HEARD_MAX = 4
 
 
-def neural_audio(payload: bytes, sha: str):
-    """Codes -> something a phone can play: (bytes, mime, extension)."""
-    if sha in _HEARD:
-        _HEARD[sha] = _HEARD.pop(sha)              # most recently used last
-        return _HEARD[sha]
-    samples, rate = neural.decode(payload)
-    wav = neural.wav_bytes(samples, rate)
-    out = (wav, "audio/wav", "wav")
+def _for_phone(wav: bytes):
+    """WAV -> (bytes, mime, extension) a phone can play, AAC when ffmpeg is here."""
     if FFMPEG:
         # AAC for the trip to the phone: three minutes of WAV is 16 MB, and it travels as
         # base64 inside JSON. The disc's own audio is far rougher than 96 kb/s AAC can hurt.
@@ -119,9 +113,32 @@ def neural_audio(payload: bytes, sha: str):
             src, dst = Path(d, "in.wav"), Path(d, "out.m4a")
             src.write_bytes(wav)
             r = subprocess.run([FFMPEG, "-v", "error", "-y", "-i", str(src), "-c:a", "aac", "-b:a", "96k",
-                                "-movflags", "+faststart", str(dst)], capture_output=True, timeout=300)
+                                "-movflags", "+faststart", str(dst)], capture_output=True, timeout=600)
             if r.returncode == 0 and dst.exists() and dst.stat().st_size > 0:
-                out = (dst.read_bytes(), "audio/mp4", "m4a")
+                return dst.read_bytes(), "audio/mp4", "m4a"
+    return wav, "audio/wav", "wav"
+
+
+def neural_audio(payload: bytes, sha: str):
+    """Codes -> what a phone can play. Returns {"tracks": [(bytes, mime, ext, seconds)], "all": (bytes, mime, ext)}.
+
+    A disc can hold several songs. Each comes back on its own, for a player that shows a
+    track list, and joined end to end, for a caller that just wants one file to play.
+    """
+    if sha in _HEARD:
+        _HEARD[sha] = _HEARD.pop(sha)              # most recently used last
+        return _HEARD[sha]
+    import numpy as np
+    decoded = neural.decode_tracks(payload)
+    tracks = []
+    for samples, rate in decoded:
+        body, mime, ext = _for_phone(neural.wav_bytes(samples, rate))
+        tracks.append((body, mime, ext, round(samples.shape[-1] / rate, 2)))
+    if len(decoded) == 1:
+        whole = tracks[0][:3]
+    else:
+        whole = _for_phone(neural.wav_bytes(np.concatenate([s for s, _ in decoded], axis=-1), decoded[0][1]))
+    out = {"tracks": tracks, "all": whole}
     _HEARD[sha] = out
     while len(_HEARD) > HEARD_MAX:
         _HEARD.pop(next(iter(_HEARD)))
@@ -142,6 +159,7 @@ def health():
     return {"ok": True, "format": "PDR1", "ffmpeg": bool(FFMPEG), "heic": HEIC,
             "token_required": bool(TOKEN), "max_upload_mb": MAX_BYTES // 2**20, "max_reads": SLOTS,
             "neural": neural.available()[0],
+            "mucodec": neural.mucodec_available()[0],
             # Which processor decodes neural discs. None until the first one has been decoded,
             # because the model is only loaded when a neural disc actually arrives.
             "neural_device": neural.device()}
@@ -150,8 +168,8 @@ def health():
 @app.post("/api/decode")
 async def decode(request: Request, profile: str = "auto", format: str = "json", spin: str = "auto", corners: str = ""):
     check_token(request)
-    if profile not in ("auto", "record", "test"):
-        raise HTTPException(400, "profile must be auto, record or test")
+    if profile != "auto" and profile not in pdr_frames.ALL_PROFILES:
+        raise HTTPException(400, "profile must be auto or one of: " + ", ".join(pdr_frames.ALL_PROFILES))
     if format not in ("json", "file"):
         raise HTTPException(400, "format must be json or file")
     if spin not in ("auto", "off"):
@@ -187,14 +205,20 @@ async def decode(request: Request, profile: str = "auto", format: str = "json", 
             body, mime, ext = (wav, "audio/wav", "wav") if wav else (payload, "audio/ogg", "opus")
         elif kind == 3:
             # The slot is still held: this is the expensive half of a neural disc, not the cheap one.
+            heard = None
             try:
                 info["neural"] = neural.describe(payload)
-                body, mime, ext = await run_in_threadpool(neural_audio, payload, sha)
+                heard = await run_in_threadpool(neural_audio, payload, sha)
+                body, mime, ext = heard["all"]
             except neural.ModelMissing as e:
-                # THE DISC WAS READ. What is missing is on this side, and the answer says which side.
+                # THE DISC WAS READ. What is missing is on this side, and the answer says which
+                # side and what would fix it, which is not the same for the two codecs.
+                mu = str((info.get("neural") or {}).get("codec", "")).startswith("MuCodec")
+                fix = ("MuCodec needs a machine with a graphics card: play this disc through the player started by "
+                       "run-pdr-gpu.sh on one that has MuCodec set up" if mu
+                       else "On the server: sudo bash setup-pdr.sh --neural --keep-code")
                 return JSONResponse({"detail": "the disc was read, and it holds neural audio, but this server cannot decode it: "
-                                               f"{e}. On the server: sudo bash setup-pdr.sh --neural --keep-code",
-                                     "neural": info.get("neural")}, status_code=503)
+                                               f"{e}. {fix}", "neural": info.get("neural")}, status_code=503)
             except neural.NeuralError as e:
                 return JSONResponse({"detail": f"the disc was read but its neural audio payload is not valid: {e}"}, status_code=422)
         elif kind == 2:
@@ -214,6 +238,11 @@ async def decode(request: Request, profile: str = "auto", format: str = "json", 
             return Response(body, media_type=mime, headers={
                 "Content-Disposition": f'inline; filename="pdr1.{ext}"',
                 "X-PDR-SHA256": sha, "X-PDR-Corrected": str(fixed)})
+        if kind == 3 and heard and len(heard["tracks"]) > 1:
+            # Several songs: each on its own for the track list, and "audio" stays the first
+            # one so a client written for single clips still plays something.
+            info["tracks"] = [{"mime": m, "b64": base64.b64encode(b).decode(), "seconds": sec} for b, m, _e, sec in heard["tracks"]]
+            body, mime = heard["tracks"][0][0], heard["tracks"][0][1]
         info["audio"] = {"mime": mime, "b64": base64.b64encode(body).decode()}
         return JSONResponse(info)
     finally:
