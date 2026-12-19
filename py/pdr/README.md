@@ -74,8 +74,10 @@ What it costs:
 - The disc is not self-contained. Codes mean nothing without these exact weights, which
   live on the server. An Opus disc needs no model.
 - Mono, with the level normalized.
-- Slow to decode: about the speed of the audio itself on two cores. The service keeps the
-  last few decoded discs, so the second play is immediate.
+- Slow to decode on a CPU: about the speed of the audio itself on two cores. The service
+  keeps the last few decoded discs, so the second play is immediate. It uses a graphics
+  card when torch can see one (`PDR_DEVICE=auto|cpu|cuda`), and `python3 neural.py speed`
+  says how fast a given machine is.
 - The server needs torch and the weights: `sudo bash setup-pdr.sh --neural --keep-code`.
   Without them the player still reads the disc and says it cannot decode it.
 
@@ -96,6 +98,22 @@ Two steps, the second only once:
 `sudo bash setup-pdr.sh --neural --keep-code` adds the neural codec to an existing setup.
 `sudo bash setup-pdr.sh --remove` takes the service and the route out again.
 `sudo python3 set-pdr-route.py --show` says where `/pdr/` currently goes.
+
+## On a workstation with a graphics card
+
+```bash
+cd ~/baja-apps && git pull --rebase origin main
+bash tools/ops/run-pdr-gpu.sh
+```
+
+Runs the same player on the machine it is started on, for phones and computers on the same
+network. It builds a venv in `~/.pdr`, installs torch with CUDA, fetches the weights,
+measures and prints the decoding speed on the card and on the CPU, asks for an access
+code, and starts listening on port 8765. It runs in the foreground and changes nothing
+outside `~/.pdr`. Under WSL it prints the two Windows commands (a port forward and a
+firewall rule) that let other devices reach it; those are for you to run.
+
+This is http, not https, so it is for a network you control.
 
 ## The API
 

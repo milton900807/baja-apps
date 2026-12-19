@@ -3816,8 +3816,8 @@ if [[ $DO_API -eq 1 ]]; then
   install_group "the PDR player reads a printed disc from a phone photo or video" \
     "py/pdr/pdr.py:experimental physically printed optical read-only digital disc" \
     "py/pdr/pdr_frames.py:THE DISC TURNS WHILE THE SENSOR READS, SO EVERY IMAGE ROW SEES IT AT ITS OWN ANGLE" \
-    "py/pdr/server.py:A NEURAL DISC IS DECODED ONCE" \
-    "py/pdr/neural.py:THE LENGTH HAS TO MATCH THE HEADER EXACTLY" \
+    "py/pdr/server.py:Which processor decodes neural discs" \
+    "py/pdr/neural.py:ASKING FOR A CARD THAT IS NOT THERE IS AN ERROR, NOT A QUIET FALL BACK TO THE CPU" \
     "py/pdr/requirements-neural.txt:what the PDR player needs to decode neural audio discs" \
     "py/pdr/build.py:Build PDR-1 printable single-body meshes" \
     "py/pdr/make_disc.py:WHAT THE DISC WILL SOUND LIKE, decoded from the very codes that were just packed" \

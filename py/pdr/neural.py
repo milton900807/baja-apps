@@ -179,6 +179,34 @@ def fetch_weights(log=print):
 # ---- the model (torch from here on) -----------------------------------------------------
 
 _MODEL = None
+_DEVICE = None
+
+
+# WHERE THE MODEL RUNS. On two CPU cores it decodes at about the speed the audio plays, so a
+# three-minute disc is three minutes of waiting. The network is all convolutions, which is
+# the work a graphics card is built for, so one is used when there is one. PDR_DEVICE can
+# force the choice: "cpu", "cuda", "cuda:1", or "auto" (the default).
+#
+# ASKING FOR A CARD THAT IS NOT THERE IS AN ERROR, NOT A QUIET FALL BACK TO THE CPU. Somebody
+# who set PDR_DEVICE=cuda and got CPU speed would spend the afternoon on the wrong problem.
+def pick_device():
+    import torch
+    want = (os.environ.get('PDR_DEVICE') or 'auto').strip().lower()
+    if want == 'auto':
+        return 'cuda' if torch.cuda.is_available() else 'cpu'
+    if want == 'cpu':
+        return 'cpu'
+    if want.startswith('cuda'):
+        if not torch.cuda.is_available():
+            raise ModelMissing(f"PDR_DEVICE is {want} but this torch cannot see a CUDA device "
+                               f"(CPU-only build, or no driver). Use PDR_DEVICE=cpu or install a CUDA build of torch.")
+        return want
+    raise ModelMissing(f"PDR_DEVICE is {want!r}; it has to be auto, cpu or cuda")
+
+
+def device():
+    """The device the loaded model is on, or None if it has not been loaded."""
+    return _DEVICE
 
 
 def available():
@@ -311,7 +339,7 @@ def _build():
 
 def load_model():
     """The model, loaded once. Raises ModelMissing if torch or the weights are absent."""
-    global _MODEL
+    global _MODEL, _DEVICE
     if _MODEL is not None:
         return _MODEL
     try:
@@ -322,6 +350,7 @@ def load_model():
     if not p.exists():
         raise ModelMissing(f"the model weights are not at {p}. Run: python3 neural.py fetch")
     fetch_weights(log=lambda *a: None)                       # verifies the hash
+    dev = pick_device()
     # mmap: the file is paged in as it is read rather than copied whole, which matters on a
     # server where this process has a memory ceiling and the file is 300 MB.
     blob = torch.load(str(p), map_location='cpu', weights_only=True, mmap=True)
@@ -355,7 +384,8 @@ def load_model():
     model.eval()
     for prm in model.parameters():
         prm.requires_grad_(False)
-    _MODEL = model
+    model.to(dev)
+    _MODEL, _DEVICE = model, dev
     return model
 
 
@@ -386,8 +416,8 @@ def encode(wav, codebooks=MAX_CODEBOOKS, progress=None):
         for a in range(0, frames, CHUNK_FRAMES):
             b = min(frames, a + CHUNK_FRAMES)
             lo, hi = max(0, a - MARGIN_FRAMES), min(frames, b + MARGIN_FRAMES)
-            codes = model.to_codes(torch.from_numpy(x[lo * HOP:hi * HOP])[None, None])
-            out[:, a:b] = codes[:, a - lo:a - lo + (b - a)].numpy()
+            codes = model.to_codes(torch.from_numpy(x[lo * HOP:hi * HOP])[None, None].to(_DEVICE))
+            out[:, a:b] = codes[:, a - lo:a - lo + (b - a)].cpu().numpy()
             if progress:
                 progress(b / frames)
     return pack(out[:codebooks], samples)
@@ -399,13 +429,13 @@ def decode(payload, progress=None):
     codes, samples = unpack(payload)
     model = load_model()
     n, frames = codes.shape
-    t = torch.from_numpy(codes)
+    t = torch.from_numpy(codes).to(_DEVICE)
     out = np.zeros(frames * HOP, np.float32)
     with torch.no_grad():
         for a in range(0, frames, CHUNK_FRAMES):
             b = min(frames, a + CHUNK_FRAMES)
             lo, hi = max(0, a - MARGIN_FRAMES), min(frames, b + MARGIN_FRAMES)
-            y = model.from_codes(t[:, lo:hi]).numpy()
+            y = model.from_codes(t[:, lo:hi]).cpu().numpy()
             out[a * HOP:b * HOP] = y[(a - lo) * HOP:(a - lo) * HOP + (b - a) * HOP]
             if progress:
                 progress(b / frames)
@@ -443,10 +473,22 @@ def main():
     e.add_argument('--codebooks', type=int, default=MAX_CODEBOOKS)
     d = sp.add_parser('decode'); d.add_argument('input'); d.add_argument('output')
     sp.add_parser('fetch')
+    sp.add_parser('speed', help='decode ten seconds and say how fast this machine is at it')
     a = ap.parse_args()
     try:
         if a.cmd == 'fetch':
             print(fetch_weights())
+        elif a.cmd == 'speed':
+            import time
+            frames = frames_for(10)
+            blob = pack(np.random.default_rng(0).integers(0, 1024, (MAX_CODEBOOKS, frames)), frames * HOP)
+            load_model()
+            decode(pack(np.zeros((1, 8), int), 8 * HOP))          # the first call pays for start-up
+            t0 = time.time()
+            samples, rate = decode(blob)
+            took = time.time() - t0
+            print(f"{device()}: decoded {len(samples) / rate:.1f} s of audio in {took:.2f} s "
+                  f"({len(samples) / rate / took:.1f}x real time)")
         elif a.cmd == 'encode':
             data = encode(read_audio(a.input, a.start, a.seconds), a.codebooks)
             Path(a.output).write_bytes(data)

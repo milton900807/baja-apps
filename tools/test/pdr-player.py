@@ -415,6 +415,15 @@ for f in ('server.py', 'pdr_frames.py', 'build.py'):
     for mod in re.findall(r'^(?:import|from)\s+(pdr\w*)', open(os.path.join(ROOT, 'py', 'pdr', f)).read(), flags=re.M):
         local.add('py/pdr/%s.py' % mod)
 ok(local and all(p in listed for p in local), "every local module the player imports is in the group  (%s)" % ' '.join(sorted(local)))
+# run-pdr-gpu.sh runs the same files from a checkout. Anything it insists on has to exist.
+gpu = open(os.path.join(ROOT, 'tools', 'ops', 'run-pdr-gpu.sh')).read()
+gneed = re.search(r'for f in ([^;]+); do\n\s+\[\[ -f "\$PDR_DIR/\$f" \]\]', gpu)
+gneeded = gneed.group(1).split() if gneed else []
+ok(len(gneeded) >= 5 and all(os.path.isfile(os.path.join(ROOT, 'py', 'pdr', f)) for f in gneeded) and 'neural.py' in gneeded,
+   "every file run-pdr-gpu.sh insists on exists in py/pdr  (%s)" % ' '.join(gneeded))
+win = [l for l in gpu.split('\n') if re.search(r'netsh |NetFirewallRule', l) and not l.lstrip().startswith('#')]
+ok(re.search(r'uvicorn server:app --host 0\.0\.0\.0', gpu) and len(win) >= 4 and all(l.lstrip().startswith('say "') for l in win),
+   "it listens on the network, and every Windows network command in it is printed, none run  (%d lines)" % len(win))
 unit = re.search(r'ExecStart=\S+ -m uvicorn (\w+):app', setup)
 ok(bool(unit) and ('py/pdr/%s.py' % unit.group(1)) in listed, "the unit starts a module the group installs")
 
@@ -592,6 +601,7 @@ st, body2, _ = call(srv, 'POST', '/api/decode', NDISC, query='profile=test&forma
 ok(st == 200 and body2 == body and len(calls) == 1, "the same disc again is answered from memory, not decoded twice  (%d decodes)" % len(calls))
 st, jbody, _ = call(srv, 'POST', '/api/decode', NDISC, query='profile=test')
 ok(st == 200 and b'"kind":"neural audio"' in jbody and b'"codebooks":2' in jbody, "and the JSON answer says it was neural audio and at what detail")
+ok(b'"device":' in jbody, "and which processor decoded it, so a slow answer can be told from a card that was not used")
 ok(srv._reading == 0, "the read slot is given back after a neural disc  (%d held)" % srv._reading)
 
 def no_model(payload, progress=None):
@@ -628,6 +638,27 @@ else:
         ok(len(y) == len(tone) and rate == 44100 and np.isfinite(y).all() and 0.02 < float(np.sqrt((y ** 2).mean())) < 0.5,
            "real model, %d codebook(s): decodes to audio of the right length and a sane level" % ncb)
     ok(dist[9] < dist[3] < dist[1], "real model: more codebooks is closer to the input  (%s)" % {k: round(v, 3) for k, v in dist.items()})
+    import torch                 # noqa: E402
+    ok(neural.device() == ('cuda' if torch.cuda.is_available() else 'cpu'),
+       "real model: left to choose, it runs on the card when there is one  (%s)" % neural.device())
+    def chosen(value):
+        old = os.environ.get('PDR_DEVICE')
+        os.environ['PDR_DEVICE'] = value
+        try:
+            return neural.pick_device()
+        except neural.ModelMissing as e:
+            return 'refused: ' + str(e)
+        finally:
+            os.environ.pop('PDR_DEVICE', None)
+            if old is not None:
+                os.environ['PDR_DEVICE'] = old
+    ok(chosen('cpu') == 'cpu', "real model: PDR_DEVICE=cpu means the CPU")
+    ok(chosen('gpu').startswith('refused'), "real model: a device name it does not know is refused")
+    if not torch.cuda.is_available():
+        ok(chosen('cuda').startswith('refused') and 'CUDA' in chosen('cuda'),
+           "real model: asking for a card that is not there is an error, not a quiet run on the CPU")
+    else:
+        ok(chosen('cuda') == 'cuda', "real model: PDR_DEVICE=cuda is honoured where there is a card")
     c9, _ = neural.unpack(full)
     ok(np.array_equal(neural.unpack(neural.encode(tone, 2))[0], c9[:2]),
        "real model: the first codebooks of a 9-codebook encode ARE the 2-codebook encode")

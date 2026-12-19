@@ -141,7 +141,10 @@ def page():
 def health():
     return {"ok": True, "format": "PDR1", "ffmpeg": bool(FFMPEG), "heic": HEIC,
             "token_required": bool(TOKEN), "max_upload_mb": MAX_BYTES // 2**20, "max_reads": SLOTS,
-            "neural": neural.available()[0]}
+            "neural": neural.available()[0],
+            # Which processor decodes neural discs. None until the first one has been decoded,
+            # because the model is only loaded when a neural disc actually arrives.
+            "neural_device": neural.device()}
 
 
 @app.post("/api/decode")
@@ -205,6 +208,8 @@ async def decode(request: Request, profile: str = "auto", format: str = "json", 
             return JSONResponse({"detail": f"the disc was read, but its payload type ({kind}) is not one this player knows"},
                                 status_code=422)
         info["seconds"] = round(time.time() - t0, 2)
+        if kind == 3:
+            info["neural"]["device"] = neural.device()
         if format == "file":
             return Response(body, media_type=mime, headers={
                 "Content-Disposition": f'inline; filename="pdr1.{ext}"',

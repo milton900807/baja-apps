@@ -45,6 +45,10 @@
 #  for, not assumed. Without it the player still reads such a disc and says plainly
 #  that it cannot decode it. Once installed it stays installed: later runs of this
 #  script notice the weights and keep neural on without the flag.
+#  It decodes on the CPU, at about the speed the audio plays. On a server that HAS an
+#  NVIDIA card, pass TORCH_INDEX=https://pypi.org/simple with --neural to get the CUDA
+#  build instead; the player uses the card when torch can see one (PDR_DEVICE overrides).
+#  To run the player on a workstation with a card, see run-pdr-gpu.sh.
 #
 #  Options:
 #      --neural           also install torch and the neural codec's weights
